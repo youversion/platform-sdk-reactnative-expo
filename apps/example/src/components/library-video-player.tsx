@@ -139,6 +139,8 @@ export function LibraryVideoPlayer({ url, aspect }: LibraryVideoPlayerProps) {
     setPlaybackError(null)
     void player.replaceAsync(url).then(
       () => {
+        // The user may have left the screen while the source reloaded.
+        if (!focused.current) return
         player.play()
       },
       () => {
