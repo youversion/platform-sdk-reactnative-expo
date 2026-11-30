@@ -37,6 +37,8 @@ const METER_TRACK = 'rgba(237, 235, 235, 0.6)'
 const END_EPSILON = 0.5
 // A seek settles within this window; older timeUpdates are stale.
 const SEEK_SETTLE_MS = 1500
+// Seconds one screen-reader increment or decrement moves the playhead.
+const A11Y_SEEK_STEP = 10
 
 /**
  * Plays `playback_sources` only. Preview clips are a different asset, and a
@@ -185,6 +187,11 @@ export function LibraryVideoPlayer({ url, aspect }: LibraryVideoPlayerProps) {
     if (landscape) {
       void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP)
     }
+  }
+
+  function seekBy(delta: number) {
+    if (!(duration > 0)) return
+    seekTo(Math.min(Math.max(currentTime + delta, 0), duration))
   }
 
   const timeAtX = useCallback((x: number): number => {
@@ -356,12 +363,17 @@ export function LibraryVideoPlayer({ url, aspect }: LibraryVideoPlayerProps) {
             </View>
             <GestureDetector gesture={Gesture.Exclusive(scrubGesture, tapSeek)}>
               <View
+                accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
                 accessibilityLabel="Seek"
                 accessibilityRole="adjustable"
                 accessibilityValue={{
                   min: 0,
                   max: Math.max(Math.floor(duration), 0),
                   now: Math.floor(displayTime),
+                }}
+                onAccessibilityAction={(event) => {
+                  if (event.nativeEvent.actionName === 'increment') seekBy(A11Y_SEEK_STEP)
+                  if (event.nativeEvent.actionName === 'decrement') seekBy(-A11Y_SEEK_STEP)
                 }}
                 onLayout={(event) => {
                   trackWidth.current = event.nativeEvent.layout.width
