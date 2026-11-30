@@ -38,6 +38,12 @@ export function resetLatestBottomSheetProps(): void
 /** When true, `snapToIndex` starts an open without firing `onChange`. */
 export function setDeferOpenCompletion(value: boolean): void
 
+/** When true, `close()` waits for `completePendingClose()` to fire `onChange` / `onClose`. */
+export function setDeferCloseCompletion(value: boolean): void
+
+/** Finish a deferred close, as Gorhom does when the close animation ends. */
+export function completePendingClose(): void
+
 export function createGorhomMock(): {
   __esModule: true
   default: unknown

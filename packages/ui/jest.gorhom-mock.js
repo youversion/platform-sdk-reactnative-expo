@@ -19,6 +19,9 @@ const latestBottomSheetProps = {}
 
 /** When true, `snapToIndex` starts an open without completing `onChange`. */
 let deferOpenCompletion = false
+/** When true, `close()` starts a close; `completePendingClose()` finishes it. */
+let deferCloseCompletion = false
+let pendingCloseCompletion = null
 
 function clearCapturedProps() {
   for (const key of Object.keys(latestBottomSheetProps)) {
@@ -29,10 +32,23 @@ function clearCapturedProps() {
 function resetLatestBottomSheetProps() {
   clearCapturedProps()
   deferOpenCompletion = false
+  deferCloseCompletion = false
+  pendingCloseCompletion = null
 }
 
 function setDeferOpenCompletion(value) {
   deferOpenCompletion = Boolean(value)
+}
+
+function setDeferCloseCompletion(value) {
+  deferCloseCompletion = Boolean(value)
+}
+
+/** Finish a deferred close, the way Gorhom does after the animation ends. */
+function completePendingClose() {
+  const complete = pendingCloseCompletion
+  pendingCloseCompletion = null
+  complete?.()
 }
 
 const MockBottomSheet = React.forwardRef(
@@ -44,19 +60,28 @@ const MockBottomSheet = React.forwardRef(
 
     const currentIndexRef = React.useRef(-1)
     const pendingOpenIndexRef = React.useRef(null)
+    // Latest callbacks, so a deferred close sees the props from after the rerender.
+    const callbacksRef = React.useRef({ onChange, onClose })
+    callbacksRef.current = { onChange, onClose }
 
     React.useImperativeHandle(ref, () => ({
       close: () => {
         const currentIndex = currentIndexRef.current
         onAnimate?.(currentIndex >= 0 ? currentIndex : 0, -1)
-        // Gorhom skips onChange when nextIndex === animatedCurrentIndex.
-        if (currentIndex !== -1) {
-          currentIndexRef.current = -1
-          onChange?.(-1)
-        } else {
-          pendingOpenIndexRef.current = null
+        pendingOpenIndexRef.current = null
+        const finish = () => {
+          // Gorhom skips onChange when nextIndex === animatedCurrentIndex.
+          if (currentIndexRef.current !== -1) {
+            currentIndexRef.current = -1
+            callbacksRef.current.onChange?.(-1)
+          }
+          callbacksRef.current.onClose?.()
         }
-        onClose?.()
+        if (deferCloseCompletion) {
+          pendingCloseCompletion = finish
+          return
+        }
+        finish()
       },
       snapToIndex: (index) => {
         if (deferOpenCompletion) {
@@ -104,4 +129,6 @@ module.exports = {
   latestBottomSheetProps,
   resetLatestBottomSheetProps,
   setDeferOpenCompletion,
+  setDeferCloseCompletion,
+  completePendingClose,
 }

@@ -5,7 +5,9 @@ import { SafeAreaProvider } from 'react-native-safe-area-context'
 
 import {
   latestBottomSheetProps,
+  completePendingClose,
   resetLatestBottomSheetProps,
+  setDeferCloseCompletion,
   setDeferOpenCompletion,
 } from '../../../jest.gorhom-mock'
 import {
@@ -565,6 +567,8 @@ describe('NativeSheet', () => {
     // Gorhom keeps animatedCurrentIndex at -1 until open finishes. Closing in
     // that window skips onChange(-1) but still fires BottomSheet onClose.
     setDeferOpenCompletion(true)
+    // Real closes finish after SheetHost marks the sheet inactive.
+    setDeferCloseCompletion(true)
 
     const onClose = jest.fn()
     const onClosed = jest.fn()
@@ -591,6 +595,11 @@ describe('NativeSheet', () => {
     await act(async () => {
       rerender(<Harness isOpen={false} />)
     })
+    expect(onClosed).not.toHaveBeenCalled()
+
+    await act(async () => {
+      completePendingClose()
+    })
 
     expect(onClose).not.toHaveBeenCalled()
     expect(onClosed).toHaveBeenCalledTimes(1)
@@ -602,6 +611,8 @@ describe('NativeSheet', () => {
       enumerable: true,
       value: 'ios',
     })
+
+    setDeferCloseCompletion(true)
 
     const onClose = jest.fn()
     const onClosed = jest.fn()
@@ -626,6 +637,11 @@ describe('NativeSheet', () => {
 
     await act(async () => {
       rerender(<Harness isOpen={false} />)
+    })
+    expect(onClosed).not.toHaveBeenCalled()
+
+    await act(async () => {
+      completePendingClose()
     })
 
     expect(onClose).not.toHaveBeenCalled()
