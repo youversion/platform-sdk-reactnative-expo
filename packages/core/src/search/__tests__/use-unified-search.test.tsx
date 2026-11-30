@@ -70,6 +70,7 @@ const loveSnapshot = {
   verses: [{ id: 'JHN.3.16' }],
   topics: [{ id: 7, text: 'Love', subtopics: ['charity'] }],
   images: [{ id: 'img-1', passageId: 'JHN.3.16' }],
+  videos: [],
   userIntent: 'topical',
   didYouMean: ['love'],
   searchInsteadFor: null,
@@ -85,6 +86,7 @@ const hopeSnapshot = {
   verses: [{ id: 'ROM.8.28' }],
   topics: [],
   images: [],
+  videos: [],
   didYouMean: [],
   searchInsteadFor: null,
 }
@@ -389,6 +391,7 @@ describe('useUnifiedSearch', () => {
       verses: [],
       topics: [],
       images: [{ id: 'art-2', passageId: 'PSA.23.1' }],
+      videos: [],
       didYouMean: [],
       searchInsteadFor: null,
     })
@@ -445,6 +448,7 @@ describe('useUnifiedSearch', () => {
       verses: [],
       topics: [{ id: null, text: 'Love', subtopics: ['grace'] }],
       images: [{ id: 'opaque+/=id', passageId: '1CO.13.4-7' }],
+      videos: [],
       userIntent: 'future-intent',
       didYouMean: ['love'],
       searchInsteadFor: 'love',

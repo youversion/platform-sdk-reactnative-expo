@@ -4,6 +4,7 @@ import {
   type SearchUnifiedOptions,
 } from '@youversion/platform-core'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { z } from 'zod'
 
 import { useYouVersion } from '../use-youversion'
 import { catchAsResult, createSearchClient } from './api'
@@ -78,10 +79,13 @@ function inputKey(props: UseUnifiedSearchProps): string {
   ])
 }
 
+// platform-core 3.1 also accepts `videos` at runtime. This hook keeps its typed selection.
+const UnifiedSearchFieldsSchema = z.array(z.enum(['verses', 'topics', 'images']))
+
 function searchOptions(props: UseUnifiedSearchProps): SearchUnifiedOptions {
   let options: SearchUnifiedOptions = {}
   if (props.fields !== undefined) {
-    options = { ...options, fields: props.fields }
+    options = { ...options, fields: UnifiedSearchFieldsSchema.parse(props.fields) }
   }
   if (props.userIntent !== undefined) {
     options = { ...options, userIntent: props.userIntent }
