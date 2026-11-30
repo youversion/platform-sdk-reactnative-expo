@@ -270,15 +270,23 @@ function SheetHost({
         closingRef.current = false
         return
       }
-      // Skip mount/idle -1 reports. Only a sheet that was open or mid-close
-      // counts as a finished dismiss for `onClosed`.
-      const finishedDismiss = closingRef.current || wasActiveRef.current
+      // User pan/backdrop dismiss while the parent still thinks the sheet is open.
+      // Do not clear `closingRef` here — `handleSheetClosed` owns that so a
+      // parent-driven close still sees the guard when Gorhom fires `onClose`
+      // after `onChange(-1)`.
       if (!closingRef.current && wasActiveRef.current) onClose()
-      closingRef.current = false
-      if (finishedDismiss) onClosed?.()
     },
-    [onClose, onClosed],
+    [onClose],
   )
+
+  // Gorhom's `onClose` runs whenever a close animation finishes at -1, including
+  // when close interrupts an unfinished open (index never left -1, so
+  // `onChange(-1)` is skipped). That path is what drains pending verse actions.
+  const handleSheetClosed = useCallback(() => {
+    const finishedDismiss = closingRef.current || wasActiveRef.current
+    closingRef.current = false
+    if (finishedDismiss) onClosed?.()
+  }, [onClosed])
 
   const handleSheetAnimate = useCallback(
     (fromIndex: number, toIndex: number) => {
@@ -330,6 +338,7 @@ function SheetHost({
         accessibilityElementsHidden={suppressInactiveSheet}
         importantForAccessibility={suppressInactiveSheet ? 'no-hide-descendants' : 'auto'}
         onChange={handleSheetChange}
+        onClose={handleSheetClosed}
         onAnimate={handleSheetAnimate}
         style={sheetStyle}
         handleIndicatorStyle={handleIndicatorStyle}

@@ -27,9 +27,16 @@ export type CapturedBottomSheetProps = {
   activeOffsetY?: [number, number]
 }
 
-export const latestBottomSheetProps: CapturedBottomSheetProps
+export const latestBottomSheetProps: CapturedBottomSheetProps & {
+  onChange?: (index: number) => void
+  onClose?: () => void
+  onAnimate?: (fromIndex: number, toIndex: number) => void
+}
 
 export function resetLatestBottomSheetProps(): void
+
+/** When true, `snapToIndex` starts an open without firing `onChange`. */
+export function setDeferOpenCompletion(value: boolean): void
 
 export function createGorhomMock(): {
   __esModule: true
