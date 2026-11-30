@@ -1,15 +1,12 @@
-// YPE-6577: replace these interim types with the `@youversion/platform-core` exports when platform-sdk-react#488 ships.
-// Playlist options use #488 names: `pageSize`, `pageToken`, `acceptLanguage`.
-
-import type { Collection } from '@youversion/platform-core'
-
-import type { Result } from '../result'
 import type {
+  Collection,
   GetPlaylistOptions,
   GetPlaylistsOptions,
   VideoPlaylist,
   VideoPlaylistField,
-} from '../content-library/interim/video-schemas'
+} from '@youversion/platform-core'
+
+import type { Result } from '../result'
 
 export type {
   GetPlaylistOptions,
@@ -18,7 +15,7 @@ export type {
   VideoPlaylistField,
 }
 
-/** Full playlist. Every field is present. Matches #488's getPlaylist return. */
+/** Full playlist. Every field is present. Matches `VideosClient.getPlaylist`. */
 export type VideoPlaylistDetail = Readonly<Required<VideoPlaylist>>
 
 export type YouVersionPlaylistPage = Collection<VideoPlaylist>

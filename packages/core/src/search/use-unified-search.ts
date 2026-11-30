@@ -1,14 +1,12 @@
-import { clampSearchText, parseSearchLanguageRange } from '@youversion/platform-core'
+import {
+  clampSearchText,
+  parseSearchLanguageRange,
+  type ContentLibrarySearchOptions,
+} from '@youversion/platform-core'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
-import { createApiClient } from '../api-client'
-// YPE-6577: swap this for `SearchClient.searchUnified` when platform-sdk-react#488 ships.
-import {
-  searchUnified,
-  type ContentLibrarySearchOptions,
-} from '../content-library/interim/search-unified'
 import { useYouVersion } from '../use-youversion'
-import { catchAsResult } from './api'
+import { catchAsResult, createSearchClient } from './api'
 import type {
   SearchApiError,
   YouVersionUnifiedSearchField,
@@ -113,7 +111,7 @@ function useLiveUnifiedSearch(
 ): UseUnifiedSearchResult {
   const { appKey, apiHost, installationId } = useYouVersion()
   const client = useMemo(
-    () => createApiClient({ appKey, apiHost, installationId }),
+    () => createSearchClient({ appKey, apiHost, installationId }),
     [appKey, apiHost, installationId],
   )
   const active = run && options?.enabled !== false && isInputReady(props)
@@ -145,15 +143,16 @@ function useLiveUnifiedSearch(
     const requestedScope = scope
     const requestedGeneration = generation
     let cancelled = false
-    void catchAsResult(() =>
-      searchUnified(
-        client,
+    void catchAsResult(async (): Promise<YouVersionUnifiedSearchResults> => {
+      const response = await client.searchUnified(
         request.query,
         request.bibleId,
         request.languageRanges,
         searchOptions(request),
-      ),
-    ).then((result) => {
+      )
+      // platform-core types `videos` as optional; this result always carries the array.
+      return { ...response, videos: response.videos ?? [] }
+    }).then((result) => {
       if (cancelled) {
         return
       }

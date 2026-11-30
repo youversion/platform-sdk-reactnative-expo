@@ -1,13 +1,14 @@
-// YPE-6577: this wrapper stays. Swap `VideosClient` for `@youversion/platform-core` when platform-sdk-react#488 ships.
-
-import { getHttpStatus } from '@youversion/platform-core'
+import {
+  VideosClient,
+  getHttpStatus,
+  type ContentLibraryVideo,
+  type GetVideoOptions,
+} from '@youversion/platform-core'
 
 import { createApiClient } from '../api-client'
-import { VideosClient } from '../content-library/interim/videos-client'
 import { toMessage } from '../error-message'
 import { err, ok } from '../result'
 import { isZodError } from '../zod-error'
-import type { ContentLibraryVideo, GetVideoOptions } from '../content-library/interim/video-schemas'
 import type { VideosApiError, VideosApiResult } from './types'
 
 export type CreateVideosApiConfig = {

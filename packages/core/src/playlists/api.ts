@@ -1,16 +1,14 @@
-// YPE-6577: this wrapper stays. Swap `VideosClient` for `@youversion/platform-core` when platform-sdk-react#488 ships.
-
-import { getHttpStatus } from '@youversion/platform-core'
+import {
+  VideosClient,
+  getHttpStatus,
+  type GetPlaylistOptions,
+  type GetPlaylistsOptions,
+} from '@youversion/platform-core'
 
 import { createApiClient } from '../api-client'
-import { VideosClient } from '../content-library/interim/videos-client'
 import { toMessage } from '../error-message'
 import { err, ok } from '../result'
 import { isZodError } from '../zod-error'
-import type {
-  GetPlaylistOptions,
-  GetPlaylistsOptions,
-} from '../content-library/interim/video-schemas'
 import type {
   PlaylistsApiError,
   PlaylistsApiResult,
@@ -81,7 +79,7 @@ function toPlaylistsApiError(caught: Error): PlaylistsApiError {
     return { kind: 'invalid-parameter', message }
   }
 
-  // #488 throws a plain Error for pageSize="*". Keep that as an invalid parameter.
+  // platform-core throws a plain Error for pageSize="*" without fields. Keep that as an invalid parameter.
   if (status === undefined && caught.message.includes('pageSize="*"')) {
     return { kind: 'invalid-parameter', message }
   }
