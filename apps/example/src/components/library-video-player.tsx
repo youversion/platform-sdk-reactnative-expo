@@ -78,6 +78,9 @@ export function LibraryVideoPlayer({ url, aspect }: LibraryVideoPlayerProps) {
       setStatus(payload.status)
       if (payload.status === 'error') {
         setPlaybackError(payload.error?.message ?? 'Video unavailable')
+        // The error card replaces the fullscreen Modal; do not leave the page sideways.
+        setFullscreen(null)
+        if (focused.current) void ScreenOrientation.unlockAsync()
         return
       }
       setPlaybackError(null)
