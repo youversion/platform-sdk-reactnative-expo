@@ -4,7 +4,6 @@ import { useTokens } from '@youversion/platform-react-native-expo-ui'
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native'
 
 import { formatRuntime, videoDisplayAspect } from '../lib/playlist-videos'
-import { sampleVideo } from '../lib/sample-video-library'
 import { useContentLanguage } from '../lib/use-content-language'
 
 type VideoThumbnailProps = {
@@ -30,8 +29,7 @@ export function VideoThumbnail({
   const [attempt, setAttempt] = useState(0)
   const [imageFailed, setImageFailed] = useState(false)
   const [imageAttempt, setImageAttempt] = useState(0)
-  const local = requestedId === null ? null : sampleVideo(requestedId)
-  const provided = video ?? local
+  const provided = video ?? null
   const shown = provided ?? loaded
   const aspect = videoDisplayAspect(shown?.thumbnail, shown?.orientation)
 
