@@ -28,8 +28,13 @@ import { useContentLanguage } from '../../../src/lib/use-content-language'
 import { BIBLE_PROJECT_ORGANIZATION_ID } from '../../../src/lib/use-content-playlists'
 import { usePlaylistVideos } from '../../../src/lib/use-playlist-videos'
 
-function openVideo(requestedId: string, video: ContentLibraryVideo, collectionTitle: string): void {
-  rememberPlaylistVideo(requestedId, video)
+function openVideo(
+  requestedId: string,
+  language: string,
+  video: ContentLibraryVideo,
+  collectionTitle: string,
+): void {
+  rememberPlaylistVideo(requestedId, language, video)
   router.push({
     pathname: '/content/video',
     params: { id: requestedId, collection: collectionTitle },
@@ -49,7 +54,7 @@ export default function ContentCollectionScreen() {
   const id = routeId(params.id)
   const language = useContentLanguage()
   const playlists = usePlaylists()
-  const stored = id === null ? undefined : openedCollection(id)
+  const stored = id === null ? undefined : openedCollection(id, language)
   const local = id === null ? null : sampleCollection(id)
   const [fetched, setFetched] = useState<ListedCollection | null>(null)
   const [fetchError, setFetchError] = useState<string | null>(null)
@@ -65,7 +70,7 @@ export default function ContentCollectionScreen() {
       setFetchError('Collection unavailable')
       return
     }
-    if (openedCollection(id) !== undefined || sampleCollection(id) !== null) {
+    if (openedCollection(id, language) !== undefined || sampleCollection(id) !== null) {
       setFetching(false)
       return
     }
@@ -91,7 +96,7 @@ export default function ContentCollectionScreen() {
           setFetchError('Collection unavailable')
           return
         }
-        rememberCollection(listed)
+        rememberCollection(listed, language)
         setFetched(listed)
       })
       .catch(() => {
@@ -136,6 +141,7 @@ function CollectionDetail({
   bottom: number
 }) {
   const tokens = useTokens()
+  const language = useContentLanguage()
   const library = usePlaylistVideos(collection.videoIds)
   const description = visibleText(collection.description)
   const loaded = new Map(library.videos.map((item) => [item.requestedId, item.video]))
@@ -175,7 +181,7 @@ function CollectionDetail({
           disabled={hero === undefined}
           onPress={() => {
             if (hero === undefined) return
-            openVideo(hero.requestedId, hero.video, collection.title)
+            openVideo(hero.requestedId, language, hero.video, collection.title)
           }}
         >
           <VideoThumbnail
@@ -222,7 +228,7 @@ function CollectionDetail({
           <Pressable
             accessibilityRole="button"
             key={`${item.requestedId}-${index}`}
-            onPress={() => openVideo(item.requestedId, item.video, collection.title)}
+            onPress={() => openVideo(item.requestedId, language, item.video, collection.title)}
             style={styles.videoRow}
           >
             <VideoThumbnail frame="row" requestedId={item.requestedId} video={item.video} />

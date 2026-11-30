@@ -28,10 +28,13 @@ export function VideoCollections({ onKindChange }: VideoCollectionsProps) {
   const showError = library.error !== null
   const errorAtTop = collections.length === 0
 
-  const openCollection = useCallback((collection: ListedCollection) => {
-    rememberCollection(collection)
-    router.push({ pathname: '/content/collection', params: { id: collection.id } })
-  }, [])
+  const openCollection = useCallback(
+    (collection: ListedCollection) => {
+      rememberCollection(collection, language)
+      router.push({ pathname: '/content/collection', params: { id: collection.id } })
+    },
+    [language],
+  )
 
   const errorRow = showError ? (
     <View style={styles.errorRow}>

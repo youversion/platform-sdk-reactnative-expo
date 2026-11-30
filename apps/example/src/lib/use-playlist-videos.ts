@@ -33,6 +33,7 @@ export function usePlaylistVideos(videoIds: readonly string[]): PlaylistVideos {
   const resolvedRef = useRef(resolved)
   const apiRef = useRef(videosApi)
   const languageRef = useRef(language)
+  const resolvedLanguage = useRef(language)
 
   resolvedRef.current = resolved
   apiRef.current = videosApi
@@ -40,6 +41,12 @@ export function usePlaylistVideos(videoIds: readonly string[]): PlaylistVideos {
 
   useEffect(() => {
     const requestGeneration = ++generation.current
+    // Videos loaded for another language are stale; refetch them all.
+    if (resolvedLanguage.current !== language) {
+      resolvedLanguage.current = language
+      resolvedRef.current = new Map()
+      setResolved(resolvedRef.current)
+    }
     const pending = unresolvedPlaylistVideoIds(videoIds, resolvedRef.current)
     if (pending.length === 0) {
       setLoading(false)
@@ -101,7 +108,7 @@ export function usePlaylistVideos(videoIds: readonly string[]): PlaylistVideos {
       alive = false
       generation.current += 1
     }
-  }, [videoIds, reloadKey])
+  }, [videoIds, language, reloadKey])
 
   const retry = useCallback(() => {
     setReloadKey((key) => key + 1)

@@ -34,7 +34,7 @@ export default function ContentVideoScreen() {
   const collectionTitle = visibleText(routeId(params.collection))
   const language = useContentLanguage()
   const videos = useVideos()
-  const stored = id === null ? undefined : openedPlaylistVideo(id)
+  const stored = id === null ? undefined : openedPlaylistVideo(id, language)
   const local = id === null ? null : sampleVideo(id)
   const [fetched, setFetched] = useState<ContentLibraryVideo | null>(null)
   const [fetchError, setFetchError] = useState<string | null>(null)
@@ -48,7 +48,7 @@ export default function ContentVideoScreen() {
       setFetchError('Video unavailable')
       return
     }
-    if (openedPlaylistVideo(id) !== undefined || sampleVideo(id) !== null) {
+    if (openedPlaylistVideo(id, language) !== undefined || sampleVideo(id) !== null) {
       setFetching(false)
       return
     }

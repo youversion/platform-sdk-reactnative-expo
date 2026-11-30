@@ -2,21 +2,33 @@ import type { ContentLibraryVideo } from '@youversion/platform-react-native-expo
 
 import type { ListedCollection } from './playlist-videos'
 
+// Keyed by content language too, so a language change never reuses old-language records.
 const collections = new Map<string, ListedCollection>()
 const videos = new Map<string, ContentLibraryVideo>()
 
-export function rememberCollection(collection: ListedCollection): void {
-  collections.set(collection.id, collection)
+function key(id: string, language: string): string {
+  return `${language}\u0000${id}`
 }
 
-export function openedCollection(id: string): ListedCollection | undefined {
-  return collections.get(id)
+export function rememberCollection(collection: ListedCollection, language: string): void {
+  collections.set(key(collection.id, language), collection)
 }
 
-export function rememberPlaylistVideo(requestedId: string, video: ContentLibraryVideo): void {
-  videos.set(requestedId, video)
+export function openedCollection(id: string, language: string): ListedCollection | undefined {
+  return collections.get(key(id, language))
 }
 
-export function openedPlaylistVideo(requestedId: string): ContentLibraryVideo | undefined {
-  return videos.get(requestedId)
+export function rememberPlaylistVideo(
+  requestedId: string,
+  language: string,
+  video: ContentLibraryVideo,
+): void {
+  videos.set(key(requestedId, language), video)
+}
+
+export function openedPlaylistVideo(
+  requestedId: string,
+  language: string,
+): ContentLibraryVideo | undefined {
+  return videos.get(key(requestedId, language))
 }
