@@ -41,6 +41,15 @@ export function createPlaylistsApi(config: CreatePlaylistsApiConfig): PlaylistsA
 
   return {
     list(organizationId, options) {
+      // Core throws a plain Error for this case, so reject it here instead of matching its message.
+      if (options?.pageSize === '*' && (!options.fields?.length || options.fields.length > 3)) {
+        return Promise.resolve(
+          err({
+            kind: 'invalid-parameter',
+            message: 'pageSize="*" requires 1-3 fields to be specified',
+          }),
+        )
+      }
       return catchAsResult(() => client.getPlaylists(organizationId, options))
     },
     get(organizationId, playlistId, options) {
@@ -49,9 +58,7 @@ export function createPlaylistsApi(config: CreatePlaylistsApiConfig): PlaylistsA
   }
 }
 
-async function catchAsResult<Value>(
-  run: () => Promise<Value>,
-): Promise<PlaylistsApiResult<Value>> {
+async function catchAsResult<Value>(run: () => Promise<Value>): Promise<PlaylistsApiResult<Value>> {
   try {
     return ok(await run())
   } catch (caught) {
@@ -76,11 +83,6 @@ function toPlaylistsApiError(caught: Error): PlaylistsApiError {
   }
 
   if (status === undefined && isZodError(caught)) {
-    return { kind: 'invalid-parameter', message }
-  }
-
-  // platform-core throws a plain Error for pageSize="*" without fields. Keep that as an invalid parameter.
-  if (status === undefined && caught.message.includes('pageSize="*"')) {
     return { kind: 'invalid-parameter', message }
   }
 
