@@ -20,7 +20,7 @@ import type {
 } from '../../types/verse-hook-types'
 import * as Clipboard from 'expo-clipboard'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native'
+import { Platform, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native'
 
 import {
   readerLocationStoreInitialState,
@@ -643,6 +643,28 @@ describe('BibleReader verse action sheet — swatch tray overflow', () => {
 
     expect(screen.getByTestId('bible-verse-action-row-fade-leading')).toBeTruthy()
     expect(screen.getByTestId('bible-verse-action-row-fade-trailing')).toBeTruthy()
+  })
+
+  it('scrolls the action row back to the start when the sheet reopens', async () => {
+    const scrollTo = jest.fn()
+    jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(scrollTo)
+
+    stubHighlightPermissionFlow([highlight(1, YELLOW), highlight(2, BLUE)])
+    render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
+
+    await selectVerses()
+    measureTray(200, 320)
+    scrollTray(60)
+
+    expect(screen.getByTestId('bible-verse-action-row-fade-leading')).toBeTruthy()
+
+    scrollTo.mockClear()
+
+    await selectVerses(CLEARED_SELECTION)
+    await selectVerses()
+
+    expect(scrollTo).toHaveBeenCalledWith({ x: 0, animated: false })
+    expect(screen.queryByTestId('bible-verse-action-row-fade-leading')).toBeNull()
   })
 })
 

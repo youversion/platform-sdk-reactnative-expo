@@ -1,5 +1,5 @@
 import { mixSrgb } from '@youversion/platform-react-native-expo-core'
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 
@@ -139,12 +139,21 @@ function BibleVerseActionSheetImpl({
   })
   const [hasScrolledPast, setHasScrolledPast] = useState(false)
   const [hasMoreToScroll, setHasMoreToScroll] = useState(false)
+  const rowScrollRef = useRef<ScrollView>(null)
 
   const syncFadeGates = () => {
     const next = swatchTrayFadeGates(metricsRef.current)
     setHasScrolledPast(next.hasScrolledPast)
     setHasMoreToScroll(next.hasMoreToScroll)
   }
+
+  useEffect(() => {
+    if (!isOpen) return
+    rowScrollRef.current?.scrollTo({ x: 0, animated: false })
+    // `scrollTo` with `animated: false` does not emit `onScroll`; resync fades.
+    metricsRef.current.scrollX = 0
+    syncFadeGates()
+  }, [isOpen])
 
   const tileStyle = [
     styles.action,
@@ -258,6 +267,7 @@ function BibleVerseActionSheetImpl({
          */}
         <View style={styles.rowWindow}>
           <ScrollView
+            ref={rowScrollRef}
             testID="bible-verse-action-row-scroll"
             horizontal
             showsHorizontalScrollIndicator={false}
