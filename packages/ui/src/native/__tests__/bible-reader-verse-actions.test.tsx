@@ -13,14 +13,10 @@ import type {
 } from '@youversion/platform-react-native-expo-core'
 import { fireEvent, render, screen, userEvent, waitFor } from '@testing-library/react-native'
 import type { BibleReaderShareData, BibleReaderVerseSelection } from '../../types/bible-ui-types'
-import type {
-  BibleReaderCustomVerseAction,
-  VerseIndicatorStyleResolver,
-  VerseIndicatorTarget,
-} from '../../types/verse-hook-types'
+import type { BibleReaderCustomVerseAction } from '../../types/verse-hook-types'
 import * as Clipboard from 'expo-clipboard'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native'
+import { Platform, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native'
 
 import {
   readerLocationStoreInitialState,
@@ -268,6 +264,19 @@ function HoldingSheet({
       >
         <Text>Finish</Text>
       </Pressable>
+    </View>
+  )
+}
+
+/**
+ * Keeps its children mounted while closed, like the real `NativeSheet`. A
+ * reset that runs only on mount passes under `MockNativeSheet`, which drops
+ * the children on close; it fails under this one.
+ */
+function MountedSheet({ isOpen, children }: { isOpen: boolean; children: ReactNode }) {
+  return (
+    <View style={!isOpen && { display: 'none' }}>
+      {children}
     </View>
   )
 }
@@ -644,6 +653,37 @@ describe('BibleReader verse action sheet — swatch tray overflow', () => {
     expect(screen.getByTestId('bible-verse-action-row-fade-leading')).toBeTruthy()
     expect(screen.getByTestId('bible-verse-action-row-fade-trailing')).toBeTruthy()
   })
+
+  it('scrolls the action row back to the start when the sheet reopens', async () => {
+    const scrollTo = jest.fn()
+    jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(scrollTo)
+    setImpl('NativeSheet', MountedSheet)
+
+    stubHighlightPermissionFlow([highlight(1, YELLOW), highlight(2, BLUE)])
+    render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
+
+    await selectVerses()
+    measureTray(200, 320)
+    scrollTray(60)
+    const row = screen.getByTestId('bible-verse-action-row-scroll')
+
+    expect(screen.getByTestId('bible-verse-action-row-fade-leading')).toBeTruthy()
+
+    scrollTo.mockClear()
+
+    await selectVerses(CLEARED_SELECTION)
+    // Closed but still mounted, as on device.
+    expect(screen.queryByTestId('bible-verse-action-sheet')).toBeNull()
+    expect(
+      screen.getByTestId('bible-verse-action-sheet', { includeHiddenElements: true }),
+    ).toBeTruthy()
+    await selectVerses()
+
+    // Same row instance: the reset has to come from reopening, not remounting.
+    expect(screen.getByTestId('bible-verse-action-row-scroll')).toBe(row)
+    expect(scrollTo).toHaveBeenCalledWith({ x: 0, animated: false })
+    expect(screen.queryByTestId('bible-verse-action-row-fade-leading')).toBeNull()
+  })
 })
 
 /**
@@ -1009,25 +1049,5 @@ describe('BibleReader verse action sheet — verseActions', () => {
     await selectVerses()
 
     expect(rowOrder()).toEqual(['custom-save'])
-  })
-})
-
-describe('BibleReader verse indicators — props', () => {
-  it('hands the indicator resolver and tap to the reader body', () => {
-    const verseIndicatorStyle: VerseIndicatorStyleResolver = () => null
-    const onVerseIndicatorPress = jest.fn()
-    render(
-      <BibleReader
-        book="JHN"
-        chapter="1"
-        versionId={VERSION_ID}
-        verseIndicatorStyle={verseIndicatorStyle}
-        onVerseIndicatorPress={onVerseIndicatorPress}
-      />,
-      { wrapper },
-    )
-
-    expect(latestDomProps.verseIndicatorStyle).toBe(verseIndicatorStyle)
-    expect(latestDomProps.onVerseIndicatorPress).toBe(onVerseIndicatorPress)
   })
 })

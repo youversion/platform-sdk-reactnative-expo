@@ -5,7 +5,10 @@ import { SafeAreaProvider } from 'react-native-safe-area-context'
 
 import {
   latestBottomSheetProps,
+  completePendingClose,
   resetLatestBottomSheetProps,
+  setDeferCloseCompletion,
+  setDeferOpenCompletion,
 } from '../../../jest.gorhom-mock'
 import {
   mockWindowDimensions,
@@ -552,6 +555,97 @@ describe('NativeSheet', () => {
       rerender(<Harness isOpen={false} />)
     })
     expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('fires onClosed when close interrupts an unfinished open', async () => {
+    Object.defineProperty(Platform, 'OS', {
+      configurable: true,
+      enumerable: true,
+      value: 'ios',
+    })
+
+    // Gorhom keeps animatedCurrentIndex at -1 until open finishes. Closing in
+    // that window skips onChange(-1) but still fires BottomSheet onClose.
+    setDeferOpenCompletion(true)
+    // Real closes finish after SheetHost marks the sheet inactive.
+    setDeferCloseCompletion(true)
+
+    const onClose = jest.fn()
+    const onClosed = jest.fn()
+
+    function Harness({ isOpen }: { isOpen: boolean }) {
+      return (
+        <SheetProvider>
+          <View>
+            <NativeSheet isOpen={isOpen} onClose={onClose} onClosed={onClosed}>
+              <Text testID="sheet-content">Sheet content</Text>
+            </NativeSheet>
+          </View>
+        </SheetProvider>
+      )
+    }
+
+    const { rerender } = render(<Harness isOpen={false} />)
+
+    await act(async () => {
+      rerender(<Harness isOpen={true} />)
+    })
+    expect(onClosed).not.toHaveBeenCalled()
+
+    await act(async () => {
+      rerender(<Harness isOpen={false} />)
+    })
+    expect(onClosed).not.toHaveBeenCalled()
+
+    await act(async () => {
+      completePendingClose()
+    })
+
+    expect(onClose).not.toHaveBeenCalled()
+    expect(onClosed).toHaveBeenCalledTimes(1)
+  })
+
+  it('fires onClosed after a finished open then parent close', async () => {
+    Object.defineProperty(Platform, 'OS', {
+      configurable: true,
+      enumerable: true,
+      value: 'ios',
+    })
+
+    setDeferCloseCompletion(true)
+
+    const onClose = jest.fn()
+    const onClosed = jest.fn()
+
+    function Harness({ isOpen }: { isOpen: boolean }) {
+      return (
+        <SheetProvider>
+          <View>
+            <NativeSheet isOpen={isOpen} onClose={onClose} onClosed={onClosed}>
+              <Text testID="sheet-content">Sheet content</Text>
+            </NativeSheet>
+          </View>
+        </SheetProvider>
+      )
+    }
+
+    const { rerender } = render(<Harness isOpen={false} />)
+
+    await act(async () => {
+      rerender(<Harness isOpen={true} />)
+    })
+
+    await act(async () => {
+      rerender(<Harness isOpen={false} />)
+    })
+    expect(onClosed).not.toHaveBeenCalled()
+
+    await act(async () => {
+      completePendingClose()
+    })
+
+    expect(onClose).not.toHaveBeenCalled()
+    expect(onClosed).toHaveBeenCalledTimes(1)
   })
 
   describe('theme styling', () => {

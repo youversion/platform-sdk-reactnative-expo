@@ -261,8 +261,6 @@ export function BibleReader({
   onCopy: consumerOnCopy,
   onShare: consumerOnShare,
   verseActions = DEFAULT_VERSE_ACTIONS,
-  verseIndicatorStyle,
-  onVerseIndicatorPress,
   onHighlightError,
   backgroundColor,
   foregroundColor,
@@ -974,8 +972,6 @@ export function BibleReader({
               backgroundColor={backgroundColor}
               foregroundColor={foregroundColor}
               bottomScrollPadding={bottomScrollPadding}
-              verseIndicatorStyle={verseIndicatorStyle}
-              onVerseIndicatorPress={onVerseIndicatorPress}
             />
           </View>
         </ThemeContext.Provider>

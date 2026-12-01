@@ -278,7 +278,7 @@ Clearing the selection also closes the verse action sheet. Clears arrive on `onV
 
 #### Verse actions
 
-`verseActions` sets the buttons on the verse action sheet, in order. The default is `['highlight', 'copy', 'share']`. Omit an entry to drop that button. Add an object to add your own button. Each `id` must be unique. If two entries share an `id`, the reader keeps the first and warns in development.
+`verseActions` sets the buttons on the verse action sheet, in order. The default is `['highlight', 'save', 'copy', 'share']`. Omit an entry to drop that button. `'save'` opens the note composer for the selected passage. Add an object to add your own button. Each `id` must be unique. If two entries share an `id`, the reader keeps the first and warns in development.
 
 ```tsx
 <BibleReader
@@ -303,11 +303,12 @@ Clearing the selection also closes the verse action sheet. Clears arrive on `onV
 
 #### Verse indicators
 
-`verseIndicatorStyle` puts a marker on a verse number. The reader calls it once for each verse that shows a number. Return `null` to keep the plain number. `onVerseIndicatorPress` receives a tap on a marker. A marker tap does not select the verse. `BibleTextView` takes the same two props.
+`BibleTextView` takes `verseIndicatorStyle` to put a marker on a verse number. It is called once for each verse that shows a number. Return `null` to keep the plain number. `onVerseIndicatorPress` receives a tap on a marker. A marker tap does not select the verse. `BibleReader` does not take these props: reader markers are reserved for built-in Notes, as in the Swift and Kotlin SDKs.
 
 ```tsx
-<BibleReader
-  defaultVersionId={3034}
+<BibleTextView
+  reference="JHN.3"
+  versionId={3034}
   verseIndicatorStyle={({ passageId }) =>
     bookmarked.has(passageId)
       ? { backgroundColor: '#9ebce1', foregroundColor: '#636161', inlinePadding: true, accessibilityLabel: 'Bookmarked' }

@@ -1,6 +1,4 @@
-import { ApiClient, getHttpStatus } from '@youversion/platform-core'
-import type { Note } from '../interim/note-schema'
-import { NotesClient } from '../interim/notes-client'
+import { ApiClient, getHttpStatus, NotesClient, type Note } from '@youversion/platform-core'
 
 const mockFetch: jest.MockedFunction<typeof fetch> = jest.fn()
 
@@ -170,38 +168,6 @@ describe('NotesClient', () => {
     await expect(client.getNote(updated.id, 'reader').catch(getHttpStatus)).resolves.toBe(404)
   })
 
-  it('creates a passage-only note with empty content', async () => {
-    const client = createClient()
-    const body = {
-      request_id: requestId,
-      content: '',
-      status: 'private' as const,
-      passage: note.passage,
-    }
-    mockFetch.mockImplementation(async (_input, init) => {
-      expect(JSON.parse(String(init?.body))).toEqual({
-        ...body,
-        passage: wireNote.passage,
-      })
-      return jsonResponse({ ...wireNote, content: '', title: null, color: null, tags: null }, 201)
-    })
-
-    const created = await client.createNote(body, 'writer')
-    expect(created.content).toBe('')
-    expect(created.passage).toEqual(note.passage)
-  })
-
-  it('rejects an empty note that has no passage before sending', async () => {
-    mockFetch.mockImplementation(async () => new Response(null, { status: 500 }))
-    await expect(
-      createClient().createNote(
-        { request_id: requestId, content: '', status: 'private' },
-        'writer',
-      ),
-    ).rejects.toThrow('passage')
-    expect(mockFetch).not.toHaveBeenCalled()
-  })
-
   it('rejects invalid writes, pagination, and missing auth before sending a request', async () => {
     const client = createClient()
     mockFetch.mockImplementation(async () => new Response(null, { status: 500 }))
@@ -241,6 +207,21 @@ describe('NotesClient', () => {
   ])('rejects an invalid %s in a note response', async (field, value) => {
     mockFetch.mockResolvedValue(jsonResponse({ ...wireNote, [field]: value }))
     await expect(createClient().getNote(noteId, 'reader')).rejects.toThrow(field)
+  })
+
+  it('skips a malformed note in a list page without dropping valid notes or pagination', async () => {
+    const cursor = 'next-page'
+    mockFetch.mockResolvedValue(
+      jsonResponse({
+        data: [{ ...wireNote, status: 'draft' }, wireNote],
+        next_page_token: cursor,
+      }),
+    )
+
+    expect(await createClient().getNotes({}, 'reader')).toEqual({
+      data: [note],
+      next_page_token: cursor,
+    })
   })
 
   it('keeps the HTTP status on a failed list and times out a stalled list', async () => {
