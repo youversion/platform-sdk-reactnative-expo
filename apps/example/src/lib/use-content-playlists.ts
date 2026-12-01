@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { usePlaylists } from '@youversion/platform-react-native-expo-core'
 
-import { acceptIfCurrent, emptyCardList, reduceLibrary, type CardList } from './image-library'
+import { emptyCardList, reduceLibrary, type CardList } from './image-library'
 import { listedCollection, type ListedCollection } from './playlist-videos'
 
 /** Bible Project organization from the Swift sample's video library. */
@@ -51,7 +51,7 @@ export function useContentPlaylists(language: string): ContentPlaylists {
     setError(null)
 
     const finish = () => {
-      if (acceptIfCurrent(gen, generation.current, true) === null) return
+      if (gen !== generation.current) return
       loadingRef.current = false
       setLoading(false)
     }
@@ -61,7 +61,7 @@ export function useContentPlaylists(language: string): ContentPlaylists {
       pageToken,
       acceptLanguage: languageRef.current,
     })
-    if (acceptIfCurrent(gen, generation.current, true) === null) return
+    if (gen !== generation.current) return
     if (!result.ok) {
       setError(result.error.message)
       finish()
