@@ -21,6 +21,29 @@ export function parseGrantedScopes(scope: string | undefined): string[] | null {
   return scope.split(/\s+/).filter((part) => part.length > 0)
 }
 
+/**
+ * Resolve scopes after a successful sign-in.
+ *
+ * When the token omits `scope`, RFC 6749 says the grant matches what we asked
+ * for. Union that with the same user's cache so a host-only re-sign-in does not
+ * drop earlier extras (`write_notes`) the server may still have granted.
+ */
+export function resolveGrantedScopesAfterSignIn(
+  tokenScope: string | undefined,
+  userId: string | null,
+  requested: readonly string[],
+): string[] | null {
+  const parsed = parseGrantedScopes(tokenScope)
+  if (parsed !== null) {
+    return parsed
+  }
+  const cached = loadCachedGrantedScopes(userId)
+  if (cached === null && requested.length === 0) {
+    return null
+  }
+  return [...new Set([...(cached ?? []), ...requested])]
+}
+
 export function loadCachedGrantedScopes(userId: string | null): string[] | null {
   if (userId === null) {
     return null

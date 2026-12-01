@@ -664,7 +664,8 @@ describe('AuthProvider — signIn', () => {
     await act(async () => {
       await latestAuth?.signIn()
     })
-    expect(JSON.parse(getText('grantedScopes'))).toEqual(['write_notes'])
+    // Omitted scope unions the request (defaults) with Ada's cache so write_notes stays.
+    expect(JSON.parse(getText('grantedScopes'))).toEqual(['write_notes', 'profile', 'email'])
 
     mockSignInWithPKCE.mockResolvedValue({
       kind: 'success',
@@ -675,7 +676,54 @@ describe('AuthProvider — signIn', () => {
     await act(async () => {
       await latestAuth?.signIn()
     })
-    expect(getText('grantedScopes')).toBe('null')
+    // Bob has no cache; omitted scope resolves to the scopes this attempt asked for.
+    expect(JSON.parse(getText('grantedScopes'))).toEqual(['profile', 'email'])
+  })
+
+  it('treats omitted scope after extra note scopes as granted, not as a denial', async () => {
+    mockLoadTokens.mockResolvedValue(noStoredTokens)
+    mockSignInWithPKCE.mockResolvedValue({
+      kind: 'success',
+      tokens: { ...validTokens, scope: 'openid email' },
+      userInfo: adaUserInfo,
+      grantedPermissions: null,
+    })
+
+    render(
+      <AuthProvider {...defaultProps}>
+        <AuthPeek />
+      </AuthProvider>,
+    )
+    await waitFor(() => expect(getText('isLoading')).toBe('false'))
+
+    await act(async () => {
+      await latestAuth?.signIn()
+    })
+    await waitFor(() =>
+      expect(JSON.parse(getText('grantedScopes'))).toEqual(['openid', 'email']),
+    )
+
+    mockSignInWithPKCE.mockResolvedValue({
+      kind: 'success',
+      tokens: validTokens,
+      userInfo: adaUserInfo,
+      grantedPermissions: null,
+    })
+    await act(async () => {
+      await latestAuth?.signIn({ scopes: ['read_notes', 'write_notes'] })
+    })
+
+    expect(JSON.parse(getText('grantedScopes'))).toEqual([
+      'openid',
+      'email',
+      'profile',
+      'read_notes',
+      'write_notes',
+    ])
+    expect(JSON.parse(mmkvStorage.getString(MMKV_AUTH_KEYS.grantedScopes)!)).toEqual({
+      userId: 'u1',
+      scopes: ['openid', 'email', 'profile', 'read_notes', 'write_notes'],
+    })
   })
 })
 

@@ -91,9 +91,11 @@ export type AuthContextValue = {
   grantedPermissions: readonly string[] | null
   /**
    * Scopes from the token response `scope` string, cached per user.
-   * `null` means that response omitted `scope`. An empty array means it sent
-   * an empty scope. Tokens this SDK does not name are kept.
-   * A later refresh that omits `scope` leaves this list alone.
+   * An empty array means the token sent an empty scope. Tokens this SDK does
+   * not name are kept. A later refresh that omits `scope` leaves this list
+   * alone. A sign-in that omits `scope` resolves to the scopes we asked for,
+   * unioned with this user's cache (RFC 6749), so `null` is mainly "never
+   * learned a grant for this user yet."
    */
   grantedScopes: readonly string[] | null
   /**

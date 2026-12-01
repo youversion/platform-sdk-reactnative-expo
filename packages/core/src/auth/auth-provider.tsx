@@ -12,12 +12,13 @@ import {
   type GetAccessTokenOptions,
   type SignInOptions,
 } from './auth-context'
-import { MMKV_AUTH_KEYS, REFRESH_LEEWAY_SECONDS } from './constants'
+import { DEFAULT_SCOPES, MMKV_AUTH_KEYS, REFRESH_LEEWAY_SECONDS } from './constants'
 import {
   clearGrantedScopes,
   loadCachedGrantedScopes,
   mergeSignInScopes,
   parseGrantedScopes,
+  resolveGrantedScopesAfterSignIn,
   saveGrantedScopes,
 } from './granted-scopes'
 import { requestDataExchange, type AuthIdentity, type DataExchangeOutcome } from './data-exchange'
@@ -357,11 +358,12 @@ export function AuthProvider({ config, appKey, apiHost, children }: AuthProvider
   const signIn = useCallback(async (options?: SignInOptions) => {
     setError(null)
     try {
+      const scopes = mergeSignInScopes(config.scopes, options?.scopes)
       const result = await signInWithPKCE({
         apiHost,
         appKey,
         redirectUri: config.redirectUri,
-        scopes: mergeSignInScopes(config.scopes, options?.scopes),
+        scopes,
         permissions: config.permissions,
       })
 
@@ -395,7 +397,19 @@ export function AuthProvider({ config, appKey, apiHost, children }: AuthProvider
         // user's previous grant.
         setGrantedPermissions(loadCachedGrantedPermissions(nextUserId))
       }
-      rememberScopes(result.tokens.scope, nextUserId, true)
+      // Omitted token `scope` means the authorize request's scopes (RFC 6749),
+      // unioned with this user's cache so a host-only re-sign-in keeps extras.
+      const nextScopes = resolveGrantedScopesAfterSignIn(
+        result.tokens.scope,
+        nextUserId,
+        scopes ?? DEFAULT_SCOPES,
+      )
+      if (nextScopes === null) {
+        setGrantedScopes(null)
+      } else {
+        saveGrantedScopes(nextUserId, nextScopes)
+        setGrantedScopes(nextScopes)
+      }
     } catch (e) {
       const err = e instanceof Error ? e : new Error(String(e))
       setError(err)
@@ -408,7 +422,6 @@ export function AuthProvider({ config, appKey, apiHost, children }: AuthProvider
     config.scopes,
     config.permissions,
     setAuthState,
-    rememberScopes,
   ])
 
   // The one caller that opts into the loud abort. A user asked for this, so a
