@@ -56,8 +56,6 @@ export function LibraryVideoPlayer({ url, aspect }: LibraryVideoPlayerProps) {
     created.volume = 1
     created.audioMixingMode = 'auto'
     created.timeUpdateEventInterval = 0.25
-    // Match the Swift/Kotlin samples: start so the first frame is not a blank card.
-    created.play()
   })
   const [status, setStatus] = useState(player.status)
   const [playing, setPlaying] = useState(player.playing)
@@ -121,6 +119,11 @@ export function LibraryVideoPlayer({ url, aspect }: LibraryVideoPlayerProps) {
   useFocusEffect(
     useCallback(() => {
       focused.current = true
+      // Start here, not in player setup: a remount while this screen is off-stack
+      // must not begin audio (Android language refresh can remount a retained route).
+      try {
+        player.play()
+      } catch {}
       return () => {
         focused.current = false
         setFullscreen(null)
