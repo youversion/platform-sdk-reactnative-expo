@@ -51,8 +51,6 @@ export type NativeSheetProps = {
   onClose: () => void
   // Fired when a backdrop tap or pan-down close animation starts, before onClose.
   onDismissKeyboardStart?: () => void
-  // Fired when the sheet has finished dismissing (Gorhom index -1), after close
-  // animations. Callers that open another surface from a sheet action wait here.
   onClosed?: () => void
   // false drops the backdrop entirely, so content behind the sheet stays bright
   // and interactive. The backdrop is removed instead of made transparent because
@@ -87,6 +85,9 @@ export type NativeSheetProps = {
   // Meant for full-bleed content (paddingHorizontal: 0) so it lines up with the
   // WebView's edge-to-edge surface. Absent → footer matches the sheet surface.
   bottomInsetColor?: string
+  screenBottomInset?: number
+  keyboardBehavior?: 'interactive' | 'extend' | 'fillParent'
+  keyboardBlurBehavior?: 'none' | 'restore'
   showHeader?: boolean
   headerTitle?: string
 }
@@ -105,6 +106,9 @@ function NativeSheetImpl({
   theme,
   backgroundColor,
   bottomInsetColor,
+  screenBottomInset,
+  keyboardBehavior,
+  keyboardBlurBehavior,
   showHeader = false,
   headerTitle,
 }: NativeSheetProps) {
@@ -152,6 +156,9 @@ function NativeSheetImpl({
         theme={theme}
         backgroundColor={backgroundColor}
         bottomInsetColor={bottomInsetColor}
+        screenBottomInset={screenBottomInset}
+        keyboardBehavior={keyboardBehavior}
+        keyboardBlurBehavior={keyboardBlurBehavior}
         showHeader={showHeader}
         headerTitle={headerTitle}
       >
@@ -176,6 +183,9 @@ function SheetHost({
   theme,
   backgroundColor,
   bottomInsetColor,
+  screenBottomInset = 0,
+  keyboardBehavior,
+  keyboardBlurBehavior,
   showHeader,
   headerTitle,
 }: {
@@ -193,6 +203,9 @@ function SheetHost({
   theme?: Theme
   backgroundColor?: string
   bottomInsetColor?: string
+  screenBottomInset?: number
+  keyboardBehavior?: 'interactive' | 'extend' | 'fillParent'
+  keyboardBlurBehavior?: 'none' | 'restore'
   showHeader?: boolean
   headerTitle?: string
 }) {
@@ -203,6 +216,8 @@ function SheetHost({
   const wasActiveRef = useRef(false)
   const lastOpenKeyRef = useRef(openKey)
   const closingRef = useRef(false)
+  const liftInset = Math.max(0, screenBottomInset)
+  const showSafeAreaFooter = bottom > 0 && liftInset === 0
   // Safe-area spacing is rendered as a dedicated footer inset (below) rather
   // than paddingBottom here, so it can carry its own color (bottomInsetColor)
   // independent of the sheet surface.
@@ -320,8 +335,8 @@ function SheetHost({
         ref={sheetRef}
         index={-1}
         animateOnMount={!suppressInactiveSheet}
-        detached={suppressInactiveSheet && bottom > 0}
-        bottomInset={suppressInactiveSheet ? bottom : 0}
+        detached={(suppressInactiveSheet && bottom > 0) || liftInset > 0}
+        bottomInset={suppressInactiveSheet ? bottom : liftInset}
         containerStyle={suppressInactiveSheet ? styles.inactiveContainer : undefined}
         enablePanDownToClose={!suppressInactiveSheet}
         enableDynamicSizing
@@ -329,6 +344,8 @@ function SheetHost({
         enableContentPanningGesture={
           suppressInactiveSheet ? false : (enableContentPanningGesture ?? true)
         }
+        keyboardBehavior={keyboardBehavior}
+        keyboardBlurBehavior={keyboardBlurBehavior}
         activeOffsetY={panActiveOffsetY}
         backdropComponent={suppressInactiveSheet || !modal ? renderNoBackdrop : renderSheetBackdrop}
         backgroundComponent={suppressInactiveSheet ? null : undefined}
@@ -384,12 +401,12 @@ function SheetHost({
             </View>
           )}
           {children}
-          {bottom > 0 && (
+          {showSafeAreaFooter ? (
             <View
               testID="native-sheet-bottom-inset"
               style={{ height: bottom, backgroundColor: bottomInsetColor }}
             />
-          )}
+          ) : null}
         </BottomSheetView>
       </BottomSheet>
     </View>

@@ -1,31 +1,27 @@
+import { BottomSheetTextInput } from '@gorhom/bottom-sheet'
 import { HIGHLIGHT_COLORS, mixSrgb } from '@youversion/platform-react-native-expo-core'
-import { useEffect, useState, type ReactNode } from 'react'
-import {
-  ActivityIndicator,
-  Keyboard,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-  useWindowDimensions,
-  type KeyboardEvent,
-} from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { type ReactNode } from 'react'
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native'
 
+import { Button, Text } from '../components/ui'
 import { useTokens } from '../hooks/use-tokens'
 import { useSdkTranslation } from '../i18n/use-sdk-translation'
-import { searchListKeyboardPadding, type KeyboardFrame } from '../lib/search-list-keyboard-padding'
+import { withAlpha } from '../lib/color'
 import { SHEET_SURFACE } from '../lib/native-sheet-theme'
 import type { NoteDraft } from '../lib/note-draft'
 import type { Theme } from '../lib/resolve-theme'
 import { sansFace } from '../theme/fonts'
+import { palette } from '../theme/palette'
 import { BookmarkIcon } from './icons/bookmark-icon'
 import { CheckIcon } from './icons/check-icon'
-import { ChevronLeftIcon } from './icons/chevron-left-icon'
+import { EyeIcon } from './icons/eye-icon'
+import { EyeSlashIcon } from './icons/eye-slash-icon'
 import { NativeSheet } from './native-sheet'
 
-const SWATCH_SIZE = 28
+const SWATCH_SIZE = 36
+const SWATCH_GAP = 8
+const SURFACE_TERTIARY = palette.gray10
+const ACTIONS_BOTTOM_GAP = 16
 
 type BibleNoteComposerProps = {
   isOpen: boolean
@@ -37,7 +33,6 @@ type BibleNoteComposerProps = {
   onSelectColor: (color: string | null) => void
   onDismiss: () => void
   onSave: () => void
-  /** Bumps when a swipe should snap the sheet back open. */
   openKey: number
 }
 
@@ -48,37 +43,6 @@ function swatchFill(stored: string, theme: Theme): string {
   } catch {
     return SHEET_SURFACE[theme]
   }
-}
-
-function useComposerKeyboardPadding(isOpen: boolean): number {
-  const { height } = useWindowDimensions()
-  const { bottom } = useSafeAreaInsets()
-  const [keyboard, setKeyboard] = useState<KeyboardFrame | null>(null)
-
-  useEffect(() => {
-    if (!isOpen) {
-      setKeyboard(null)
-      return
-    }
-    const onShow = (event: KeyboardEvent) => {
-      const { screenY, height: keyboardHeight } = event.endCoordinates
-      setKeyboard({ screenY, height: keyboardHeight })
-    }
-    const onHide = () => setKeyboard(null)
-    const subscriptions = [
-      Keyboard.addListener('keyboardWillShow', onShow),
-      Keyboard.addListener('keyboardDidShow', onShow),
-      Keyboard.addListener('keyboardWillHide', onHide),
-      Keyboard.addListener('keyboardDidHide', onHide),
-    ]
-    return () => {
-      for (const subscription of subscriptions) {
-        subscription.remove()
-      }
-    }
-  }, [isOpen])
-
-  return searchListKeyboardPadding(height, bottom, keyboard)
 }
 
 export function BibleNoteComposer({
@@ -95,37 +59,36 @@ export function BibleNoteComposer({
 }: BibleNoteComposerProps): ReactNode {
   const { t } = useSdkTranslation()
   const tokens = useTokens()
-  const keyboardPadding = useComposerKeyboardPadding(isOpen)
   const visibilityLabel = draft.visibility === 'public' ? t('notesPublic') : t('notesPrivate')
+  const tertiary = theme === 'dark' ? tokens.muted : SURFACE_TERTIARY
+  const quietBorder = theme === 'dark' ? tokens.border : SURFACE_TERTIARY
+  const VisibilityIcon = draft.visibility === 'private' ? EyeSlashIcon : EyeIcon
 
   return (
-    <NativeSheet isOpen={isOpen} openKey={openKey} onClose={onDismiss} theme={theme}>
+    <NativeSheet
+      isOpen={isOpen}
+      openKey={openKey}
+      onClose={onDismiss}
+      theme={theme}
+      keyboardBehavior="interactive"
+      keyboardBlurBehavior="restore"
+    >
       <View
-        testID="bible-note-composer"
-        style={[styles.body, { paddingBottom: 16 + keyboardPadding }]}
+        testID={isOpen ? 'bible-note-composer' : undefined}
+        style={[styles.body, { paddingBottom: ACTIONS_BOTTOM_GAP }]}
       >
-        <Pressable
-          testID="bible-note-back"
-          accessibilityRole="button"
-          accessibilityLabel={t('back')}
-          disabled={saving}
-          onPress={onDismiss}
-          style={styles.back}
-        >
-          <ChevronLeftIcon color={tokens.foreground} size={22} />
-        </Pressable>
-
         <View style={styles.header}>
           <View style={styles.titleBlock}>
-            <BookmarkIcon color={tokens.foreground} size={18} />
+            <BookmarkIcon color={tokens.foreground} size={24} />
             <View style={styles.titles}>
-              <Text style={[styles.saveLabel, sansFace(tokens.fontFamily.sans, 700), { color: tokens.foreground }]}>
+              <Text style={[styles.saveLabel, sansFace(tokens.fontFamily.sans, 700)]}>
                 {t('notesSave')}
               </Text>
               {draft.title.length > 0 ? (
                 <Text
                   testID="bible-note-reference"
-                  style={[styles.reference, sansFace(tokens.fontFamily.sans, 400), { color: tokens.mutedForeground }]}
+                  variant="muted"
+                  style={[styles.reference, sansFace(tokens.fontFamily.sans, 500)]}
                 >
                   {draft.title}
                 </Text>
@@ -138,26 +101,27 @@ export function BibleNoteComposer({
             accessibilityLabel={visibilityLabel}
             disabled={saving}
             onPress={onToggleVisibility}
-            style={[styles.pill, { borderColor: tokens.border, backgroundColor: tokens.background }]}
+            style={[styles.pill, { borderColor: quietBorder }]}
           >
-            <Text style={[styles.pillLabel, sansFace(tokens.fontFamily.sans, 400), { color: tokens.foreground }]}>
+            <VisibilityIcon color={tokens.foreground} size={16} />
+            <Text style={[styles.pillLabel, sansFace(tokens.fontFamily.sans, 500)]}>
               {visibilityLabel}
             </Text>
           </Pressable>
         </View>
 
-        <TextInput
+        <BottomSheetTextInput
           testID="bible-note-text"
           value={draft.text}
           onChangeText={onChangeText}
           editable={!saving}
           multiline
           placeholder={t('notesPlaceholder')}
-          placeholderTextColor={tokens.mutedForeground}
+          placeholderTextColor={withAlpha(tokens.mutedForeground, 0.5)}
           style={[
             styles.input,
-            sansFace(tokens.fontFamily.sans, 400),
-            { color: tokens.foreground, backgroundColor: tokens.muted },
+            sansFace(tokens.fontFamily.sans, 500),
+            { color: tokens.foreground, backgroundColor: tertiary },
           ]}
         />
 
@@ -172,7 +136,10 @@ export function BibleNoteComposer({
                 accessibilityState={{ selected }}
                 disabled={saving}
                 onPress={() => onSelectColor(selected ? null : color)}
-                style={[styles.swatch, { backgroundColor: swatchFill(color, theme), borderColor: tokens.border }]}
+                style={[
+                  styles.swatch,
+                  { backgroundColor: swatchFill(color, theme), borderColor: quietBorder },
+                ]}
               >
                 {selected ? <CheckIcon color={tokens.foreground} size={16} /> : null}
               </Pressable>
@@ -181,29 +148,28 @@ export function BibleNoteComposer({
         </View>
 
         <View style={styles.actions}>
-          <Pressable
+          <Button
             testID="bible-note-cancel"
-            accessibilityRole="button"
+            variant="ghost"
             disabled={saving}
             onPress={onDismiss}
           >
-            <Text style={[styles.cancel, sansFace(tokens.fontFamily.sans, 400), { color: tokens.foreground }]}>
-              {t('cancel')}
-            </Text>
-          </Pressable>
-          <Pressable
+            <Button.Text style={styles.cancel}>{t('cancel')}</Button.Text>
+          </Button>
+          <Button
             testID="bible-note-save"
-            accessibilityRole="button"
             accessibilityLabel={t('notesSave')}
             disabled={saving}
             onPress={onSave}
-            style={[styles.saveButton, { backgroundColor: tokens.foreground, opacity: saving ? 0.5 : 1 }]}
+            style={{ backgroundColor: tokens.foreground }}
           >
             {saving ? <ActivityIndicator color={tokens.background} /> : null}
-            <Text style={[styles.saveText, sansFace(tokens.fontFamily.sans, 700), { color: tokens.background }]}>
+            <Button.Text
+              style={[styles.saveText, sansFace(tokens.fontFamily.sans, 700), { color: tokens.background }]}
+            >
               {t('notesSave')}
-            </Text>
-          </Pressable>
+            </Button.Text>
+          </Button>
         </View>
       </View>
     </NativeSheet>
@@ -212,60 +178,61 @@ export function BibleNoteComposer({
 
 const styles = StyleSheet.create({
   body: {
-    paddingHorizontal: 24,
-    paddingTop: 8,
-    gap: 12,
-  },
-  back: {
-    width: 44,
-    height: 44,
-    alignItems: 'flex-start',
-    justifyContent: 'center',
+    paddingHorizontal: 22,
+    gap: 16,
   },
   header: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
+    alignItems: 'center',
+    minHeight: 36,
   },
   titleBlock: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 8,
+    minWidth: 0,
   },
   titles: {
-    flex: 1,
-    gap: 2,
+    flexShrink: 1,
   },
   saveLabel: {
-    fontSize: 15,
+    fontSize: 16,
+    lineHeight: 20,
   },
   reference: {
-    fontSize: 12,
+    fontSize: 13,
+    lineHeight: 16,
   },
   pill: {
     borderWidth: 1,
-    borderRadius: 999,
-    paddingHorizontal: 10,
+    borderRadius: 40,
+    paddingLeft: 8,
+    paddingRight: 12,
     paddingVertical: 4,
-    minHeight: 44,
+    height: 24,
+    flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'center',
+    gap: 4,
   },
   pillLabel: {
-    fontSize: 12,
+    fontSize: 11,
+    lineHeight: 16,
   },
   input: {
-    minHeight: 88,
+    minHeight: 48,
     borderRadius: 8,
-    padding: 12,
-    fontSize: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 16,
+    fontSize: 13,
+    lineHeight: 16,
     textAlignVertical: 'top',
   },
   swatches: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    minHeight: 44,
+    gap: SWATCH_GAP,
   },
   swatch: {
     width: SWATCH_SIZE,
@@ -283,16 +250,10 @@ const styles = StyleSheet.create({
   },
   cancel: {
     fontSize: 16,
-  },
-  saveButton: {
-    minHeight: 44,
-    paddingHorizontal: 20,
-    borderRadius: 999,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+    lineHeight: 24,
   },
   saveText: {
     fontSize: 15,
+    lineHeight: 20,
   },
 })

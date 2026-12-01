@@ -49,6 +49,7 @@ import {
   mergeVerseRanges,
   resolveVerseActions,
 } from '../lib/verse-actions'
+import type { NoteDraft } from '../lib/note-draft'
 import { BibleNoteComposer } from './bible-note-composer'
 import { useNoteDraft } from './hooks/use-note-draft'
 import type {
@@ -111,6 +112,19 @@ type PendingSwatchIntent = { color: HighlightColor; verses: number[]; scope: Hig
 type PromptState = { kind: 'none' } | { kind: 'sign-in'; scope: HighlightScope }
 
 type AuthGate = 'unconfigured' | 'settling' | 'signed-out' | 'ready'
+
+const IDLE_NOTE_DRAFT: NoteDraft = {
+  ranges: [],
+  title: '',
+  versionId: 0,
+  passageId: '',
+  verses: [],
+  text: '',
+  visibility: 'private',
+  color: null,
+  requestId: '',
+  account: null,
+}
 
 function resolveAuthGate(auth: ReturnType<typeof useYVAuthOptional>): AuthGate {
   if (auth === null) return 'unconfigured'
@@ -569,8 +583,6 @@ export function BibleReader({
     setPrompt(NO_PROMPT)
   }
 
-  // Held until the verse sheet's dismiss animation finishes (`onClosed`), so a
-  // host that opens another surface cannot stack it on the still-visible sheet.
   const pendingCustomActionRef = useRef<{
     action: BibleReaderCustomVerseAction
     ranges: BibleReaderVerseRange[]
@@ -585,8 +597,6 @@ export function BibleReader({
   >(() => false)
 
   const handleVerseSelect = async (next: BibleReaderVerseSelection) => {
-    // A custom action is waiting for this sheet to finish closing. Taking the
-    // tap would reopen it and delay or replace that action.
     if (
       next.verses.length > 0 &&
       (pendingCustomActionRef.current !== null || pendingSaveRef.current !== null)
@@ -835,12 +845,20 @@ export function BibleReader({
   )
 
   const handleSavePress = () => {
-    if (pendingCustomActionRef.current !== null || pendingSaveRef.current !== null) return
-    if (authGate === 'unconfigured') return
+    if (pendingCustomActionRef.current !== null || pendingSaveRef.current !== null) {
+      return
+    }
+    if (authGate === 'unconfigured') {
+      return
+    }
     const selection = verseSelection
-    if (selection === null || selection.verses.length === 0) return
+    if (selection === null || selection.verses.length === 0) {
+      return
+    }
     const ranges = mergeVerseRanges(selection)
-    if (ranges.length === 0) return
+    if (ranges.length === 0) {
+      return
+    }
     pendingSaveRef.current = {
       ranges,
       title: selection.reference,
@@ -850,12 +868,10 @@ export function BibleReader({
   }
 
   const handleActionPress = (item: VerseActionTile) => {
-    // The sheet can still take a tap while it slides closed. Keep the first action.
     if (pendingCustomActionRef.current !== null || pendingSaveRef.current !== null) return
     if (item.kind === 'copy') return handleCopyPress()
     if (item.kind === 'share') return handleSharePress()
     if (item.kind === 'save') return handleSavePress()
-    // Snapshot before clear; `onPress` waits for `handleVerseSheetClosed`.
     const ranges = verseSelection ? mergeVerseRanges(verseSelection) : []
     if (ranges.length > 0) {
       pendingCustomActionRef.current = { action: item.action, ranges }
@@ -1002,7 +1018,6 @@ export function BibleReader({
           // Yielded, not displaced. A prompt that takes over the sheet host
           // would fire this sheet's `onClose`, which clears the selection the
           // prompt's own answer still needs.
-          // An empty row shows no sheet (Swift); selection still reaches `onVerseSelect`.
           isOpen={
             verseSelection !== null &&
             verseActionItems.length > 0 &&
@@ -1019,10 +1034,12 @@ export function BibleReader({
           theme={resolvedTheme}
         />
       )}
-      {Platform.OS !== 'web' && notes.composing && notes.draft !== null && (
+      {Platform.OS !== 'web' && (
         <BibleNoteComposer
-          isOpen
-          draft={notes.draft}
+          // Stay mounted like the verse action sheet. Mounting already-open races
+          // Gorhom after the action sheet closes and the composer never appears.
+          isOpen={notes.composing && notes.draft !== null}
+          draft={notes.draft ?? IDLE_NOTE_DRAFT}
           saving={notes.saving}
           theme={resolvedTheme}
           onChangeText={notes.setText}

@@ -836,6 +836,23 @@ describe('NativeSheet', () => {
       expect(style.backgroundColor).toBeUndefined()
     })
 
+    it('lifts with screenBottomInset and drops the safe-area footer', () => {
+      const { getByTestId, queryByTestId } = render(
+        <SheetProvider>
+          <View>
+            <NativeSheet isOpen={true} onClose={() => {}} screenBottomInset={320}>
+              <Text testID="sheet-content">Sheet content</Text>
+            </NativeSheet>
+          </View>
+        </SheetProvider>,
+      )
+
+      expect(latestBottomSheetProps.detached).toBe(true)
+      expect(latestBottomSheetProps.bottomInset).toBe(320)
+      expect(queryByTestId('native-sheet-bottom-inset')).toBeNull()
+      expect(getByTestId('sheet-content')).toBeTruthy()
+    })
+
     it('omits the footer when there is no safe-area inset', () => {
       mockBottomInset = 0
 
