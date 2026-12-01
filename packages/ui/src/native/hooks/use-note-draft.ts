@@ -224,6 +224,9 @@ export function useNoteDraft(options: {
 
   const start = useCallback(
     (input: StartInput) => {
+      if (flowRef.current.status !== 'idle') {
+        return false
+      }
       const passageId = notePassageId(input.ranges)
       const first = input.ranges[0]
       if (passageId === null || first === undefined) {

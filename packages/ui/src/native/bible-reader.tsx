@@ -851,6 +851,10 @@ export function BibleReader({
     if (authGate === 'unconfigured') {
       return
     }
+    // Composer, auth wait, or in-flight save already owns a draft.
+    if (notes.draft !== null) {
+      return
+    }
     const selection = verseSelection
     if (selection === null || selection.verses.length === 0) {
       return

@@ -159,8 +159,13 @@ export function noteFlowReducer(
   nextRequestId: () => string,
 ): NoteFlowStep {
   switch (event.type) {
-    case 'start':
+    case 'start': {
+      // A second Save must not replace a parked or open draft mid-flight.
+      if (flow.status !== 'idle') {
+        return keep(flow)
+      }
       return openOrPark(event.draft, event.gate, event.hasWriteNotes, event.account)
+    }
     case 'auth-settled': {
       if (flow.status !== 'waiting' && flow.status !== 'needs-auth') {
         return keep(flow)

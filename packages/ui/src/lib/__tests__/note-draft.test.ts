@@ -268,6 +268,41 @@ describe('note flow', () => {
     expect(opened.flow.status).toBe('composing')
   })
 
+  it('ignores a second start while composing or saving', () => {
+    const opened = step({ status: 'idle' }, {
+      type: 'start',
+      draft: draft({ account: ada, text: 'Keep me', requestId: 'req-1' }),
+      gate: 'ready',
+      hasWriteNotes: true,
+      account: ada,
+    })
+    const replaced = step(opened.flow, {
+      type: 'start',
+      draft: draft({ account: ada, text: '', requestId: 'req-2' }),
+      gate: 'ready',
+      hasWriteNotes: true,
+      account: ada,
+    })
+    expect(replaced.flow).toMatchObject({
+      status: 'composing',
+      draft: { text: 'Keep me', requestId: 'req-1' },
+    })
+
+    const saving = step(opened.flow, { type: 'save-started' })
+    const duringSave = step(saving.flow, {
+      type: 'start',
+      draft: draft({ account: ada, text: 'other', requestId: 'req-3' }),
+      gate: 'ready',
+      hasWriteNotes: true,
+      account: ada,
+    })
+    expect(duringSave.flow).toMatchObject({
+      status: 'composing',
+      saving: true,
+      draft: { text: 'Keep me', requestId: 'req-1' },
+    })
+  })
+
   it('ignores a save result after a newer draft has replaced the one that was saving', () => {
     const opened = step({ status: 'idle' }, {
       type: 'start',
