@@ -324,6 +324,28 @@ describe('BibleReader notes composer', () => {
     expect(screen.queryByTestId('bible-note-composer')).toBeNull()
   })
 
+  it('alerts and restores the action sheet when sign-in throws', async () => {
+    const signIn = jest.fn(async () => {
+      throw new Error('network')
+    })
+    hookOverrides.useYVAuth = signedOutAuth({ signIn })
+    jest.spyOn(Alert, 'alert').mockImplementation(() => {})
+    render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
+    await user.press(screen.getByTestId('trigger-verse-select'))
+    await user.press(screen.getByTestId('bible-verse-action-save'))
+
+    await screen.findByTestId('sign-in-with-youversion-sheet')
+    await user.press(screen.getByTestId('sign-in-with-youversion-confirm'))
+
+    await waitFor(() => expect(signIn).toHaveBeenCalledTimes(1))
+    await waitFor(() =>
+      expect(Alert.alert).toHaveBeenCalledWith('Error', expect.any(String), expect.any(Array)),
+    )
+    await screen.findByTestId('bible-verse-action-reference')
+    expect(screen.getByTestId('bible-verse-action-reference')).toHaveTextContent('John 1:1-2,4')
+    expect(screen.queryByTestId('bible-note-composer')).toBeNull()
+  })
+
   it('opens the composer after sign-in grants write_notes and ignores an older attempt', async () => {
     const auth = signedOutAuth()
     let resolveFirst: (() => void) | undefined

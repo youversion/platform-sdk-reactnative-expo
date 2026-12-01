@@ -148,6 +148,7 @@ export function useNoteDraft(options: {
     try {
       await current.signIn({ scopes: NOTE_SCOPES })
     } catch {
+      Alert.alert(t('error'), t('generic.requestErrorBody'), [{ text: t('ok') }])
       send({
         type: 'sign-in-finished',
         attemptId,
@@ -164,7 +165,7 @@ export function useNoteDraft(options: {
       grantedWriteNotes: after?.grantedScopes?.includes('write_notes') ?? false,
       account: accountFrom(after?.userInfo?.id, after?.isAuthenticated ?? false, appKey, apiHost),
     })
-  }, [apiHost, appKey, nextRender, send])
+  }, [apiHost, appKey, nextRender, send, t])
 
   useEffect(() => {
     send({ type: 'auth-settled', gate, hasWriteNotes, account })
