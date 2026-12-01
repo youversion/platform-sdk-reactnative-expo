@@ -5,7 +5,7 @@
 import type { CreateNote, HookOverrides, Note } from '@youversion/platform-react-native-expo-core'
 import { act, fireEvent, render, screen, userEvent, waitFor } from '@testing-library/react-native'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Alert, Pressable, Text, View } from 'react-native'
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native'
 
 import type { BibleReaderVerseSelection } from '../../types/bible-ui-types'
 import { signedOutAuth } from '../../test-utils/default-hook-overrides'
@@ -221,6 +221,15 @@ describe('BibleReader notes composer', () => {
     expect(screen.getByTestId('bible-note-color-ffec5b').props.accessibilityLabel).toBe(
       'Clear highlight',
     )
+  })
+
+  it('caps the note box height so long notes scroll', async () => {
+    signedInWithNotes()
+    render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
+    await selectAndSave()
+
+    const { maxHeight } = StyleSheet.flatten(screen.getByTestId('bible-note-text').props.style)
+    expect(maxHeight).toBeGreaterThan(0)
   })
 
   it('saves a passage with no text, then a public colored note, and refreshes highlights', async () => {

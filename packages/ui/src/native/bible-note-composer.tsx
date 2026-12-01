@@ -22,6 +22,7 @@ const SWATCH_SIZE = 36
 const SWATCH_GAP = 8
 const SURFACE_TERTIARY = palette.gray10
 const ACTIONS_BOTTOM_GAP = 16
+const NOTE_INPUT_MAX_HEIGHT = 200
 
 type BibleNoteComposerProps = {
   isOpen: boolean
@@ -231,6 +232,7 @@ const styles = StyleSheet.create({
   },
   input: {
     minHeight: 48,
+    maxHeight: NOTE_INPUT_MAX_HEIGHT,
     borderRadius: 8,
     paddingHorizontal: 16,
     paddingVertical: 16,
