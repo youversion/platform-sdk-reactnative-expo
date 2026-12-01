@@ -108,6 +108,11 @@ export type AuthContextValue = {
   /** Drop a stale cached grant (e.g. after a 401/403 write) so the next pre-flight re-prompts. */
   invalidatePermissions: () => void
   /**
+   * Drop cached OAuth scopes (e.g. after a notes 401/403) so the next sign-in
+   * can request `write_notes` again instead of trusting a stale grant.
+   */
+  invalidateGrantedScopes: () => void
+  /**
    * Asks an already signed-in user to grant `permissions` on the spot, via
    * YouVersion's hosted consent page — no sign-out required. A `granted`
    * outcome merges into {@link grantedPermissions}, so `hasPermission` answers

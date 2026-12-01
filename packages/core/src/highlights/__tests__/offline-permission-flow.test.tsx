@@ -127,6 +127,7 @@ function authValue(): AuthContextValue {
     grantedScopes: null,
     hasPermission,
     invalidatePermissions: mockInvalidatePermissions,
+    invalidateGrantedScopes: jest.fn(),
     requestPermissions,
   }
 }

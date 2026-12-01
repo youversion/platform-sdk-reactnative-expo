@@ -97,6 +97,7 @@ function authValue(state: AuthState): AuthContextValue {
       return state.permissions.includes(permission)
     },
     invalidatePermissions: mockInvalidatePermissions,
+    invalidateGrantedScopes: jest.fn(),
     requestPermissions: mockRequestPermissions,
   }
 }

@@ -1,3 +1,4 @@
+import { getHttpStatus } from '@youversion/platform-core'
 import {
   NOTE_SCOPES,
   useNotes,
@@ -284,7 +285,13 @@ export function useNoteDraft(options: {
       if (settled.flow.status === 'idle') {
         void refreshHighlights()
       }
-    } catch {
+    } catch (error) {
+      const status = getHttpStatus(error)
+      if (status === 401 || status === 403) {
+        authRef.current?.invalidateGrantedScopes()
+        send({ type: 'save-auth-failed' })
+        return
+      }
       send({ type: 'save-failed', requestId: draft.requestId })
     }
   }, [notes, refreshHighlights, send])

@@ -250,6 +250,32 @@ describe('BibleReader notes composer', () => {
     await waitFor(() => expect(refreshHighlights).toHaveBeenCalledTimes(2))
   })
 
+  it('clears scopes and re-prompts instead of a generic error when save returns 401', async () => {
+    const auth = signedInWithNotes()
+    const signIn = jest.fn(async () => undefined)
+    auth.signIn = signIn
+    auth.invalidateGrantedScopes = jest.fn(() => {
+      hookOverrides.useYVAuth = {
+        ...auth,
+        grantedScopes: null,
+        signIn,
+        invalidateGrantedScopes: auth.invalidateGrantedScopes,
+      }
+    })
+    createNote.mockRejectedValueOnce(Object.assign(new Error('unauthorized'), { status: 401 }))
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
+    const view = render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
+    await selectAndSave()
+
+    await user.press(screen.getByTestId('bible-note-save'))
+    await waitFor(() => expect(createNote).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(auth.invalidateGrantedScopes).toHaveBeenCalledTimes(1))
+    expect(alert.mock.calls.some((call) => call[0] === 'Error')).toBe(false)
+
+    view.rerender(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />)
+    await waitFor(() => expect(signIn).toHaveBeenCalled())
+  })
+
   it('reuses the request id after a failed save and replaces it after an edit', async () => {
     signedInWithNotes()
     createNote.mockRejectedValueOnce(new Error('down'))

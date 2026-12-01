@@ -143,6 +143,11 @@ export function AuthProvider({ config, appKey, apiHost, children }: AuthProvider
     setGrantedPermissions(null)
   }, [])
 
+  const invalidateGrantedScopes = useCallback(() => {
+    clearGrantedScopes()
+    setGrantedScopes(null)
+  }, [])
+
   /**
    * Ends the session: the secure-store tokens first, then every cached trace of
    * the user. Tokens lead either way — a cache that outlives the session is a
@@ -631,6 +636,7 @@ export function AuthProvider({ config, appKey, apiHost, children }: AuthProvider
       grantedScopes,
       hasPermission,
       invalidatePermissions,
+      invalidateGrantedScopes,
       requestPermissions,
     }),
     [
@@ -647,6 +653,7 @@ export function AuthProvider({ config, appKey, apiHost, children }: AuthProvider
       grantedScopes,
       hasPermission,
       invalidatePermissions,
+      invalidateGrantedScopes,
       requestPermissions,
     ],
   )

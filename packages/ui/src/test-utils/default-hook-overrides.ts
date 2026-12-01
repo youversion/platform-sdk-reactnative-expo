@@ -39,6 +39,7 @@ export function signedOutAuth(overrides: Partial<AuthContextValue> = {}): AuthCo
     grantedScopes: null,
     hasPermission: () => false,
     invalidatePermissions: () => undefined,
+    invalidateGrantedScopes: () => undefined,
     requestPermissions: async () => ({ status: 'cancel' }),
     ...overrides,
   }

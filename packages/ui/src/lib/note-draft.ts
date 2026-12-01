@@ -65,6 +65,7 @@ export type NoteFlowEvent =
   | { type: 'set-color'; color: string | null }
   | { type: 'save-started' }
   | { type: 'save-failed'; requestId: string }
+  | { type: 'save-auth-failed' }
   | { type: 'save-succeeded'; requestId: string }
   | { type: 'dismiss-error' }
   | { type: 'request-dismiss' }
@@ -240,6 +241,13 @@ export function noteFlowReducer(
         return keep(flow)
       }
       return keep({ ...flow, saving: false, saveError: true })
+    }
+    case 'save-auth-failed': {
+      // Keep the draft; drop saving so a fresh sign-in can reopen the composer.
+      if (flow.status !== 'composing') {
+        return keep(flow)
+      }
+      return keep({ status: 'needs-auth', draft: flow.draft, attemptId: '' })
     }
     case 'save-succeeded': {
       if (flow.status !== 'composing' || !flow.saving || flow.draft.requestId !== event.requestId) {

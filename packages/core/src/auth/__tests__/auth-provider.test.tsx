@@ -1563,6 +1563,34 @@ describe('AuthProvider — granted permissions', () => {
     expect(mmkvStorage.contains(MMKV_AUTH_KEYS.grantedPermissions)).toBe(false)
   })
 
+  it('invalidateGrantedScopes drops the cached and in-memory scope list', async () => {
+    mockSignInWithPKCE.mockResolvedValue({
+      kind: 'success',
+      tokens: { ...validTokens, scope: 'openid write_notes' },
+      userInfo: adaUserInfo,
+      grantedPermissions: null,
+    })
+    render(
+      <AuthProvider {...defaultProps}>
+        <AuthPeek />
+      </AuthProvider>,
+    )
+    await waitFor(() => expect(getText('isLoading')).toBe('false'))
+    await act(async () => {
+      await latestAuth?.signIn()
+    })
+    await waitFor(() =>
+      expect(JSON.parse(getText('grantedScopes'))).toEqual(['openid', 'write_notes']),
+    )
+
+    await act(async () => {
+      latestAuth?.invalidateGrantedScopes()
+    })
+
+    expect(getText('grantedScopes')).toBe('null')
+    expect(mmkvStorage.contains(MMKV_AUTH_KEYS.grantedScopes)).toBe(false)
+  })
+
   it('keeps a granted permission outside the known union verbatim', async () => {
     const user = userEvent.setup()
     arrangeSignIn(['highlights', 'brand_new_permission'])
