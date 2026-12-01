@@ -1,8 +1,12 @@
-// YPE-6786: this wrapper stays. Swap `NotesClient` for `@youversion/platform-core` when platform-sdk-react#497 ships.
+import {
+  NotesClient,
+  type CreateNote,
+  type GetNotesOptions,
+  type Note,
+  type UpdateNote,
+} from '@youversion/platform-core'
 
 import { createApiClient } from '../api-client'
-import { NotesClient } from './interim/notes-client'
-import type { CreateNote, GetNotesOptions, Note, UpdateNote } from './interim/note-schema'
 import type { NotePage } from './types'
 
 export type CreateNotesApiConfig = {

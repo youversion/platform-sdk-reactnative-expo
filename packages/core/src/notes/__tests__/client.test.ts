@@ -1,6 +1,4 @@
-import { ApiClient, getHttpStatus } from '@youversion/platform-core'
-import type { Note } from '../interim/note-schema'
-import { NotesClient } from '../interim/notes-client'
+import { ApiClient, getHttpStatus, NotesClient, type Note } from '@youversion/platform-core'
 
 const mockFetch: jest.MockedFunction<typeof fetch> = jest.fn()
 
@@ -209,6 +207,21 @@ describe('NotesClient', () => {
   ])('rejects an invalid %s in a note response', async (field, value) => {
     mockFetch.mockResolvedValue(jsonResponse({ ...wireNote, [field]: value }))
     await expect(createClient().getNote(noteId, 'reader')).rejects.toThrow(field)
+  })
+
+  it('skips a malformed note in a list page without dropping valid notes or pagination', async () => {
+    const cursor = 'next-page'
+    mockFetch.mockResolvedValue(
+      jsonResponse({
+        data: [{ ...wireNote, status: 'draft' }, wireNote],
+        next_page_token: cursor,
+      }),
+    )
+
+    expect(await createClient().getNotes({}, 'reader')).toEqual({
+      data: [note],
+      next_page_token: cursor,
+    })
   })
 
   it('keeps the HTTP status on a failed list and times out a stalled list', async () => {
