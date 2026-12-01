@@ -1,7 +1,7 @@
 import { BottomSheetTextInput } from '@gorhom/bottom-sheet'
 import { HIGHLIGHT_COLORS, mixSrgb } from '@youversion/platform-react-native-expo-core'
 import { type ReactNode } from 'react'
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native'
+import { ActivityIndicator, Keyboard, Pressable, StyleSheet, View } from 'react-native'
 
 import { Button, Text } from '../components/ui'
 import { useTokens } from '../hooks/use-tokens'
@@ -69,6 +69,9 @@ export function BibleNoteComposer({
       isOpen={isOpen}
       openKey={openKey}
       onClose={onDismiss}
+      onDismissKeyboardStart={() => {
+        Keyboard.dismiss()
+      }}
       theme={theme}
       keyboardBehavior="interactive"
       keyboardBlurBehavior="restore"
