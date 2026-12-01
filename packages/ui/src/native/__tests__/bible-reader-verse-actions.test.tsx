@@ -13,7 +13,11 @@ import type {
 } from '@youversion/platform-react-native-expo-core'
 import { fireEvent, render, screen, userEvent, waitFor } from '@testing-library/react-native'
 import type { BibleReaderShareData, BibleReaderVerseSelection } from '../../types/bible-ui-types'
-import type { BibleReaderCustomVerseAction } from '../../types/verse-hook-types'
+import type {
+  BibleReaderCustomVerseAction,
+  VerseIndicatorStyleResolver,
+  VerseIndicatorTarget,
+} from '../../types/verse-hook-types'
 import * as Clipboard from 'expo-clipboard'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Platform, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native'
