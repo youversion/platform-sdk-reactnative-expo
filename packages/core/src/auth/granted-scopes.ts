@@ -44,6 +44,25 @@ export function resolveGrantedScopesAfterSignIn(
   return [...new Set([...(cached ?? []), ...requested])]
 }
 
+/**
+ * Resolve scopes after a token refresh.
+ *
+ * `null` means the response omitted `scope` — leave the grant alone.
+ * A present string is unioned with this user's cache so a narrower refresh
+ * cannot drop extras (e.g. `write_notes`) from an earlier notes sign-in.
+ */
+export function resolveGrantedScopesAfterRefresh(
+  tokenScope: string | undefined,
+  userId: string | null,
+): string[] | null {
+  const parsed = parseGrantedScopes(tokenScope)
+  if (parsed === null) {
+    return null
+  }
+  const cached = loadCachedGrantedScopes(userId)
+  return [...new Set([...(cached ?? []), ...parsed])]
+}
+
 export function loadCachedGrantedScopes(userId: string | null): string[] | null {
   if (userId === null) {
     return null

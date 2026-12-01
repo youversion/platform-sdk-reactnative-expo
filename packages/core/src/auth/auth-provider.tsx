@@ -17,7 +17,7 @@ import {
   clearGrantedScopes,
   loadCachedGrantedScopes,
   mergeSignInScopes,
-  parseGrantedScopes,
+  resolveGrantedScopesAfterRefresh,
   resolveGrantedScopesAfterSignIn,
   saveGrantedScopes,
 } from './granted-scopes'
@@ -201,21 +201,6 @@ export function AuthProvider({ config, appKey, apiHost, children }: AuthProvider
     [invalidatePermissions, setIdentity],
   )
 
-  const rememberScopes = useCallback(
-    (scope: string | undefined, userId: string | null, fallbackToCache: boolean) => {
-      const parsed = parseGrantedScopes(scope)
-      if (parsed === null) {
-        if (fallbackToCache) {
-          setGrantedScopes(loadCachedGrantedScopes(userId))
-        }
-        return
-      }
-      saveGrantedScopes(userId, parsed)
-      setGrantedScopes(parsed)
-    },
-    [],
-  )
-
   const refreshToken = useCallback(
     async (options?: { force?: boolean }): Promise<RefreshOutcome> => {
       const currentRefreshToken = refreshTokenRef.current
@@ -263,8 +248,14 @@ export function AuthProvider({ config, appKey, apiHost, children }: AuthProvider
             refreshToken: response.refresh_token,
             expiryDate: new Date(Date.now() + Number(response.expires_in) * 1000),
           })
-          // A refresh that omits `scope` is not a revocation. Leave the grant.
-          rememberScopes(response.scope, userInfoRef.current?.id ?? null, false)
+          // Omitting `scope` leaves the grant. A present string unions with the
+          // cache so a narrower refresh cannot drop note extras.
+          const userId = userInfoRef.current?.id ?? null
+          const nextScopes = resolveGrantedScopesAfterRefresh(response.scope, userId)
+          if (nextScopes !== null) {
+            saveGrantedScopes(userId, nextScopes)
+            setGrantedScopes(nextScopes)
+          }
           return 'ok'
         } catch (e) {
           const revoked = e instanceof TokenEndpointError && e.isRevoked
@@ -300,7 +291,7 @@ export function AuthProvider({ config, appKey, apiHost, children }: AuthProvider
         refreshPromiseRef.current = null
       }
     },
-    [apiHost, appKey, setAuthState, clearAuthState, rememberScopes],
+    [apiHost, appKey, setAuthState, clearAuthState],
   )
 
   // The bootstrap effect below runs once on mount but calls setAuthState /

@@ -606,11 +606,12 @@ describe('AuthProvider — signIn', () => {
       await latestAuth?.refreshNow()
     })
     await waitFor(() => expect(getText('accessToken')).toBe('refreshed-access'))
+    // Union keeps prior write_notes and adds read_notes from the refresh.
     expect(JSON.parse(getText('grantedScopes'))).toEqual([
       'openid',
       'email',
-      'read_notes',
       'write_notes',
+      'read_notes',
     ])
 
     mockRefreshTokens.mockResolvedValue({
@@ -624,14 +625,48 @@ describe('AuthProvider — signIn', () => {
     expect(JSON.parse(getText('grantedScopes'))).toEqual([
       'openid',
       'email',
-      'read_notes',
       'write_notes',
+      'read_notes',
     ])
 
     fireEvent.press(screen.getByTestId('signOut'))
     await waitFor(() => expect(getText('signOutOutcome')).toBe('resolved'))
     expect(getText('grantedScopes')).toBe('null')
     expect(mmkvStorage.contains(MMKV_AUTH_KEYS.grantedScopes)).toBe(false)
+  })
+
+  it('keeps note scopes when a refresh returns a narrower scope string', async () => {
+    mockSignInWithPKCE.mockResolvedValue({
+      kind: 'success',
+      tokens: { ...validTokens, scope: 'openid email write_notes' },
+      userInfo: adaUserInfo,
+      grantedPermissions: null,
+    })
+    mockRefreshTokens.mockResolvedValue({
+      ...validTokens,
+      access_token: 'narrow-refresh',
+      scope: 'openid email',
+    })
+
+    render(
+      <AuthProvider {...defaultProps}>
+        <AuthPeek />
+      </AuthProvider>,
+    )
+    await waitFor(() => expect(getText('isLoading')).toBe('false'))
+
+    await act(async () => {
+      await latestAuth?.signIn()
+    })
+    await waitFor(() =>
+      expect(JSON.parse(getText('grantedScopes'))).toEqual(['openid', 'email', 'write_notes']),
+    )
+
+    await act(async () => {
+      await latestAuth?.refreshNow()
+    })
+    await waitFor(() => expect(getText('accessToken')).toBe('narrow-refresh'))
+    expect(JSON.parse(getText('grantedScopes'))).toEqual(['openid', 'email', 'write_notes'])
   })
 
   it('keeps the same account’s scopes when a later sign-in omits scope, and drops them for someone else', async () => {
