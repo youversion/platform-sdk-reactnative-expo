@@ -210,6 +210,19 @@ describe('BibleReader notes composer', () => {
     expect(screen.queryByTestId('bible-verse-action-sheet')).toBeNull()
   })
 
+  it('labels color swatches like the highlight tray', async () => {
+    signedInWithNotes()
+    render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
+    await selectAndSave()
+
+    const yellow = screen.getByTestId('bible-note-color-ffec5b')
+    expect(yellow.props.accessibilityLabel).toBe('Apply highlight')
+    await user.press(yellow)
+    expect(screen.getByTestId('bible-note-color-ffec5b').props.accessibilityLabel).toBe(
+      'Clear highlight',
+    )
+  })
+
   it('saves a passage with no text, then a public colored note, and refreshes highlights', async () => {
     signedInWithNotes()
     render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })

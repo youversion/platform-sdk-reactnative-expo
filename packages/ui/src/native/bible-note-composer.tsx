@@ -136,6 +136,9 @@ export function BibleNoteComposer({
                 key={color}
                 testID={`bible-note-color-${color}`}
                 accessibilityRole="button"
+                accessibilityLabel={
+                  selected ? t('clearHighlightAriaLabel') : t('applyHighlightAriaLabel')
+                }
                 accessibilityState={{ selected }}
                 disabled={saving}
                 onPress={() => onSelectColor(selected ? null : color)}
