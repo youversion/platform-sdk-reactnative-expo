@@ -530,7 +530,7 @@ describe('AuthProvider — signIn', () => {
     )
   })
 
-  it('keeps a no-argument sign-in on the host scopes', async () => {
+  it('always adds note scopes to a no-argument sign-in on the host list', async () => {
     mockSignInWithPKCE.mockResolvedValue({ kind: 'cancel' })
 
     render(
@@ -548,7 +548,7 @@ describe('AuthProvider — signIn', () => {
     })
 
     expect(mockSignInWithPKCE).toHaveBeenCalledWith(
-      expect.objectContaining({ scopes: ['email'] }),
+      expect.objectContaining({ scopes: ['email', 'read_notes', 'write_notes'] }),
     )
   })
 
@@ -699,8 +699,13 @@ describe('AuthProvider — signIn', () => {
     await act(async () => {
       await latestAuth?.signIn()
     })
-    // Omitted scope unions the request (defaults) with Ada's cache so write_notes stays.
-    expect(JSON.parse(getText('grantedScopes'))).toEqual(['write_notes', 'profile', 'email'])
+    // Omitted scope unions the request (defaults, including notes) with Ada's cache.
+    expect(JSON.parse(getText('grantedScopes'))).toEqual([
+      'write_notes',
+      'profile',
+      'email',
+      'read_notes',
+    ])
 
     mockSignInWithPKCE.mockResolvedValue({
       kind: 'success',
@@ -712,7 +717,12 @@ describe('AuthProvider — signIn', () => {
       await latestAuth?.signIn()
     })
     // Bob has no cache; omitted scope resolves to the scopes this attempt asked for.
-    expect(JSON.parse(getText('grantedScopes'))).toEqual(['profile', 'email'])
+    expect(JSON.parse(getText('grantedScopes'))).toEqual([
+      'profile',
+      'email',
+      'read_notes',
+      'write_notes',
+    ])
   })
 
   it('treats omitted scope after extra note scopes as granted, not as a denial', async () => {

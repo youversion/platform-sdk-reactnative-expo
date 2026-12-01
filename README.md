@@ -394,7 +394,7 @@ export default function RootLayout() {
 }
 ```
 
-`permissions` lists YouVersion Platform permissions (`'bibles'`, `'highlights'`, `'votd'`, `'demographics'`, `'bible_activity'`) to ask for on the consent screen — these are not OIDC scopes, so keep them out of `scopes`. Put note access in `scopes` as `'read_notes'` and `'write_notes'` (see [Verse actions](#verse-actions) under Bible Reader).
+`permissions` lists YouVersion Platform permissions (`'bibles'`, `'highlights'`, `'votd'`, `'demographics'`, `'bible_activity'`) to ask for on the consent screen — these are not OIDC scopes, so keep them out of `scopes`. Every `signIn` also requests `'read_notes'` and `'write_notes'` (including Reader and host sign-in); listing them on `auth.scopes` is optional but keeps the example app explicit.
 
 Requesting a permission is not the same as being granted it: the user can decline and sign-in still succeeds. Read back what they actually granted from `useYVAuth()` — `hasPermission('highlights')` for one check, or `grantedPermissions` for the whole list (`null` when nothing was requested or nothing is known yet, `[]` when the user declined). The grant is cached per user and survives a cold start. For note scopes, read `grantedScopes` the same way.
 

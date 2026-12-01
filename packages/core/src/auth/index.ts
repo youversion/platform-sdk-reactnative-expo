@@ -12,4 +12,5 @@ export type {
   KnownAuthPermission,
   YVUserInfo,
 } from './types'
+export { NOTE_SCOPES } from './constants'
 export { useYVAuth, useYVAuthOptional } from './use-yv-auth'

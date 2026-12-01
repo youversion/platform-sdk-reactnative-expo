@@ -12,7 +12,7 @@ import {
   type GetAccessTokenOptions,
   type SignInOptions,
 } from './auth-context'
-import { DEFAULT_SCOPES, MMKV_AUTH_KEYS, REFRESH_LEEWAY_SECONDS } from './constants'
+import { DEFAULT_SCOPES, MMKV_AUTH_KEYS, NOTE_SCOPES, REFRESH_LEEWAY_SECONDS } from './constants'
 import {
   clearGrantedScopes,
   loadCachedGrantedScopes,
@@ -349,7 +349,12 @@ export function AuthProvider({ config, appKey, apiHost, children }: AuthProvider
   const signIn = useCallback(async (options?: SignInOptions) => {
     setError(null)
     try {
-      const scopes = mergeSignInScopes(config.scopes, options?.scopes)
+      // Note scopes always ride along (Swift-style), even when the host set a
+      // custom list or this call only asked for extras.
+      const scopes = mergeSignInScopes(
+        mergeSignInScopes(config.scopes, options?.scopes),
+        NOTE_SCOPES,
+      )
       const result = await signInWithPKCE({
         apiHost,
         appKey,

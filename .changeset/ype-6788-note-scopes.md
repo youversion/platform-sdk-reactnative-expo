@@ -2,4 +2,4 @@
 '@youversion/platform-react-native-expo-core': minor
 ---
 
-`signIn` accepts extra OAuth scopes and merges them with the scopes already configured. `useYVAuth()` exposes `grantedScopes`, the scopes the token response returned. `useNotes().create` accepts empty `content`, which saves a passage without note text.
+`signIn` accepts extra OAuth scopes and merges them with the scopes already configured. Every `signIn` also requests `read_notes` and `write_notes` (including Reader and host sign-in). Defaults include those scopes. `useYVAuth()` exposes `grantedScopes`. `useNotes().create` accepts empty `content`, which saves a passage without note text.

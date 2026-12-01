@@ -32,7 +32,8 @@ export type GetAccessTokenOptions = {
 export type SignInOptions = {
   /**
    * OAuth scopes for this attempt. Merged with `auth.scopes` (or the defaults
-   * when the host set none). Duplicates drop. Does not change `auth.permissions`.
+   * when the host set none), then with `read_notes` / `write_notes`. Duplicates
+   * drop. Does not change `auth.permissions`.
    */
   scopes?: readonly AuthScope[]
 }

@@ -1,8 +1,8 @@
 import {
+  NOTE_SCOPES,
   useNotes,
   useYouVersion,
   useYVAuthOptional,
-  type AuthScope,
   type CreateNote,
   type HighlightScope,
 } from '@youversion/platform-react-native-expo-core'
@@ -22,8 +22,6 @@ import {
   type NoteVisibility,
 } from '../../lib/note-draft'
 import type { BibleReaderVerseRange } from '../../types/verse-hook-types'
-
-const NOTE_SCOPES = ['read_notes', 'write_notes'] as const satisfies readonly AuthScope[]
 
 type StartInput = {
   ranges: readonly BibleReaderVerseRange[]
