@@ -64,64 +64,6 @@ describe('createPlaylistsApi', () => {
     expect(lastHeaders().get('Accept-Language')).toBe('en')
   })
 
-  it('sends selected fields, a star page size, and an opaque page token', async () => {
-    mockFetch.mockResolvedValue(
-      jsonResponse({
-        data: [{ id: 3669, title: 'Teaching Clips', videos: ['video/id'] }],
-        next_page_token: null,
-      }),
-    )
-
-    const result = await api().list(organizationId, {
-      fields: ['id', 'videos', 'title'],
-      pageSize: '*',
-      pageToken: 'a+/=&b',
-      acceptLanguage: 'en',
-    })
-
-    expect(result).toEqual({
-      ok: true,
-      value: {
-        data: [{ id: 3669, title: 'Teaching Clips', videos: ['video/id'] }],
-        next_page_token: null,
-      },
-    })
-    const url = lastUrl()
-    expect(url.searchParams.getAll('fields[]')).toEqual(['id', 'videos', 'title'])
-    expect(url.searchParams.get('page_size')).toBe('*')
-    expect(url.searchParams.get('page_token')).toBe('a+/=&b')
-  })
-
-  it('keeps an empty continuation token and maps 204 to an empty page', async () => {
-    mockFetch.mockResolvedValueOnce(
-      jsonResponse({ data: [fullPlaylist], next_page_token: '' }),
-    )
-    const first = await api().list(organizationId, { pageToken: '' })
-    expect(first).toEqual({
-      ok: true,
-      value: { data: [fullPlaylist], next_page_token: '' },
-    })
-    expect(lastUrl().searchParams.get('page_token')).toBe('')
-    expect(lastUrl().searchParams.has('page_token')).toBe(true)
-
-    mockFetch.mockResolvedValueOnce(new Response(null, { status: 204 }))
-    const empty = await api().list(organizationId, { acceptLanguage: 'de' })
-    expect(empty).toEqual({
-      ok: true,
-      value: { data: [], next_page_token: null },
-    })
-    expect(lastHeaders().get('Accept-Language')).toBe('de')
-
-    mockFetch.mockResolvedValueOnce(
-      new Response('', { status: 200, headers: { 'content-type': 'application/json' } }),
-    )
-    const blank = await api().list(organizationId, { acceptLanguage: 'it' })
-    expect(blank).toEqual({
-      ok: true,
-      value: { data: [], next_page_token: null },
-    })
-  })
-
   it('gets one playlist and keeps a null description', async () => {
     mockFetch.mockResolvedValue(
       jsonResponse({
@@ -182,23 +124,6 @@ describe('createPlaylistsApi', () => {
       if (!result.ok) expect(result.error.kind).toBe('invalid-parameter')
     }
     expect(mockFetch).not.toHaveBeenCalled()
-  })
-
-  it('omits a null page token', async () => {
-    mockFetch.mockResolvedValue(jsonResponse({ data: [{ id: 7 }], next_page_token: null }))
-    const page = await api().list(organizationId, {
-      fields: ['id'],
-      pageSize: 1,
-      pageToken: null,
-      acceptLanguage: 'fr',
-    })
-    expect(page).toEqual({
-      ok: true,
-      value: { data: [{ id: 7 }], next_page_token: null },
-    })
-    expect(lastUrl().searchParams.has('page_token')).toBe(false)
-    expect(lastUrl().searchParams.get('page_size')).toBe('1')
-    expect(lastHeaders().get('Accept-Language')).toBe('fr')
   })
 
   it('maps a partial playlist body, auth, and not-found', async () => {

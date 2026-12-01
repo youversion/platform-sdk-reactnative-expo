@@ -1,16 +1,14 @@
-// YPE-6577: this wrapper stays. Swap `VideosClient` for `@youversion/platform-core` when platform-sdk-react#488 ships.
-
-import { getHttpStatus } from '@youversion/platform-core'
+import {
+  VideosClient,
+  getHttpStatus,
+  type GetPlaylistOptions,
+  type GetPlaylistsOptions,
+} from '@youversion/platform-core'
 
 import { createApiClient } from '../api-client'
-import { VideosClient } from '../content-library/interim/videos-client'
 import { toMessage } from '../error-message'
 import { err, ok } from '../result'
 import { isZodError } from '../zod-error'
-import type {
-  GetPlaylistOptions,
-  GetPlaylistsOptions,
-} from '../content-library/interim/video-schemas'
 import type {
   PlaylistsApiError,
   PlaylistsApiResult,
@@ -43,6 +41,15 @@ export function createPlaylistsApi(config: CreatePlaylistsApiConfig): PlaylistsA
 
   return {
     list(organizationId, options) {
+      // Core throws a plain Error for this case, so reject it here instead of matching its message.
+      if (options?.pageSize === '*' && (!options.fields?.length || options.fields.length > 3)) {
+        return Promise.resolve(
+          err({
+            kind: 'invalid-parameter',
+            message: 'pageSize="*" requires 1-3 fields to be specified',
+          }),
+        )
+      }
       return catchAsResult(() => client.getPlaylists(organizationId, options))
     },
     get(organizationId, playlistId, options) {
@@ -51,9 +58,7 @@ export function createPlaylistsApi(config: CreatePlaylistsApiConfig): PlaylistsA
   }
 }
 
-async function catchAsResult<Value>(
-  run: () => Promise<Value>,
-): Promise<PlaylistsApiResult<Value>> {
+async function catchAsResult<Value>(run: () => Promise<Value>): Promise<PlaylistsApiResult<Value>> {
   try {
     return ok(await run())
   } catch (caught) {
@@ -78,11 +83,6 @@ function toPlaylistsApiError(caught: Error): PlaylistsApiError {
   }
 
   if (status === undefined && isZodError(caught)) {
-    return { kind: 'invalid-parameter', message }
-  }
-
-  // #488 throws a plain Error for pageSize="*". Keep that as an invalid parameter.
-  if (status === undefined && caught.message.includes('pageSize="*"')) {
     return { kind: 'invalid-parameter', message }
   }
 

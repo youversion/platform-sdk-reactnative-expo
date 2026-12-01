@@ -6,7 +6,7 @@ describe('video package exports', () => {
     expect(core.usePlaylists).toEqual(expect.any(Function))
   })
 
-  it('keeps the interim client and the factory internal', () => {
+  it('keeps the platform-core client and the factories internal', () => {
     const names = Object.keys(core)
     expect(names).not.toContain('VideosClient')
     expect(names).not.toContain('createVideosApi')

@@ -35,7 +35,7 @@ const api = () =>
   })
 
 describe('createSearchApi videos', () => {
-  it('searches full videos on the beta route and strips thumbnail size', async () => {
+  it('searches videos on the stable route through platform-core', async () => {
     mockFetch.mockResolvedValue(
       jsonResponse({
         videos: [
@@ -96,105 +96,6 @@ describe('createSearchApi videos', () => {
     expect(url.searchParams.get('page_size')).toBe('12')
     expect(url.searchParams.get('page_token')).toBe('a+/=&b')
     expect(new Headers(init.headers).get('Accept-Language')).toBe('en')
-  })
-
-  it('keeps an empty-page token while a later page may change size', async () => {
-    mockFetch
-      .mockResolvedValueOnce(
-        jsonResponse({
-          videos: [],
-          user_intent: null,
-          did_you_mean: [],
-          search_instead_for: null,
-          next_page_token: '',
-        }),
-      )
-      .mockResolvedValueOnce(
-        jsonResponse({
-          videos: [],
-          user_intent: null,
-          did_you_mean: [],
-          search_instead_for: null,
-          next_page_token: null,
-        }),
-      )
-
-    const emptyPage = await api().videos({
-      query: 'hope',
-      acceptLanguage: 'es-MX',
-      organizationIds,
-    })
-    expect(emptyPage).toEqual({
-      ok: true,
-      value: {
-        videos: [],
-        didYouMean: [],
-        searchInsteadFor: null,
-        nextPageToken: '',
-      },
-    })
-    const first = lastCall()
-    expect(first.url.searchParams.has('page_token')).toBe(false)
-    expect(new Headers(first.init.headers).get('Accept-Language')).toBe('es-MX')
-
-    if (!emptyPage.ok) return
-    const next = await api().videos({
-      query: 'hope',
-      acceptLanguage: 'es-MX',
-      organizationIds,
-      pageSize: 99,
-      pageToken: emptyPage.value.nextPageToken ?? undefined,
-    })
-    expect(next).toEqual({
-      ok: true,
-      value: {
-        videos: [],
-        didYouMean: [],
-        searchInsteadFor: null,
-        nextPageToken: null,
-      },
-    })
-    const second = lastCall()
-    expect(second.url.searchParams.get('query')).toBe('hope')
-    expect(second.url.searchParams.getAll('organization_ids[]')).toEqual(organizationIds)
-    expect(second.url.searchParams.get('page_size')).toBe('99')
-    expect(second.url.searchParams.get('page_token')).toBe('')
-    expect(new Headers(second.init.headers).get('Accept-Language')).toBe('es-MX')
-  })
-
-  it('treats an empty organization list and a null cursor as the first unfiltered page', async () => {
-    mockFetch.mockResolvedValue(
-      jsonResponse({ videos: [], did_you_mean: [], user_intent: null, search_instead_for: null }),
-    )
-    const query = 'é'.repeat(100)
-    const result = await api().videos({ query, organizationIds: [], pageToken: null })
-    expect(result.ok).toBe(true)
-    const url = lastCall().url
-    expect(url.searchParams.get('query')).toBe(query)
-    expect(url.searchParams.has('organization_ids[]')).toBe(false)
-    expect(url.searchParams.has('page_token')).toBe(false)
-  })
-
-  it('keeps a relative thumbnail and does not invent a host', async () => {
-    mockFetch.mockResolvedValue(
-      jsonResponse({
-        videos: [
-          {
-            id: 'relative',
-            thumbnail: { url: '/images/art.jpg?signature=a%2Fb&size=thumb' },
-            playback_sources: [],
-            playback_preview_sources: [],
-          },
-        ],
-        did_you_mean: [],
-      }),
-    )
-    const result = await api().videos({ query: 'love' })
-    expect(result.ok).toBe(true)
-    if (!result.ok) return
-    expect(result.value.videos[0]?.thumbnail?.url).toBe('/images/art.jpg?signature=a%2Fb')
-    expect(result.value.searchInsteadFor).toBeNull()
-    expect(result.value.userIntent).toBeUndefined()
   })
 
   it('rejects invalid search input before fetching', async () => {

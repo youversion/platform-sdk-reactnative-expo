@@ -4,16 +4,17 @@ import type {
   SearchQuery,
   SearchTopic,
   SearchTopicsResponse,
-  SearchUnifiedField,
+  ContentLibrarySearchField,
   SearchImagesOptions,
   SearchImagesResponse,
   SearchUnifiedResponse,
   SearchVerseHit,
   SearchVersesResponse,
+  SearchVideoHit,
+  SearchVideosOptions,
+  SearchVideosResponse,
 } from '@youversion/platform-core'
 
-import type { SearchVideoHit } from '../content-library/interim/search-unified'
-import type { SearchVideosOptions, SearchVideosResponse } from '../content-library/interim/search-videos'
 import type { Result } from '../result'
 
 /**
@@ -36,8 +37,7 @@ export type YouVersionVerseSearchResults = SearchVersesResponse
 export type YouVersionSearchTopic = SearchTopic
 export type YouVersionTopicSearchResults = SearchTopicsResponse
 
-// YPE-6577: `videos` joins the platform-core unified result. Drop the intersection when platform-sdk-react#488 ships.
-export type YouVersionUnifiedSearchField = SearchUnifiedField | 'videos'
+export type YouVersionUnifiedSearchField = ContentLibrarySearchField
 
 export type { SearchVideoHit }
 
@@ -46,7 +46,6 @@ export type YouVersionUnifiedSearchResults = SearchUnifiedResponse & {
   videos: readonly SearchVideoHit[]
 }
 
-// YPE-6577: replace with `SearchVideosOptions` / `SearchVideosResponse` from `@youversion/platform-core`.
 export type { SearchVideosResponse }
 
 export type SearchVideosParams = {
