@@ -56,6 +56,8 @@ export function LibraryVideoPlayer({ url, aspect }: LibraryVideoPlayerProps) {
     created.volume = 1
     created.audioMixingMode = 'auto'
     created.timeUpdateEventInterval = 0.25
+    // Match the Swift/Kotlin samples: start so the first frame is not a blank card.
+    created.play()
   })
   const [status, setStatus] = useState(player.status)
   const [playing, setPlaying] = useState(player.playing)
