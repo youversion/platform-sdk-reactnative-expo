@@ -13,11 +13,7 @@ import type {
 } from '@youversion/platform-react-native-expo-core'
 import { fireEvent, render, screen, userEvent, waitFor } from '@testing-library/react-native'
 import type { BibleReaderShareData, BibleReaderVerseSelection } from '../../types/bible-ui-types'
-import type {
-  BibleReaderCustomVerseAction,
-  VerseIndicatorStyleResolver,
-  VerseIndicatorTarget,
-} from '../../types/verse-hook-types'
+import type { BibleReaderCustomVerseAction } from '../../types/verse-hook-types'
 import * as Clipboard from 'expo-clipboard'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Platform, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native'
@@ -137,8 +133,6 @@ type LatestDomProps = {
   onCopy?: (data: BibleReaderShareData) => Promise<void>
   onShare?: (data: BibleReaderShareData) => Promise<void>
   onVerseSelect?: (verseSelection: BibleReaderVerseSelection) => Promise<void>
-  verseIndicatorStyle?: VerseIndicatorStyleResolver
-  onVerseIndicatorPress?: (target: VerseIndicatorTarget) => void
 }
 
 let latestDomProps: LatestDomProps = {}
@@ -1035,25 +1029,5 @@ describe('BibleReader verse action sheet — verseActions', () => {
     await selectVerses()
 
     expect(rowOrder()).toEqual(['custom-save'])
-  })
-})
-
-describe('BibleReader verse indicators — props', () => {
-  it('hands the indicator resolver and tap to the reader body', () => {
-    const verseIndicatorStyle: VerseIndicatorStyleResolver = () => null
-    const onVerseIndicatorPress = jest.fn()
-    render(
-      <BibleReader
-        book="JHN"
-        chapter="1"
-        versionId={VERSION_ID}
-        verseIndicatorStyle={verseIndicatorStyle}
-        onVerseIndicatorPress={onVerseIndicatorPress}
-      />,
-      { wrapper },
-    )
-
-    expect(latestDomProps.verseIndicatorStyle).toBe(verseIndicatorStyle)
-    expect(latestDomProps.onVerseIndicatorPress).toBe(onVerseIndicatorPress)
   })
 })

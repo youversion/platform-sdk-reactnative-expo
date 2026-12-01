@@ -147,8 +147,6 @@ type ExpectedBibleReaderProps = {
   onShare?: (data: BibleReaderShareData) => void | Promise<void>
   onHighlightError?: (error: HighlightWriteError) => void
   verseActions?: readonly BibleReaderVerseAction[]
-  verseIndicatorStyle?: VerseIndicatorStyleResolver
-  onVerseIndicatorPress?: (target: VerseIndicatorTarget) => void
   ref?: Ref<BibleReaderHandle>
   navigation?: BibleReaderNavigation
   dom?: DOMProps

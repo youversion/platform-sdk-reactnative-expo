@@ -303,11 +303,12 @@ Clearing the selection also closes the verse action sheet. Clears arrive on `onV
 
 #### Verse indicators
 
-`verseIndicatorStyle` puts a marker on a verse number. The reader calls it once for each verse that shows a number. Return `null` to keep the plain number. `onVerseIndicatorPress` receives a tap on a marker. A marker tap does not select the verse. `BibleTextView` takes the same two props.
+`BibleTextView` takes `verseIndicatorStyle` to put a marker on a verse number. It is called once for each verse that shows a number. Return `null` to keep the plain number. `onVerseIndicatorPress` receives a tap on a marker. A marker tap does not select the verse. `BibleReader` does not take these props: reader markers are reserved for built-in Notes, as in the Swift and Kotlin SDKs.
 
 ```tsx
-<BibleReader
-  defaultVersionId={3034}
+<BibleTextView
+  reference="JHN.3"
+  versionId={3034}
   verseIndicatorStyle={({ passageId }) =>
     bookmarked.has(passageId)
       ? { backgroundColor: '#9ebce1', foregroundColor: '#636161', inlinePadding: true, accessibilityLabel: 'Bookmarked' }
