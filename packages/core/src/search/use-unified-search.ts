@@ -1,7 +1,7 @@
 import {
   clampSearchText,
   parseSearchLanguageRange,
-  type SearchUnifiedOptions,
+  type ContentLibrarySearchOptions,
 } from '@youversion/platform-core'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
@@ -17,7 +17,7 @@ export type UseUnifiedSearchProps = Readonly<{
   query: string
   bibleId: number
   languageRanges: string | readonly string[]
-  userIntent?: SearchUnifiedOptions['userIntent']
+  userIntent?: ContentLibrarySearchOptions['userIntent']
   fields?: readonly YouVersionUnifiedSearchField[]
 }>
 
@@ -78,15 +78,17 @@ function inputKey(props: UseUnifiedSearchProps): string {
   ])
 }
 
-function searchOptions(props: UseUnifiedSearchProps): SearchUnifiedOptions {
-  let options: SearchUnifiedOptions = {}
+function searchOptions(props: UseUnifiedSearchProps): ContentLibrarySearchOptions {
+  if (props.fields !== undefined && props.userIntent !== undefined) {
+    return { fields: props.fields, userIntent: props.userIntent }
+  }
   if (props.fields !== undefined) {
-    options = { ...options, fields: props.fields }
+    return { fields: props.fields }
   }
   if (props.userIntent !== undefined) {
-    options = { ...options, userIntent: props.userIntent }
+    return { userIntent: props.userIntent }
   }
-  return options
+  return {}
 }
 
 export function useUnifiedSearch(
@@ -141,14 +143,16 @@ function useLiveUnifiedSearch(
     const requestedScope = scope
     const requestedGeneration = generation
     let cancelled = false
-    void catchAsResult(() =>
-      client.searchUnified(
+    void catchAsResult(async (): Promise<YouVersionUnifiedSearchResults> => {
+      const response = await client.searchUnified(
         request.query,
         request.bibleId,
         request.languageRanges,
         searchOptions(request),
-      ),
-    ).then((result) => {
+      )
+      // platform-core types `videos` as optional; this result always carries the array.
+      return { ...response, videos: response.videos ?? [] }
+    }).then((result) => {
       if (cancelled) {
         return
       }

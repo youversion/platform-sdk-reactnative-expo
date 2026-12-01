@@ -15,6 +15,7 @@ Use `@youversion/platform-react-native-expo-core` when you need:
 - ✅ A guarded highlight flow for users who are not signed in yet (`useHighlightPermissionFlow`)
 - ✅ Bible search (`useSearch`, `useUnifiedSearch`) and `biblePassageAnchorFromPassageId` for turning a hit into a book, chapter, and verse
 - ✅ Paged image search (`useSearch().images`), image records (`useImages`), and Verse of the Day reads (`useVerseOfTheDay`)
+- ✅ Videos (`useVideos`), organization playlists (`usePlaylists`), and video search (`useSearch().videos`)
 
 ❌ Want ready-made Bible UI instead? Use [@youversion/platform-react-native-expo-ui](https://www.npmjs.com/package/@youversion/platform-react-native-expo-ui).
 
@@ -228,7 +229,7 @@ Image IDs belong to the API response. Do not persist or reconstruct them.
 
 A blank query, a query longer than 100 characters, or a `pageSize` outside 1 to 99 returns `invalid-parameter` with no `status`. That input does not call the network.
 
-`useUnifiedSearch` reads verses, topics, and images together. The request is `GET /v1/search-unified`. It returns `{ data, loading, error, refetch }`.
+`useUnifiedSearch` reads verses, topics, images, and videos together. The request is `GET /v1/search-unified`. It returns `{ data, loading, error, refetch }`.
 
 ```tsx
 import {
@@ -249,9 +250,9 @@ function ImageHits({ query }: { query: string }) {
 
 `query`, `bibleId`, and `languageRanges` are required. `languageRanges` is one tag or a readonly list, and `en_US` is sent as `en-us`. A blank query, a query longer than 100 characters, an empty language list, a language tag the client rejects, or `fields: []` leaves the hook idle: `data` is null, `loading` is false, and `error` is null. That case does not call the network.
 
-`fields` is optional. Leave it out and the service picks the collections. Pass any of `verses`, `topics`, and `images`. `['images']` asks for images only. Repeated names are sent once. `userIntent` is optional too. Leave it out and the service uses `unknown`. The request accepts `reference`, `text`, `topical`, and `unknown`. A response can carry a newer intent string, and that string is kept on `data.userIntent`.
+`fields` is optional. Leave it out and the service picks the collections. Pass any of `verses`, `topics`, `images`, and `videos`. `['images']` asks for images only. Repeated names are sent once. `userIntent` is optional too. Leave it out and the service uses `unknown`. The request accepts `reference`, `text`, `topical`, and `unknown`. A response can carry a newer intent string, and that string is kept on `data.userIntent`.
 
-`data` always includes `verses`, `topics`, `images`, `didYouMean`, and `searchInsteadFor`. A collection the response leaves out comes back as `[]`. `searchInsteadFor` is `null` when the response leaves it out. `YouVersionImageSearchResult` is `{ id, passageId }`. `id` is an opaque string. `passageId` is a verse or a verse range such as `1CO.13.4-7`. The hit has no image URL. Pass `passageId` to `biblePassageAnchorFromPassageId`.
+`data` always includes `verses`, `topics`, `images`, `videos`, `didYouMean`, and `searchInsteadFor`. A video hit is `{ id }` only. Pass `id` to `useVideos().get` for the full record. A collection the response leaves out comes back as `[]`. `searchInsteadFor` is `null` when the response leaves it out. `YouVersionImageSearchResult` is `{ id, passageId }`. `id` is an opaque string. `passageId` is a verse or a verse range such as `1CO.13.4-7`. The hit has no image URL. Pass `passageId` to `biblePassageAnchorFromPassageId`.
 
 The response has no total. A verse whose reference is not a USFM passage is left out. A topic that leaves out `id` is left out. An image with an empty id, a non-string id, or a passage that is not USFM is left out. `verses.length`, `topics.length`, and `images.length` count only the rows that remain.
 
@@ -282,6 +283,35 @@ function usePassageImages(passageId: string) {
   }
 }
 ```
+
+### Videos and playlists
+
+`useVideos()` returns `{ get }`, and `usePlaylists()` returns `{ list, get }`, for the current provider. Call them under `YouVersionProvider`. Each call returns `{ ok: true, value }` or `{ ok: false, error }`. Error kinds match Images. Call again to retry.
+
+`videos.get(id, options?)` requests `GET /v1/videos/{id}`. `id` is an opaque string, such as an id from a search hit. Do not build or decode it. The video has `title`, `description`, `references`, `passage_id`, `passage_ids`, `organization_id`, a thumbnail, playback and preview sources, and `share_url`. `options.thumbnailSize` is `thumb`, `card`, or `full`. `options.acceptLanguage` sets the language. Leave it out to send no language preference, so the service default applies.
+
+`playlists.list(organizationId, options?)` requests `GET /v1/organizations/{organizationId}/playlists`. `organizationId` is a UUID. Options are `fields`, `pageSize` (1 to 99, or `'*'`), `pageToken`, and `acceptLanguage`. `pageSize: '*'` needs one to three `fields`, otherwise it returns `invalid-parameter` with no `status` and does not call the network. Pass `pageToken` from the previous page's `next_page_token`. A `null` token ends pagination. `playlists.get(organizationId, playlistId, options?)` reads one full playlist. Playlists default to English when `acceptLanguage` is left out.
+
+`search.videos({ query, organizationIds?, acceptLanguage?, pageSize?, pageToken? })` requests `GET /v1/search-videos`. The result is `{ videos, didYouMean, searchInsteadFor, userIntent?, nextPageToken }`. An empty `organizationIds` list is the same as leaving it out. Paginate the same way as `search.images`.
+
+```tsx
+import { usePlaylists, useVideos } from '@youversion/platform-react-native-expo-core'
+
+function useFirstPlaylistVideo(organizationId: string) {
+  const playlists = usePlaylists()
+  const videos = useVideos()
+
+  return async () => {
+    const page = await playlists.list(organizationId, { pageSize: 10 })
+    if (!page.ok) return page
+
+    const videoId = page.value.data[0]?.videos?.[0]
+    return videoId ? videos.get(videoId, { thumbnailSize: 'card' }) : null
+  }
+}
+```
+
+`createVideosApi` and `createPlaylistsApi` are not package exports.
 
 ### Verse of the day
 

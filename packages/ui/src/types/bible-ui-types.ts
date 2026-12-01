@@ -2,7 +2,7 @@ import type { BiblePassage } from '@youversion/platform-core'
 
 /**
  * Local copies of the Web SDK payload types native code still speaks.
- * Field for field the same as `@youversion/platform-react-ui` 2.17.0.
+ * Field for field the same as `@youversion/platform-react-ui` 3.1.0.
  * The dependency itself stays until YPE-6583.
  */
 

@@ -1,5 +1,5 @@
 /**
- * Pins reader settings behavior to `@youversion/platform-react-ui` 2.17.0.
+ * Pins reader settings behavior to `@youversion/platform-react-ui` 3.1.0.
  * Native code does not import that package; this test does, on purpose.
  */
 import {
