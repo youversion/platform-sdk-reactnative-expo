@@ -7,11 +7,13 @@ import {
   firstPlaylistVideoError,
   formatLanguageList,
   formatRuntime,
+  languageName,
   listedCollection,
   orderedPlaylistVideos,
   playbackSourceUrl,
   playlistLanguageTags,
   playlistRuntimeSeconds,
+  preferredLanguageDisplayName,
   unresolvedPlaylistVideoIds,
   videoDisplayAspect,
   videoFrameWidth,
@@ -207,5 +209,18 @@ describe('video playback details', () => {
       formatLanguageList(['English', 'Spanish', 'French']),
       'English, Spanish, and French',
     )
+  })
+
+  it('resolves language names from the Languages API map, not Intl.DisplayNames', () => {
+    const names = new Map([
+      ['en', 'English'],
+      ['es', 'Spanish'],
+    ])
+    assert.equal(languageName('en', names), 'English')
+    assert.equal(languageName('es', names), 'Spanish')
+    assert.equal(languageName('fr', names), 'fr')
+    assert.equal(preferredLanguageDisplayName({ en: 'English', es: 'español' }, 'es'), 'English')
+    assert.equal(preferredLanguageDisplayName({ es: 'español' }, 'es'), 'español')
+    assert.equal(preferredLanguageDisplayName({}, 'pt'), 'pt')
   })
 })

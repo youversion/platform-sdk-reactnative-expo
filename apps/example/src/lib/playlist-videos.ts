@@ -178,14 +178,31 @@ export function formatLanguageList(labels: readonly string[]): string {
   return `${labels.slice(0, -1).join(', ')}, and ${labels[labels.length - 1]}`
 }
 
-export function languageName(tag: string): string {
-  try {
-    const name = new Intl.DisplayNames(undefined, { type: 'language' }).of(tag)
-    if (name === undefined || name === '') return tag
-    return name
-  } catch {
-    return tag
+/**
+ * Hermes has no `Intl.DisplayNames`, so names come from the Languages API
+ * `display_names` map (same source as the version picker). Missing entries stay
+ * as the tag.
+ */
+export function languageName(tag: string, displayNames: ReadonlyMap<string, string>): string {
+  const name = displayNames.get(tag)
+  if (name === undefined || name === '') return tag
+  return name
+}
+
+/** Prefer the English label, then the native label for `tag`, then any non-empty value. */
+export function preferredLanguageDisplayName(
+  displayNames: Readonly<Record<string, string>>,
+  tag: string,
+): string {
+  const english = displayNames.en?.trim()
+  if (english !== undefined && english !== '') return english
+  const native = displayNames[tag]?.trim()
+  if (native !== undefined && native !== '') return native
+  for (const value of Object.values(displayNames)) {
+    const trimmed = value.trim()
+    if (trimmed !== '') return trimmed
   }
+  return tag
 }
 
 /** HLS when present, otherwise MP4. Other formats and blank URLs are skipped. */

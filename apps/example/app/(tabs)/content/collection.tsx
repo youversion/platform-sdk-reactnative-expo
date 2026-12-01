@@ -25,6 +25,7 @@ import {
 import { shareMessage } from '../../../src/lib/share-image'
 import { useContentLanguage } from '../../../src/lib/use-content-language'
 import { BIBLE_PROJECT_ORGANIZATION_ID } from '../../../src/lib/use-content-playlists'
+import { useLanguageDisplayNames } from '../../../src/lib/use-language-display-names'
 import { usePlaylistVideos } from '../../../src/lib/use-playlist-videos'
 
 function openVideo(
@@ -140,12 +141,15 @@ function CollectionDetail({
 }) {
   const tokens = useTokens()
   const language = useContentLanguage()
+  const languageNames = useLanguageDisplayNames()
   const library = usePlaylistVideos(collection.videoIds)
   const description = visibleText(collection.description)
   const loaded = new Map(library.videos.map((item) => [item.requestedId, item.video]))
   const runtime = playlistRuntimeSeconds(collection.videoIds, loaded)
   const languages = formatLanguageList(
-    playlistLanguageTags(collection.videoIds, loaded).map((tag) => languageName(tag)),
+    playlistLanguageTags(collection.videoIds, loaded).map((tag) =>
+      languageName(tag, languageNames),
+    ),
   )
   const hero = library.videos[0]
   const heroId = hero?.requestedId ?? collection.videoIds[0] ?? null
