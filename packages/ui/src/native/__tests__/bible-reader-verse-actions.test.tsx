@@ -272,6 +272,19 @@ function HoldingSheet({
   )
 }
 
+/**
+ * Keeps its children mounted while closed, like the real `NativeSheet`. A
+ * reset that runs only on mount passes under `MockNativeSheet`, which drops
+ * the children on close; it fails under this one.
+ */
+function MountedSheet({ isOpen, children }: { isOpen: boolean; children: ReactNode }) {
+  return (
+    <View style={!isOpen && { display: 'none' }}>
+      {children}
+    </View>
+  )
+}
+
 const wrapper = youVersionProviderWrapper('light', undefined, testHookOverrides)
 
 const user = userEvent.setup()
@@ -648,6 +661,7 @@ describe('BibleReader verse action sheet — swatch tray overflow', () => {
   it('scrolls the action row back to the start when the sheet reopens', async () => {
     const scrollTo = jest.fn()
     jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(scrollTo)
+    setImpl('NativeSheet', MountedSheet)
 
     stubHighlightPermissionFlow([highlight(1, YELLOW), highlight(2, BLUE)])
     render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
@@ -655,14 +669,22 @@ describe('BibleReader verse action sheet — swatch tray overflow', () => {
     await selectVerses()
     measureTray(200, 320)
     scrollTray(60)
+    const row = screen.getByTestId('bible-verse-action-row-scroll')
 
     expect(screen.getByTestId('bible-verse-action-row-fade-leading')).toBeTruthy()
 
     scrollTo.mockClear()
 
     await selectVerses(CLEARED_SELECTION)
+    // Closed but still mounted, as on device.
+    expect(screen.queryByTestId('bible-verse-action-sheet')).toBeNull()
+    expect(
+      screen.getByTestId('bible-verse-action-sheet', { includeHiddenElements: true }),
+    ).toBeTruthy()
     await selectVerses()
 
+    // Same row instance: the reset has to come from reopening, not remounting.
+    expect(screen.getByTestId('bible-verse-action-row-scroll')).toBe(row)
     expect(scrollTo).toHaveBeenCalledWith({ x: 0, animated: false })
     expect(screen.queryByTestId('bible-verse-action-row-fade-leading')).toBeNull()
   })
