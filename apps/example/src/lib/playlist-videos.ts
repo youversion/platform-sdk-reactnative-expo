@@ -220,6 +220,11 @@ export function videoDisplayAspect(
   return 16 / 9
 }
 
+/** Widest frame of `aspect` that fits both bounds, so a portrait video keeps its controls on screen. */
+export function videoFrameWidth(aspect: number, maxWidth: number, maxHeight: number): number {
+  return Math.max(0, Math.min(maxWidth, maxHeight * aspect))
+}
+
 export function formatRuntime(seconds: number, forceHours: boolean): string {
   if (!Number.isFinite(seconds) || seconds < 0) return ''
   const total = Math.floor(seconds)

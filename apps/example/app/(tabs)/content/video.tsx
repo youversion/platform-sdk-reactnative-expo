@@ -2,7 +2,15 @@ import { useVideos, type ContentLibraryVideo } from '@youversion/platform-react-
 import { useTokens } from '@youversion/platform-react-native-expo-ui'
 import { Stack, useLocalSearchParams } from 'expo-router'
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { LibraryVideoPlayer } from '../../../src/components/library-video-player'
@@ -11,10 +19,14 @@ import {
   formatRuntime,
   playbackSourceUrl,
   videoDisplayAspect,
+  videoFrameWidth,
   visibleText,
 } from '../../../src/lib/playlist-videos'
 import { shareImageUrl } from '../../../src/lib/share-image'
 import { useContentLanguage } from '../../../src/lib/use-content-language'
+
+const PLAYER_INSET = 20
+const PLAYER_MAX_HEIGHT = 0.5
 
 function routeId(value: string | string[] | undefined): string | null {
   if (value === undefined) return null
@@ -25,6 +37,7 @@ function routeId(value: string | string[] | undefined): string | null {
 export default function ContentVideoScreen() {
   const tokens = useTokens()
   const { bottom } = useSafeAreaInsets()
+  const windowSize = useWindowDimensions()
   const params = useLocalSearchParams<{
     id?: string | string[]
     collection?: string | string[]
@@ -81,6 +94,18 @@ export default function ContentVideoScreen() {
   if (current !== null && current.runtime !== null && current.runtime !== undefined) {
     runtime = formatRuntime(current.runtime, false)
   }
+  const aspect =
+    current === null ? null : videoDisplayAspect(current.thumbnail, current.orientation)
+  // The player sits outside the ScrollView, so a full-width 9:16 frame would push its
+  // controls off a small screen. Half the window leaves room for the header and tabs.
+  const frameWidth =
+    aspect === null
+      ? 0
+      : videoFrameWidth(
+          aspect,
+          windowSize.width - PLAYER_INSET * 2,
+          windowSize.height * PLAYER_MAX_HEIGHT,
+        )
   const shareUrl = current?.share_url ?? null
   const canShare = shareUrl !== null && shareUrl.trim() !== ''
   let subtitle = ''
@@ -109,29 +134,24 @@ export default function ContentVideoScreen() {
         }}
       />
       {/* Player sits outside the ScrollView so AVKit mute/volume pans are not stolen. */}
-      {current !== null ? (
+      {aspect !== null ? (
         <View style={styles.playerSlot}>
-          {playbackUrl === null ? (
-            <View
-              style={[
-                styles.unavailable,
-                {
-                  aspectRatio: videoDisplayAspect(current.thumbnail, current.orientation),
-                  backgroundColor: tokens.muted,
-                  borderRadius: 8,
-                },
-              ]}
-            >
-              <Text style={[styles.unavailableTitle, { color: tokens.foreground }]}>
-                Video unavailable
-              </Text>
-            </View>
-          ) : (
-            <LibraryVideoPlayer
-              aspect={videoDisplayAspect(current.thumbnail, current.orientation)}
-              url={playbackUrl}
-            />
-          )}
+          <View style={[styles.playerFrame, { width: frameWidth }]}>
+            {playbackUrl === null ? (
+              <View
+                style={[
+                  styles.unavailable,
+                  { aspectRatio: aspect, backgroundColor: tokens.muted, borderRadius: 8 },
+                ]}
+              >
+                <Text style={[styles.unavailableTitle, { color: tokens.foreground }]}>
+                  Video unavailable
+                </Text>
+              </View>
+            ) : (
+              <LibraryVideoPlayer aspect={aspect} url={playbackUrl} />
+            )}
+          </View>
         </View>
       ) : null}
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: bottom + 24 }]}>
@@ -174,8 +194,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   playerSlot: {
-    paddingHorizontal: 20,
+    paddingHorizontal: PLAYER_INSET,
     paddingTop: 20,
+  },
+  playerFrame: {
+    alignSelf: 'center',
   },
   content: {
     gap: 16,

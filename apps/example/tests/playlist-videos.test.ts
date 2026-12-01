@@ -14,6 +14,7 @@ import {
   playlistRuntimeSeconds,
   unresolvedPlaylistVideoIds,
   videoDisplayAspect,
+  videoFrameWidth,
 } from '../src/lib/playlist-videos.ts'
 
 type LoadedVideo = {
@@ -182,6 +183,13 @@ describe('video playback details', () => {
     assert.equal(videoDisplayAspect({ width: -1, height: 10 }, null), 16 / 9)
     assert.equal(videoDisplayAspect(null, 'portrait'), 9 / 16)
     assert.equal(videoDisplayAspect(undefined, null), 16 / 9)
+  })
+
+  it('caps a portrait frame by height and leaves a landscape frame at full width', () => {
+    // 375x667 phone: 335 wide after padding, half the window tall.
+    assert.equal(videoFrameWidth(9 / 16, 335, 333.5), 333.5 * (9 / 16))
+    assert.equal(videoFrameWidth(16 / 9, 335, 333.5), 335)
+    assert.equal(videoFrameWidth(16 / 9, -10, 333.5), 0)
   })
 
   it('formats a short runtime without hours and a long one with hours', () => {
