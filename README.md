@@ -30,7 +30,7 @@ A React Native SDK for displaying Bible content in Expo apps on iOS and Android.
 - **Verse of the Day**: built-in `VerseOfTheDay` component
 - **Sign in**: optional PKCE OAuth via `YouVersionProvider` and `useYVAuth` (`@youversion/platform-react-native-expo-core`)
 - **Highlights**: `useHighlights` for optimistic highlight writes backed by an instant local cache (`@youversion/platform-react-native-expo-core`); a highlight made offline keeps its paint, survives a relaunch, and lands on its own
-- **Verse actions**: selecting a verse in `BibleReader` opens a native bottom sheet with highlight colors, Copy, and Share
+- **Verse actions**: selecting a verse in `BibleReader` opens a native bottom sheet with highlight colors, Save (note / saved passage), Copy, and Share
 - **Theming**: `light` / `dark` / `system` themes, with per-component overrides and `useTokens()` for the SDK's own color tokens
 - **Native presentation**: verse actions, footnotes, Search, and the chapter and version pickers open in native bottom sheets via `@gorhom/bottom-sheet`
 
@@ -188,11 +188,13 @@ function ReaderScreen() {
 
 #### Verse actions
 
-Tapping a verse opens a native bottom sheet with the reference, Copy, and Share. When `auth` is configured on `YouVersionProvider`, the sheet also shows the highlight colors. It is the same surface the [Swift](https://github.com/youversion/platform-sdk-swift) and [Kotlin](https://github.com/youversion/platform-sdk-kotlin) SDKs present. It is on by default and needs no props.
+Tapping a verse opens a native bottom sheet with the reference, Save, Copy, and Share. When `auth` is configured on `YouVersionProvider`, the sheet also shows the highlight colors. It is the same surface the [Swift](https://github.com/youversion/platform-sdk-swift) and [Kotlin](https://github.com/youversion/platform-sdk-kotlin) SDKs present. It is on by default and needs no props.
 
 The sheet has no backdrop, so a second verse tap reaches the passage and extends the selection. To dismiss the sheet, swipe down, deselect the verses, or act on the sheet.
 
 The highlight colors write through the same highlights service as `useHighlights`. They need an `auth` config that requests the `highlights` permission (see [Sign In](#sign-in)). Without that config the colors are omitted — there is no sign-in to offer, and a tap would do nothing. With `auth` configured, the sheet asks a signed-out user, or one without the permission, for exactly what is missing. It then applies their color choice, with no reselecting of the verse.
+
+Save opens the note composer for the selected passage (empty text saves the passage; typed text creates a note). It needs `auth` on `YouVersionProvider` with the `read_notes` and `write_notes` scopes (see [Sign In](#sign-in)). Without `auth`, Save does nothing — there is no sign-in to offer. With `auth` configured, a signed-out user or one missing those scopes is asked to sign in or grant them, then the composer opens.
 
 Copy and Share fall back to `expo-clipboard` and React Native's `Share`. To handle either one yourself, pass `onCopy` or `onShare`:
 
@@ -278,7 +280,7 @@ Clearing the selection also closes the verse action sheet. Clears arrive on `onV
 
 #### Verse actions
 
-`verseActions` sets the buttons on the verse action sheet, in order. The default is `['highlight', 'save', 'copy', 'share']`. Omit an entry to drop that button. `'save'` opens the note composer for the selected passage. Add an object to add your own button. Each `id` must be unique. If two entries share an `id`, the reader keeps the first and warns in development.
+`verseActions` sets the buttons on the verse action sheet, in order. The default is `['highlight', 'save', 'copy', 'share']`. Omit an entry to drop that button. `'save'` opens the note composer for the selected passage and needs `auth` with `read_notes` / `write_notes` (see above). Add an object to add your own button. Each `id` must be unique. If two entries share an `id`, the reader keeps the first and warns in development.
 
 ```tsx
 <BibleReader
@@ -299,7 +301,7 @@ Clearing the selection also closes the verse action sheet. Clears arrive on `onV
 />
 ```
 
-`onPress` runs after the sheet closes and the selection clears. `references` is sorted, and contiguous verses merge into one range. `'highlight'` shows nothing when `auth` is not configured. An empty list opens no sheet, but `onVerseSelect` still reports the selection.
+`onPress` runs after the sheet closes and the selection clears. `references` is sorted, and contiguous verses merge into one range. `'highlight'` shows nothing when `auth` is not configured. `'save'` stays in the row without `auth`, but a tap does nothing until `auth` and the note scopes are configured. An empty list opens no sheet, but `onVerseSelect` still reports the selection.
 
 #### Verse indicators
 
@@ -379,7 +381,11 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <YouVersionProvider
         appKey={appKey}
-        auth={{ redirectUri, scopes: ['profile', 'email'], permissions: ['highlights'] }}
+        auth={{
+          redirectUri,
+          scopes: ['profile', 'email', 'read_notes', 'write_notes'],
+          permissions: ['highlights'],
+        }}
       >
         {/* your app */}
       </YouVersionProvider>
@@ -388,9 +394,9 @@ export default function RootLayout() {
 }
 ```
 
-`permissions` lists YouVersion Platform permissions (`'bibles'`, `'highlights'`, `'votd'`, `'demographics'`, `'bible_activity'`) to ask for on the consent screen — these are not OIDC scopes, so keep them out of `scopes`.
+`permissions` lists YouVersion Platform permissions (`'bibles'`, `'highlights'`, `'votd'`, `'demographics'`, `'bible_activity'`) to ask for on the consent screen — these are not OIDC scopes, so keep them out of `scopes`. Put note access in `scopes` as `'read_notes'` and `'write_notes'` (see [Verse actions](#verse-actions) under Bible Reader).
 
-Requesting a permission is not the same as being granted it: the user can decline and sign-in still succeeds. Read back what they actually granted from `useYVAuth()` — `hasPermission('highlights')` for one check, or `grantedPermissions` for the whole list (`null` when nothing was requested or nothing is known yet, `[]` when the user declined). The grant is cached per user and survives a cold start.
+Requesting a permission is not the same as being granted it: the user can decline and sign-in still succeeds. Read back what they actually granted from `useYVAuth()` — `hasPermission('highlights')` for one check, or `grantedPermissions` for the whole list (`null` when nothing was requested or nothing is known yet, `[]` when the user declined). The grant is cached per user and survives a cold start. For note scopes, read `grantedScopes` the same way.
 
 #### Asking for a permission later
 
