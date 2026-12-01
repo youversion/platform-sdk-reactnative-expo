@@ -9,6 +9,7 @@ Amended: 2026-10-08. `BibleReader` draws selection and highlights in native text
 Amended: 2026-10-13. The WebView reader is gone.
 Amended: 2026-11-24. Hosts order the actions and add their own (YPE-6787). The sheet stays internal.
 Amended: 2026-11-25. Save is a built-in, on by default (YPE-6788). It opens the note composer after the sheet closes.
+Amended: 2026-12-01. A missing `auth` omits Save, same as the swatch tray.
 
 ## Status
 
@@ -32,7 +33,7 @@ Verse actions are the reference, Copy, and Share, and the highlight swatches whe
 
 **The sheet stays internal; its row is the host's.** `verseActions` orders the built-ins and adds custom actions, as in Swift. A host that wants a different sheet uses `onVerseSelect` plus `useHighlights`.
 
-**Save is a built-in.** The default row is highlight, Save, Copy, Share. Save closes this sheet, then opens the note composer for the same passage, gaps included. A missing `auth` config leaves the button in place and does not start sign-in.
+**Save is a built-in.** The default row is highlight, Save, Copy, Share. Save closes this sheet, then opens the note composer for the same passage, gaps included. A missing `auth` config omits Save, same as the swatch tray — a tap would have nowhere to sign in. With `auth` configured, a signed-out user or one without `write_notes` is prompted, then the composer opens.
 
 **A duplicate action id keeps the first.** Swift traps on it. A typo in a host list should not crash a reader, so React Native warns in development and drops the later entry.
 

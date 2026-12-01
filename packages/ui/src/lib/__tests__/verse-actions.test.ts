@@ -10,33 +10,34 @@ const kinds = (items: ReturnType<typeof resolveVerseActions>) =>
 
 describe('resolveVerseActions', () => {
   it('keeps the shipped order by default', () => {
-    expect(kinds(resolveVerseActions(DEFAULT_VERSE_ACTIONS, { hasSwatches: true }))).toEqual([
-      'swatches',
-      'save',
-      'copy',
-      'share',
-    ])
+    expect(
+      kinds(resolveVerseActions(DEFAULT_VERSE_ACTIONS, { hasSwatches: true, canSave: true })),
+    ).toEqual(['swatches', 'save', 'copy', 'share'])
   })
 
   it('drops save when the host leaves it out', () => {
-    expect(kinds(resolveVerseActions(['highlight', 'copy', 'share'], { hasSwatches: true }))).toEqual([
-      'swatches',
-      'copy',
-      'share',
-    ])
+    expect(
+      kinds(resolveVerseActions(['highlight', 'copy', 'share'], { hasSwatches: true, canSave: true })),
+    ).toEqual(['swatches', 'copy', 'share'])
   })
 
   it('follows the host order and mixes in custom actions', () => {
     const save = custom('save')
-    const items = resolveVerseActions(['share', save, 'copy'], { hasSwatches: true })
+    const items = resolveVerseActions(['share', save, 'copy'], { hasSwatches: true, canSave: true })
     expect(kinds(items)).toEqual(['share', 'save', 'copy'])
     expect(items[1]).toEqual({ kind: 'custom', action: save })
   })
 
   it('drops highlight when there are no swatches', () => {
-    expect(kinds(resolveVerseActions(['highlight', 'copy'], { hasSwatches: false }))).toEqual([
-      'copy',
-    ])
+    expect(
+      kinds(resolveVerseActions(['highlight', 'copy'], { hasSwatches: false, canSave: true })),
+    ).toEqual(['copy'])
+  })
+
+  it('drops save when auth is not configured', () => {
+    expect(
+      kinds(resolveVerseActions(DEFAULT_VERSE_ACTIONS, { hasSwatches: true, canSave: false })),
+    ).toEqual(['swatches', 'copy', 'share'])
   })
 
   it('keeps the first of a duplicate id and warns', () => {
@@ -44,6 +45,7 @@ describe('resolveVerseActions', () => {
     const first = custom('save')
     const items = resolveVerseActions([first, 'copy', custom('save'), 'copy'], {
       hasSwatches: true,
+      canSave: true,
     })
     expect(kinds(items)).toEqual(['save', 'copy'])
     expect(items[0]).toEqual({ kind: 'custom', action: first })
@@ -53,7 +55,7 @@ describe('resolveVerseActions', () => {
   })
 
   it('returns nothing for an empty list', () => {
-    expect(resolveVerseActions([], { hasSwatches: true })).toEqual([])
+    expect(resolveVerseActions([], { hasSwatches: true, canSave: true })).toEqual([])
   })
 })
 

@@ -342,13 +342,14 @@ describe('BibleReader verse action sheet — visibility', () => {
    * grow to fill the row instead of sitting compact on one edge; auto basis keeps
    * a long custom label scrolling rather than squeezed.
    */
-  it('omits highlight swatches when auth is unconfigured, and keeps Copy and Share', async () => {
+  it('omits highlight swatches and Save when auth is unconfigured, and keeps Copy and Share', async () => {
     render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
 
     await selectVerses()
 
     expect(screen.getByTestId('bible-verse-action-sheet')).toBeTruthy()
     expect(screen.queryByTestId('bible-verse-action-swatches')).toBeNull()
+    expect(screen.queryByTestId('bible-verse-action-save')).toBeNull()
     expect(
       StyleSheet.flatten(screen.getByTestId('bible-verse-action-copy').props.style).flexGrow,
     ).toBe(1)

@@ -188,12 +188,12 @@ afterEach(() => {
 })
 
 describe('BibleReader notes composer', () => {
-  it('does not start sign-in or open the composer when auth is unconfigured', async () => {
+  it('omits Save when auth is unconfigured', async () => {
     render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
     await user.press(screen.getByTestId('trigger-verse-select'))
-    await user.press(screen.getByTestId('bible-verse-action-save'))
 
     expect(screen.getByTestId('bible-verse-action-sheet')).toBeTruthy()
+    expect(screen.queryByTestId('bible-verse-action-save')).toBeNull()
     expect(screen.queryByTestId('bible-note-composer')).toBeNull()
     expect(screen.queryByTestId('sign-in-with-youversion-sheet')).toBeNull()
   })

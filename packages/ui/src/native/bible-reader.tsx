@@ -206,9 +206,10 @@ export type BibleReaderProps = Omit<
   onShare?: (data: BibleReaderShareData) => void | Promise<void>
   /**
    * The verse action sheet's row, in order. Built-ins are `'highlight'` (the
-   * swatch tray), `'save'`, `'copy'`, and `'share'`; omit one to drop it. A custom action
-   * gets the selection as sorted, contiguous-merged ranges after the sheet
-   * closes. Ids must be unique; a duplicate is ignored. `[]` shows no sheet.
+   * swatch tray), `'save'`, `'copy'`, and `'share'`; omit one to drop it.
+   * `'highlight'` and `'save'` also drop when `auth` is not configured. A custom
+   * action gets the selection as sorted, contiguous-merged ranges after the
+   * sheet closes. Ids must be unique; a duplicate is ignored. `[]` shows no sheet.
    *
    * @default ['highlight', 'save', 'copy', 'share']
    */
@@ -840,15 +841,16 @@ export function BibleReader({
   }
 
   const verseActionItems = useMemo(
-    () => resolveVerseActions(verseActions, { hasSwatches: swatches.length > 0 }),
-    [verseActions, swatches],
+    () =>
+      resolveVerseActions(verseActions, {
+        hasSwatches: swatches.length > 0,
+        canSave: authGate !== 'unconfigured',
+      }),
+    [verseActions, swatches, authGate],
   )
 
   const handleSavePress = () => {
     if (pendingCustomActionRef.current !== null || pendingSaveRef.current !== null) {
-      return
-    }
-    if (authGate === 'unconfigured') {
       return
     }
     // Composer, auth wait, or in-flight save already owns a draft.

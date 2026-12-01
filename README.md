@@ -194,7 +194,7 @@ The sheet has no backdrop, so a second verse tap reaches the passage and extends
 
 The highlight colors write through the same highlights service as `useHighlights`. They need an `auth` config that requests the `highlights` permission (see [Sign In](#sign-in)). Without that config the colors are omitted — there is no sign-in to offer, and a tap would do nothing. With `auth` configured, the sheet asks a signed-out user, or one without the permission, for exactly what is missing. It then applies their color choice, with no reselecting of the verse.
 
-Save opens the note composer for the selected passage (empty text saves the passage; typed text creates a note). It needs `auth` on `YouVersionProvider` with the `read_notes` and `write_notes` scopes (see [Sign In](#sign-in)). Without `auth`, Save does nothing — there is no sign-in to offer. With `auth` configured, a signed-out user or one missing those scopes is asked to sign in or grant them, then the composer opens.
+Save opens the note composer for the selected passage (empty text saves the passage; typed text creates a note). It needs `auth` on `YouVersionProvider` with the `read_notes` and `write_notes` scopes (see [Sign In](#sign-in)). Without `auth`, Save is omitted — same idea as the highlight colors, because there is no sign-in to offer. With `auth` configured, a signed-out user or one missing those scopes is asked to sign in or grant them, then the composer opens.
 
 Copy and Share fall back to `expo-clipboard` and React Native's `Share`. To handle either one yourself, pass `onCopy` or `onShare`:
 
@@ -301,7 +301,7 @@ Clearing the selection also closes the verse action sheet. Clears arrive on `onV
 />
 ```
 
-`onPress` runs after the sheet closes and the selection clears. `references` is sorted, and contiguous verses merge into one range. `'highlight'` shows nothing when `auth` is not configured. `'save'` stays in the row without `auth`, but a tap does nothing until `auth` and the note scopes are configured. An empty list opens no sheet, but `onVerseSelect` still reports the selection.
+`onPress` runs after the sheet closes and the selection clears. `references` is sorted, and contiguous verses merge into one range. `'highlight'` and `'save'` show nothing when `auth` is not configured. An empty list opens no sheet, but `onVerseSelect` still reports the selection.
 
 #### Verse indicators
 
