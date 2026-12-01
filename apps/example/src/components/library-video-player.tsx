@@ -296,6 +296,7 @@ export function LibraryVideoPlayer({ url, aspect }: LibraryVideoPlayerProps) {
       {fullscreen === null ? (
         <VideoView
           accessibilityLabel="Video player"
+          allowsVideoFrameAnalysis={false}
           contentFit="contain"
           fullscreenOptions={{ enable: false }}
           nativeControls={false}
