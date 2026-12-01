@@ -26,8 +26,24 @@ import { useReaderVersionId } from '../../../src/lib/reader-session'
 
 export default function ContentScreen() {
   const [kind, setKind] = useState<ContentKind>('images')
-  if (kind === 'videos') return <VideoCollections onKindChange={setKind} />
-  return <ImageCollections onKindChange={setKind} />
+  // Keep both lists mounted so switching Images / Videos does not drop search,
+  // results, or Load more — same idea as the Swift and Kotlin samples.
+  return (
+    <View style={styles.screen}>
+      <View
+        pointerEvents={kind === 'images' ? 'auto' : 'none'}
+        style={kind === 'images' ? styles.pane : styles.hiddenPane}
+      >
+        <ImageCollections onKindChange={setKind} />
+      </View>
+      <View
+        pointerEvents={kind === 'videos' ? 'auto' : 'none'}
+        style={kind === 'videos' ? styles.pane : styles.hiddenPane}
+      >
+        <VideoCollections onKindChange={setKind} />
+      </View>
+    </View>
+  )
 }
 
 function ImageCollections({ onKindChange }: { onKindChange: (kind: ContentKind) => void }) {
@@ -170,6 +186,12 @@ function ImageCollections({ onKindChange }: { onKindChange: (kind: ContentKind) 
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
+  },
+  pane: {
+    flex: 1,
+  },
+  hiddenPane: {
+    display: 'none',
   },
   list: {
     flex: 1,
