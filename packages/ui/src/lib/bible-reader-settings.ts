@@ -3,7 +3,7 @@ import { READER_LINE_SPACING } from '../stores/types/reader-line-spacing'
 
 /**
  * Font size bounds for the native reader. Same numbers as
- * `@youversion/platform-react-ui` `BIBLE_READER_FONT` in 2.17.0.
+ * `@youversion/platform-react-ui` `BIBLE_READER_FONT` in 3.1.0.
  */
 export const BIBLE_READER_FONT = {
   MIN: 12,

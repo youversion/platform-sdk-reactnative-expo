@@ -4,12 +4,15 @@ import type {
   SearchQuery,
   SearchTopic,
   SearchTopicsResponse,
-  SearchUnifiedField,
+  ContentLibrarySearchField,
   SearchImagesOptions,
   SearchImagesResponse,
   SearchUnifiedResponse,
   SearchVerseHit,
   SearchVersesResponse,
+  SearchVideoHit,
+  SearchVideosOptions,
+  SearchVideosResponse,
 } from '@youversion/platform-core'
 
 import type { Result } from '../result'
@@ -34,9 +37,25 @@ export type YouVersionVerseSearchResults = SearchVersesResponse
 export type YouVersionSearchTopic = SearchTopic
 export type YouVersionTopicSearchResults = SearchTopicsResponse
 
-export type YouVersionUnifiedSearchField = SearchUnifiedField
+export type YouVersionUnifiedSearchField = ContentLibrarySearchField
 
-export type YouVersionUnifiedSearchResults = SearchUnifiedResponse
+export type { SearchVideoHit }
+
+export type YouVersionUnifiedSearchResults = SearchUnifiedResponse & {
+  /** ID-only video hits. Resolve each id with `useVideos().get`. */
+  videos: readonly SearchVideoHit[]
+}
+
+export type { SearchVideosResponse }
+
+export type SearchVideosParams = {
+  query: string
+  organizationIds?: SearchVideosOptions['organizationIds']
+  acceptLanguage?: string
+  pageSize?: number
+  /** Omit or pass null for the first page. An empty string is kept. */
+  pageToken?: string | null
+}
 
 export type YouVersionImageSearchResult = SearchImageHit
 export type YouVersionImageSearchResults = SearchImagesResponse
