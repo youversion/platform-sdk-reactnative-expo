@@ -85,7 +85,6 @@ export type NativeSheetProps = {
   // Meant for full-bleed content (paddingHorizontal: 0) so it lines up with the
   // WebView's edge-to-edge surface. Absent → footer matches the sheet surface.
   bottomInsetColor?: string
-  screenBottomInset?: number
   keyboardBehavior?: 'interactive' | 'extend' | 'fillParent'
   keyboardBlurBehavior?: 'none' | 'restore'
   showHeader?: boolean
@@ -106,7 +105,6 @@ function NativeSheetImpl({
   theme,
   backgroundColor,
   bottomInsetColor,
-  screenBottomInset,
   keyboardBehavior,
   keyboardBlurBehavior,
   showHeader = false,
@@ -156,7 +154,6 @@ function NativeSheetImpl({
         theme={theme}
         backgroundColor={backgroundColor}
         bottomInsetColor={bottomInsetColor}
-        screenBottomInset={screenBottomInset}
         keyboardBehavior={keyboardBehavior}
         keyboardBlurBehavior={keyboardBlurBehavior}
         showHeader={showHeader}
@@ -183,7 +180,6 @@ function SheetHost({
   theme,
   backgroundColor,
   bottomInsetColor,
-  screenBottomInset = 0,
   keyboardBehavior,
   keyboardBlurBehavior,
   showHeader,
@@ -203,7 +199,6 @@ function SheetHost({
   theme?: Theme
   backgroundColor?: string
   bottomInsetColor?: string
-  screenBottomInset?: number
   keyboardBehavior?: 'interactive' | 'extend' | 'fillParent'
   keyboardBlurBehavior?: 'none' | 'restore'
   showHeader?: boolean
@@ -216,8 +211,7 @@ function SheetHost({
   const wasActiveRef = useRef(false)
   const lastOpenKeyRef = useRef(openKey)
   const closingRef = useRef(false)
-  const liftInset = Math.max(0, screenBottomInset)
-  const showSafeAreaFooter = bottom > 0 && liftInset === 0
+  const showSafeAreaFooter = bottom > 0
   // Safe-area spacing is rendered as a dedicated footer inset (below) rather
   // than paddingBottom here, so it can carry its own color (bottomInsetColor)
   // independent of the sheet surface.
@@ -335,8 +329,8 @@ function SheetHost({
         ref={sheetRef}
         index={-1}
         animateOnMount={!suppressInactiveSheet}
-        detached={(suppressInactiveSheet && bottom > 0) || liftInset > 0}
-        bottomInset={suppressInactiveSheet ? bottom : liftInset}
+        detached={suppressInactiveSheet && bottom > 0}
+        bottomInset={suppressInactiveSheet ? bottom : 0}
         containerStyle={suppressInactiveSheet ? styles.inactiveContainer : undefined}
         enablePanDownToClose={!suppressInactiveSheet}
         enableDynamicSizing

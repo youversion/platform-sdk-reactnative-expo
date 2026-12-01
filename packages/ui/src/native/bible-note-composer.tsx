@@ -166,12 +166,15 @@ export function BibleNoteComposer({
             onPress={onSave}
             style={{ backgroundColor: tokens.foreground }}
           >
-            {saving ? <ActivityIndicator color={tokens.background} /> : null}
-            <Button.Text
-              style={[styles.saveText, sansFace(tokens.fontFamily.sans, 700), { color: tokens.background }]}
-            >
-              {t('notesSave')}
-            </Button.Text>
+            {saving ? (
+              <ActivityIndicator color={tokens.background} />
+            ) : (
+              <Button.Text
+                style={[styles.saveText, sansFace(tokens.fontFamily.sans, 700), { color: tokens.background }]}
+              >
+                {t('notesSave')}
+              </Button.Text>
+            )}
           </Button>
         </View>
       </View>

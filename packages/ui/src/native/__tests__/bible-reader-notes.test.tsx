@@ -382,19 +382,26 @@ describe('BibleReader notes composer', () => {
     await user.press(screen.getByTestId('sign-in-with-youversion-confirm'))
     await waitFor(() => expect(auth.signIn).toHaveBeenCalledTimes(2))
 
-    auth.isAuthenticated = true
-    auth.accessToken = 'token'
-    auth.userInfo = { id: 'user-1' }
-    auth.grantedScopes = ['read_notes', 'write_notes']
-    auth.getAccessToken = async () => ({ status: 'ok', token: 'token', userId: 'user-1' })
+    const granted = signedOutAuth({
+      isAuthenticated: true,
+      accessToken: 'token',
+      userInfo: { id: 'user-1' },
+      grantedScopes: ['read_notes', 'write_notes'],
+      getAccessToken: async () => ({ status: 'ok', token: 'token', userId: 'user-1' }),
+      signIn: auth.signIn,
+    })
     await act(async () => {
+      hookOverrides.useYVAuth = granted
       resolveFirst?.()
+      view.rerender(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />)
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
     expect(screen.queryByTestId('bible-note-composer')).toBeNull()
 
     await act(async () => {
+      hookOverrides.useYVAuth = { ...granted }
       resolveSecond?.()
+      view.rerender(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />)
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
     await screen.findByTestId('bible-note-composer')
