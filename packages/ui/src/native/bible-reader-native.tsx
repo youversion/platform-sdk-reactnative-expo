@@ -150,6 +150,7 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
     fontFamily,
     direction: versionDirection,
     ink,
+    label: muted,
     background,
   })
 

@@ -51,6 +51,9 @@ export type NativeSheetProps = {
   onClose: () => void
   // Fired when a backdrop tap or pan-down close animation starts, before onClose.
   onDismissKeyboardStart?: () => void
+  // Fired when the sheet has finished dismissing (Gorhom index -1), after close
+  // animations. Callers that open another surface from a sheet action wait here.
+  onClosed?: () => void
   // false drops the backdrop entirely, so content behind the sheet stays bright
   // and interactive. The backdrop is removed instead of made transparent because
   // Gorhom reads `enableTouchThrough` only for the initial pointerEvents, then
@@ -95,6 +98,7 @@ function NativeSheetImpl({
   enableContentPanningGesture,
   onClose,
   onDismissKeyboardStart,
+  onClosed,
   modal = true,
   panActiveOffsetY,
   children,
@@ -142,6 +146,7 @@ function NativeSheetImpl({
         enableContentPanningGesture={enableContentPanningGesture}
         onClose={onClose}
         onDismissKeyboardStart={onDismissKeyboardStart}
+        onClosed={onClosed}
         modal={modal}
         panActiveOffsetY={panActiveOffsetY}
         theme={theme}
@@ -164,6 +169,7 @@ function SheetHost({
   enableContentPanningGesture,
   onClose,
   onDismissKeyboardStart,
+  onClosed,
   modal,
   panActiveOffsetY,
   children,
@@ -180,6 +186,7 @@ function SheetHost({
   enableContentPanningGesture?: boolean
   onClose: () => void
   onDismissKeyboardStart?: () => void
+  onClosed?: () => void
   modal: boolean
   panActiveOffsetY?: [number, number]
   children: ReactNode
@@ -263,11 +270,23 @@ function SheetHost({
         closingRef.current = false
         return
       }
+      // User pan/backdrop dismiss while the parent still thinks the sheet is open.
+      // Do not clear `closingRef` here — `handleSheetClosed` owns that so a
+      // parent-driven close still sees the guard when Gorhom fires `onClose`
+      // after `onChange(-1)`.
       if (!closingRef.current && wasActiveRef.current) onClose()
-      closingRef.current = false
     },
     [onClose],
   )
+
+  // Gorhom's `onClose` runs whenever a close animation finishes at -1, including
+  // when close interrupts an unfinished open (index never left -1, so
+  // `onChange(-1)` is skipped). That path is what drains pending verse actions.
+  const handleSheetClosed = useCallback(() => {
+    const finishedDismiss = closingRef.current || wasActiveRef.current
+    closingRef.current = false
+    if (finishedDismiss) onClosed?.()
+  }, [onClosed])
 
   const handleSheetAnimate = useCallback(
     (fromIndex: number, toIndex: number) => {
@@ -319,6 +338,7 @@ function SheetHost({
         accessibilityElementsHidden={suppressInactiveSheet}
         importantForAccessibility={suppressInactiveSheet ? 'no-hide-descendants' : 'auto'}
         onChange={handleSheetChange}
+        onClose={handleSheetClosed}
         onAnimate={handleSheetAnimate}
         style={sheetStyle}
         handleIndicatorStyle={handleIndicatorStyle}

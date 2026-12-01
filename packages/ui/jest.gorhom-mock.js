@@ -6,6 +6,10 @@
  * React then tries to mount ("got: object"). This factory returns a capturing
  * forwardRef default plus BottomSheetView/Backdrop that keep the testIDs the
  * NativeSheet suite asserts on.
+ *
+ * `close()` mirrors Gorhom 5.2.x: `onChange(-1)` only when the animated index
+ * actually left -1; `onClose` always fires when a close finishes at -1. That
+ * matches the interrupted-open path NativeSheet relies on for `onClosed`.
  */
 
 const React = require('react')
@@ -13,22 +17,88 @@ const { View } = require('react-native')
 
 const latestBottomSheetProps = {}
 
-function resetLatestBottomSheetProps() {
+/** When true, `snapToIndex` starts an open without completing `onChange`. */
+let deferOpenCompletion = false
+/** When true, `close()` starts a close; `completePendingClose()` finishes it. */
+let deferCloseCompletion = false
+let pendingCloseCompletion = null
+
+function clearCapturedProps() {
   for (const key of Object.keys(latestBottomSheetProps)) {
     delete latestBottomSheetProps[key]
   }
 }
 
+function resetLatestBottomSheetProps() {
+  clearCapturedProps()
+  deferOpenCompletion = false
+  deferCloseCompletion = false
+  pendingCloseCompletion = null
+}
+
+function setDeferOpenCompletion(value) {
+  deferOpenCompletion = Boolean(value)
+}
+
+function setDeferCloseCompletion(value) {
+  deferCloseCompletion = Boolean(value)
+}
+
+/** Finish a deferred close, the way Gorhom does after the animation ends. */
+function completePendingClose() {
+  const complete = pendingCloseCompletion
+  pendingCloseCompletion = null
+  complete?.()
+}
+
 const MockBottomSheet = React.forwardRef(
-  ({ children, onChange, onAnimate, ...props }, ref) => {
-    resetLatestBottomSheetProps()
-    Object.assign(latestBottomSheetProps, { ...props, onChange, onAnimate })
+  ({ children, onChange, onAnimate, onClose, ...props }, ref) => {
+    // Refresh the captured props bag only — keep per-instance animated index
+    // across re-renders so deferred open / interrupted close tests stay valid.
+    clearCapturedProps()
+    Object.assign(latestBottomSheetProps, { ...props, onChange, onAnimate, onClose })
+
+    const currentIndexRef = React.useRef(-1)
+    const pendingOpenIndexRef = React.useRef(null)
+    // Latest callbacks, so a deferred close sees the props from after the rerender.
+    const callbacksRef = React.useRef({ onChange, onClose })
+    callbacksRef.current = { onChange, onClose }
+
     React.useImperativeHandle(ref, () => ({
       close: () => {
-        onAnimate?.(0, -1)
-        onChange?.(-1)
+        const currentIndex = currentIndexRef.current
+        onAnimate?.(currentIndex >= 0 ? currentIndex : 0, -1)
+        pendingOpenIndexRef.current = null
+        const finish = () => {
+          // Gorhom skips onChange when nextIndex === animatedCurrentIndex.
+          if (currentIndexRef.current !== -1) {
+            currentIndexRef.current = -1
+            callbacksRef.current.onChange?.(-1)
+          }
+          callbacksRef.current.onClose?.()
+        }
+        if (deferCloseCompletion) {
+          pendingCloseCompletion = finish
+          return
+        }
+        finish()
       },
-      snapToIndex: (index) => onChange?.(index),
+      snapToIndex: (index) => {
+        if (deferOpenCompletion) {
+          pendingOpenIndexRef.current = index
+          return
+        }
+        pendingOpenIndexRef.current = null
+        currentIndexRef.current = index
+        onChange?.(index)
+      },
+      /** Test helper: finish a deferred open so the index leaves -1. */
+      completeOpen: () => {
+        if (pendingOpenIndexRef.current == null) return
+        currentIndexRef.current = pendingOpenIndexRef.current
+        pendingOpenIndexRef.current = null
+        onChange?.(currentIndexRef.current)
+      },
     }))
     return React.createElement(View, { testID: 'bottom-sheet' }, children)
   },
@@ -58,4 +128,7 @@ module.exports = {
   createGorhomMock,
   latestBottomSheetProps,
   resetLatestBottomSheetProps,
+  setDeferOpenCompletion,
+  setDeferCloseCompletion,
+  completePendingClose,
 }
