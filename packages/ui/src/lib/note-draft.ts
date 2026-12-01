@@ -65,7 +65,7 @@ export type NoteFlowEvent =
   | { type: 'set-color'; color: string | null }
   | { type: 'save-started' }
   | { type: 'save-failed'; requestId: string }
-  | { type: 'save-auth-failed' }
+  | { type: 'save-auth-failed'; requestId: string }
   | { type: 'save-succeeded'; requestId: string }
   | { type: 'dismiss-error' }
   | { type: 'request-dismiss' }
@@ -244,7 +244,12 @@ export function noteFlowReducer(
     }
     case 'save-auth-failed': {
       // Keep the draft; drop saving so a fresh sign-in can reopen the composer.
-      if (flow.status !== 'composing') {
+      // A late failure from an earlier save must not park the current draft.
+      if (
+        flow.status !== 'composing' ||
+        !flow.saving ||
+        flow.draft.requestId !== event.requestId
+      ) {
         return keep(flow)
       }
       return keep({ status: 'needs-auth', draft: flow.draft, attemptId: '' })

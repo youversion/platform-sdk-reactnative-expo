@@ -161,6 +161,19 @@ describe('note flow', () => {
     expect(declined.restoreVerses).toEqual([16, 17, 19])
   })
 
+  it('ignores an auth failure from an earlier save request', () => {
+    const opened = step({ status: 'idle' }, {
+      type: 'start',
+      draft: draft({ account: ada, text: 'Keep me' }),
+      gate: 'ready',
+      hasWriteNotes: true,
+      account: ada,
+    })
+    const saving = step(opened.flow, { type: 'save-started' })
+    const stale = step(saving.flow, { type: 'save-auth-failed', requestId: 'req-old' })
+    expect(stale.flow).toEqual(saving.flow)
+  })
+
   it('parks the draft for re-auth when save hits an auth failure', () => {
     const opened = step({ status: 'idle' }, {
       type: 'start',
@@ -170,7 +183,7 @@ describe('note flow', () => {
       account: ada,
     })
     const saving = step(opened.flow, { type: 'save-started' })
-    const parked = step(saving.flow, { type: 'save-auth-failed' })
+    const parked = step(saving.flow, { type: 'save-auth-failed', requestId: 'req-1' })
     expect(parked.flow).toMatchObject({
       status: 'needs-auth',
       attemptId: '',

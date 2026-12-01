@@ -288,8 +288,15 @@ export function useNoteDraft(options: {
     } catch (error) {
       const status = getHttpStatus(error)
       if (status === 401 || status === 403) {
-        authRef.current?.invalidateGrantedScopes()
-        send({ type: 'save-auth-failed' })
+        const active = flowRef.current
+        if (
+          active.status === 'composing' &&
+          active.saving &&
+          active.draft.requestId === draft.requestId
+        ) {
+          authRef.current?.invalidateGrantedScopes()
+        }
+        send({ type: 'save-auth-failed', requestId: draft.requestId })
         return
       }
       send({ type: 'save-failed', requestId: draft.requestId })
