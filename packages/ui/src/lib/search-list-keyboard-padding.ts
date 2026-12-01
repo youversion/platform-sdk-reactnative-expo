@@ -9,7 +9,7 @@ export type KeyboardFrame = {
  * that top at the window bottom, so coverage is 0. Some Android events report
  * `screenY` as 0 and put the size in `height`.
  */
-export function keyboardCoveredHeight(
+function keyboardCoveredHeight(
   windowHeight: number,
   keyboard: KeyboardFrame | null,
 ): number {
