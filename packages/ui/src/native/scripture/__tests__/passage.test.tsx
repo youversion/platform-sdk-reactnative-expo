@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react-native'
 import { Children, isValidElement } from 'react'
-import { StyleSheet, Text } from 'react-native'
+import { StyleSheet, Text, View } from 'react-native'
 import type { ReactTestInstance } from 'react-test-renderer'
 
 import en from '../../../i18n/locales/en.json'
@@ -260,30 +260,99 @@ describe('paragraph alignment', () => {
     expect(endEdgeShrinks('סלה')).toEqual([{ flexShrink: 1, maxWidth: '100%' }])
   })
 
-  it('names the footnote button with the shared label', () => {
-    render(
-      <LocaleProvider locale="en">
-        <Passage
-          blocks={[
-            {
-              classes: ['p'],
-              heading: false,
-              verses: [1],
-              segments: [{ verse: 1, inlines: [{ kind: 'note', html: '<span>Or</span>' }] }],
-            },
-          ]}
-          look={LOOK}
-          selected={new Set()}
-          paint={new Map()}
-          focus={null}
-          onVersePress={() => undefined}
-          onNotePress={() => undefined}
-          onBlockLayout={() => undefined}
-          onBlockRef={() => undefined}
-        />
-      </LocaleProvider>,
-    )
+  it('names the footnote link with the shared label', () => {
+    renderNote(() => undefined)
     expect(screen.getByLabelText('Footnote')).toBeTruthy()
+  })
+})
+
+function ancestors(node: ReactTestInstance): ReactTestInstance[] {
+  const found: ReactTestInstance[] = []
+  for (let current = node.parent; current !== null; current = current.parent) {
+    if (StyleSheet.flatten(current.props.style)?.textAlign !== undefined) {
+      return [...found, current]
+    }
+    found.push(current)
+  }
+  return found
+}
+
+const NOTE_BLOCK: Block = {
+  classes: ['p'],
+  heading: false,
+  verses: [1],
+  segments: [
+    {
+      verse: 1,
+      inlines: [
+        { kind: 'text', text: 'In the beginning', classes: [] },
+        { kind: 'note', html: '<span>Or</span>' },
+      ],
+    },
+  ],
+}
+
+function renderNote(
+  onNotePress: (verse: number | null, html: string) => void,
+  selected: ReadonlySet<number> = new Set(),
+): void {
+  render(
+    <LocaleProvider locale="en">
+      <Passage
+        blocks={[NOTE_BLOCK]}
+        look={LOOK}
+        selected={selected}
+        paint={new Map()}
+        focus={null}
+        onVersePress={() => undefined}
+        onNotePress={onNotePress}
+        onBlockLayout={() => undefined}
+        onBlockRef={() => undefined}
+      />
+    </LocaleProvider>,
+  )
+}
+
+describe('footnote marker', () => {
+  it('is a link-role text span inside the paragraph, not a view attachment', () => {
+    renderNote(() => undefined)
+    const note = screen.getByTestId('scripture-footnote-0:1')
+    expect(note.props.accessibilityRole).toBe('link')
+    expect(note.props.accessibilityLabel).toBe(en.footnoteAriaLabel)
+    expect(note.props.children).toBe('\u2020')
+    // No view between the marker and its paragraph, so it flows as a span.
+    expect(ancestors(note).some((node) => node.type === View)).toBe(false)
+  })
+
+  it('opens the note for its verse', () => {
+    const onNotePress = jest.fn<void, [number | null, string]>()
+    renderNote(onNotePress)
+    fireEvent.press(screen.getByTestId('scripture-footnote-0:1'))
+    expect(onNotePress).toHaveBeenCalledWith(1, '<span>Or</span>')
+  })
+
+  it('keeps the glyph in ghost layers but leaves it inert and unlabelled', () => {
+    renderNote(() => undefined, new Set([1]))
+    // The selection underline ghost draws once the real paragraph reports its lines.
+    const paragraph = ancestors(screen.getByTestId('scripture-footnote-0:1')).find(
+      (node) => node.props.onTextLayout !== undefined,
+    )
+    if (paragraph === undefined) throw new Error('no paragraph')
+    const line = { text: 'In the beginning', x: 0, y: 0, width: 160, height: 30 }
+    fireEvent(paragraph, 'textLayout', {
+      nativeEvent: { lines: [{ ...line, descender: 8, capHeight: 12, ascender: 21, xHeight: 8 }] },
+    })
+    const glyphs = screen.root.findAll(
+      (node) => node.type === Text && node.props.children === '\u2020',
+    )
+    const ghosts = glyphs.filter((node) => node.props.testID === undefined)
+    expect(ghosts).toHaveLength(1)
+    const [ghost] = ghosts
+    expect(ghost?.props.onPress).toBeUndefined()
+    expect(ghost?.props.accessibilityRole).toBeUndefined()
+    expect(ghost?.props.accessibilityLabel).toBeUndefined()
+    expect(StyleSheet.flatten(ghost?.props.style)?.color).toBe('rgba(255, 255, 255, 0)')
+    expect(screen.getAllByLabelText(en.footnoteAriaLabel)).toHaveLength(1)
   })
 })
 

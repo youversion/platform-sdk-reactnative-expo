@@ -319,7 +319,7 @@ describe('BibleTextView', () => {
 
     expect(await screen.findByText('For God')).toBeTruthy()
     expect(screen.getByText('so loved the world', { exact: false })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Footnote' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Footnote' })).toBeNull()
   })
 
   it('opens the footnote sheet with the verse number', async () => {
@@ -333,7 +333,7 @@ describe('BibleTextView', () => {
       wrapper: youVersionProviderWrapper(),
     })
 
-    fireEvent.press(await screen.findByRole('button', { name: 'Footnote' }))
+    fireEvent.press(await screen.findByRole('link', { name: 'Footnote' }))
     expect(screen.getByTestId('footnote-sheet')).toBeTruthy()
     expect(screen.getByTestId('footnote-verse').props.children).toBe('16')
   })
@@ -359,7 +359,7 @@ describe('BibleTextView', () => {
         expect(nearestStyle(HEBREW, 'writingDirection')?.writingDirection).toBe('rtl'),
       )
 
-      fireEvent.press(screen.getByRole('button', { name: 'Footnote' }))
+      fireEvent.press(screen.getByRole('link', { name: 'Footnote' }))
       await waitFor(() =>
         expect(screen.getByTestId('footnote-direction').props.children).toBe('rtl'),
       )
@@ -387,7 +387,7 @@ describe('BibleTextView', () => {
       await screen.findByText(HEBREW)
       expect(nearestStyle(HEBREW, 'writingDirection')?.writingDirection).toBe('ltr')
 
-      fireEvent.press(screen.getByRole('button', { name: 'Footnote' }))
+      fireEvent.press(screen.getByRole('link', { name: 'Footnote' }))
       expect(screen.getByTestId('footnote-direction').props.children).toBe('ltr')
       expect(indexRequests()).toHaveLength(0)
     } finally {
@@ -426,7 +426,7 @@ describe('BibleTextView', () => {
       await waitFor(() =>
         expect(nearestStyle(HEBREW, 'writingDirection')?.writingDirection).toBe('rtl'),
       )
-      fireEvent.press(screen.getByRole('button', { name: 'Footnote' }))
+      fireEvent.press(screen.getByRole('link', { name: 'Footnote' }))
       await waitFor(() =>
         expect(screen.getByTestId('footnote-direction').props.children).toBe('rtl'),
       )
@@ -456,7 +456,7 @@ describe('BibleTextView', () => {
       },
     )
 
-    fireEvent.press(await screen.findByRole('button', { name: 'Footnote' }))
+    fireEvent.press(await screen.findByRole('link', { name: 'Footnote' }))
     expect(onFootnotePress).toHaveBeenCalledWith(
       expect.objectContaining({ verseNum: '16', reference: 'John 3' }),
     )
@@ -477,7 +477,7 @@ describe('BibleTextView', () => {
 
     expect(await screen.findByText('For God')).toBeTruthy()
     expect(screen.getByText('so loved the world', { exact: false })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Footnote' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Footnote' })).toBeNull()
     expect(screen.queryByTestId('footnote-sheet')).toBeNull()
   })
 
@@ -796,7 +796,7 @@ describe('BibleTextView', () => {
 
     expect(await screen.findByText('For God')).toBeTruthy()
     expect(styleValue('For God', 'fontSize')).toBe(16)
-    fireEvent.press(await screen.findByRole('button', { name: 'Footnote' }))
+    fireEvent.press(await screen.findByRole('link', { name: 'Footnote' }))
     expect(screen.getByTestId('footnote-font-size').props.children).toBe('16')
   })
 

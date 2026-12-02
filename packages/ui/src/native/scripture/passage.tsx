@@ -11,7 +11,6 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native'
-import Svg, { Path } from 'react-native-svg'
 
 import { useSdkTranslation } from '../../i18n/use-sdk-translation'
 import { withAlpha } from '../../lib/color'
@@ -81,13 +80,14 @@ const ATTACHMENT_DRIFT = Platform.OS === 'ios' ? 0.5 : 0
 // Swift paints labels in iOS `secondaryLabel` (~#8a8a8e on white); half the ink lands
 // there in both schemes and still follows a custom foreground.
 const LABEL_ALPHA = 0.5
-// Swift draws its untinted asset (gray20) in a square the height of an 0.8em run,
-// raised a quarter of that, in every scheme and over highlights. Android seats inline
-// views higher, so it rises less to sit the same against the glyphs (measured).
-// Kept inside the highlight band, so the bubble does not cross the top of the paint.
+// The note marker is a glyph in a nested link-role span, not an inline View: Fabric
+// iOS lists only text fragments in a paragraph's accessibility elements, so a View
+// marker cannot be reached by VoiceOver. A dagger is in every reader face (no font
+// fallback, so no baseline jump) and sits near cap height on its own, which stands in
+// for the icon's rise: nested text cannot be shifted. Swift tints its marker gray20.
+// The trail is letter spacing, so it widens the tap target with the glyph.
+const NOTE_GLYPH = '\u2020'
 const NOTE_SCALE = 1
-const NOTE_RISE = Platform.select({ android: 0.08, default: 0.28 })
-const NOTE_LEAD = 0
 const NOTE_TRAIL = 0.08
 const DIM_ALPHA = 0.35
 // An invisible first character that carries the block's paragraph style. A word joiner,
@@ -448,6 +448,7 @@ const BlockView = memo(function BlockView({
     layer: Layer,
     last: boolean,
     after: Inline['kind'] | undefined,
+    segmentIndex: number,
   ): ReactNode => {
     const ghost = layer !== 'text'
     const fill = verse === null ? undefined : paint.get(verse)
@@ -504,37 +505,29 @@ const BlockView = memo(function BlockView({
       )
     }
     if (inline.kind === 'note') {
-      const size = fontSize * NOTE_SCALE
+      // A ghost keeps the glyph so its lines wrap like the real text, but is inert.
+      const marker: TextStyle = {
+        fontSize: fontSize * NOTE_SCALE,
+        letterSpacing: fontSize * NOTE_TRAIL,
+        color: ghost ? TRANSPARENT : color(palette.gray20, 1, dimmed),
+      }
       return (
         <Fragment key={key}>
           {after === 'text' && <RNText>{WORD_JOINER}</RNText>}
-          <Pressable
-            hitSlop={8}
-            disabled={ghost}
-            accessibilityRole="button"
-            accessibilityLabel={t('footnoteAriaLabel')}
-            onPress={ghost ? undefined : () => onNotePress(verse, inline.html)}
-            style={{
-              ...box,
-              paddingStart: fontSize * NOTE_LEAD,
-              paddingEnd: fontSize * NOTE_TRAIL,
-            }}
-          >
-            {boxFill}
-            <View
-              style={{
-                width: size,
-                height: size,
-                transform: [{ translateY: drift - BOX_SHIFT - fontSize * NOTE_RISE }],
-              }}
+          {ghost ? (
+            <RNText style={marker}>{NOTE_GLYPH}</RNText>
+          ) : (
+            <RNText
+              testID={`scripture-footnote-${segmentIndex}:${key}`}
+              accessibilityRole="link"
+              accessibilityLabel={t('footnoteAriaLabel')}
+              suppressHighlighting
+              onPress={() => onNotePress(verse, inline.html)}
+              style={marker}
             >
-              {!ghost && (
-                <Svg width={size} height={size} viewBox="0 0 20 20">
-                  <Path d={NOTE_ICON} fill={color(palette.gray20, 1, dimmed)} fillRule="evenodd" />
-                </Svg>
-              )}
-            </View>
-          </Pressable>
+              {NOTE_GLYPH}
+            </RNText>
+          )}
         </Fragment>
       )
     }
@@ -679,6 +672,7 @@ const BlockView = memo(function BlockView({
                   layer,
                   i === segment.inlines.length - 1,
                   segment.inlines[i - 1]?.kind,
+                  segmentIndex,
                 ),
               )}
             </RNText>
@@ -1055,7 +1049,7 @@ function backdrop(
   return painted ? fill?.background : undefined
 }
 
-// Fabric iOS misplaces inline-View attachments (labels, note icons) when a
+// Fabric iOS misplaces inline-View attachments (verse labels) when a
 // paragraph re-renders in place; a remount lays them out fresh.
 function blockProbed(block: Block, probeVerses: readonly number[] | null | undefined): boolean {
   if (probeVerses == null) {
@@ -1128,7 +1122,3 @@ export function smallCaps(text: string, size: number): ReactNode[] {
     ),
   )
 }
-
-// Web SDK footnote glyph (20×20 note bubble).
-const NOTE_ICON =
-  'M5.00033 4.16667C4.09255 4.16667 3.33366 4.92556 3.33366 5.83333V12.5C3.33366 13.4078 4.09255 14.1667 5.00033 14.1667H6.66699C7.12723 14.1667 7.50033 14.5398 7.50033 15V16.0282L10.4049 14.2854C10.5344 14.2077 10.6826 14.1667 10.8337 14.1667H15.0003C15.9081 14.1667 16.667 13.4078 16.667 12.5V5.83333C16.667 4.92556 15.9081 4.16667 15.0003 4.16667H5.00033ZM5.00033 2.5H15.0003C16.8159 2.5 18.3337 4.01778 18.3337 5.83333V12.5C18.3337 14.3156 16.8159 15.8333 15.0003 15.8333H11.0645L7.09574 18.2146C6.55059 18.5417 5.83366 18.1357 5.83366 17.5V15.8333H5.00033C3.18477 15.8333 1.66699 14.3156 1.66699 12.5V5.83333C1.66699 4.01778 3.18477 2.5 5.00033 2.5ZM5.83366 7.5C5.83366 7.03976 6.20675 6.66667 6.66699 6.66667H13.3337C13.7939 6.66667 14.167 7.03976 14.167 7.5C14.167 7.96024 13.7939 8.33333 13.3337 8.33333H6.66699C6.20675 8.33333 5.83366 7.96024 5.83366 7.5ZM5.83366 10.8333C5.83366 10.3731 6.20675 10 6.66699 10H11.667C12.1272 10 12.5003 10.3731 12.5003 10.8333C12.5003 11.2936 12.1272 11.6667 11.667 11.6667H6.66699C6.20675 11.6667 5.83366 11.2936 5.83366 10.8333Z'
