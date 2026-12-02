@@ -10,6 +10,32 @@ it affected.
 Generated from the per-package changelogs by `scripts/build-root-changelog.mjs`. Edit those,
 or the changeset, rather than this file.
 
+## 2.5.0
+
+### Minor Changes
+
+- _(all packages)_ e77bcf0: Update `@youversion/platform-core` and `@youversion/platform-react-ui` to 3.1.0, and `zod` to 4.6.7. Apps now bundle one copy of each, and scanners no longer flag zod 4.1.12. Video, playlist, and video search requests now go through platform-core's `VideosClient` and `SearchClient`. The public hooks do not change.
+
+- _(@youversion/platform-react-native-expo-core)_ e77bcf0: Add video detail, organization playlists, dedicated video search, and ID-only video hits on unified search. Call `useVideos().get` for a video, `usePlaylists()` for a collection or one playlist, and `useSearch().videos` for video search. Unified search results now include a `videos` array of opaque ids. A typed `UseSearchResult` stub now needs a `videos` key.
+
+- _(@youversion/platform-react-native-expo-ui)_ 4a3c97b: Native reader code no longer imports Web SDK runtime values. Font size, line spacing, and settings handlers live in this package, and the public component types keep the same shape. Dropping the `@youversion/platform-react-ui` dependency itself remains YPE-6583.
+
+### Patch Changes
+
+- _(@youversion/platform-react-native-expo-core)_ 0755daf: The Bible content cache no longer stores an empty response body. Before, one empty `200` for a version's books or index was served from disk for up to a day, and the chapter picker showed an error that Retry could not clear. Entries that an earlier version already stored empty are treated as missing and refetched.
+
+- _(@youversion/platform-react-native-expo-core)_ 171e2d3: Abort an auth token request that does not finish within 10 seconds, so a stalled network cannot leave auth loading forever.
+
+- _(@youversion/platform-react-native-expo-ui)_ b154ed9: BibleCard and BibleReader use the version’s trimmed `promotional_content` for attribution when its `copyright` is blank or missing. A nonblank `copyright` still takes precedence.
+
+- _(@youversion/platform-react-native-expo-ui)_ 6c20854: The verse action sheet now names each highlight swatch's color for screen readers, such as "Add yellow highlight" or "Remove yellow highlight". A saved highlight in a color outside the palette keeps the generic "Clear highlight" label.
+
+- _(@youversion/platform-react-native-expo-ui)_ 770ef97: Sync localization from platform-localization (3b7e5a8): update 8 keys in en.
+
+- _(@youversion/platform-react-native-expo-ui)_ 6529d97: Sync localization from platform-localization (4bb808c): update 60 keys in af, ar, cy, en, es, ig, ko, no, pt, sr, vi.
+
+- _(@youversion/platform-react-native-expo-ui)_ 8fff297: Sync localization from platform-localization (843ca3e): update 61 keys in es, ig.
+
 ## 2.4.0
 
 ### Minor Changes

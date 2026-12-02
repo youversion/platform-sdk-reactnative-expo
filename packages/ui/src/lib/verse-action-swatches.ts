@@ -1,11 +1,33 @@
 import type { HighlightColor, ServerColors } from '@youversion/platform-react-native-expo-core'
 import { HIGHLIGHT_COLORS, isHighlightColor } from '@youversion/platform-react-native-expo-core'
 
+import type { SdkTranslationKey } from '../i18n/types'
+
 /** Six-digit hex, no `#`. Case-insensitive at the boundary. */
 const HIGHLIGHT_HEX_PATTERN = /^[0-9a-f]{6}$/i
 
 function isValidHighlightHex(color: string): boolean {
   return HIGHLIGHT_HEX_PATTERN.test(color)
+}
+
+/** The shared locale key that names each palette color, e.g. `yellow`. */
+const HIGHLIGHT_COLOR_NAME_KEYS = {
+  ffec5b: 'highlightYellow',
+  b4ffc1: 'highlightGreen',
+  bbf4ff: 'highlightBlue',
+  ffdca7: 'highlightOrange',
+  ffcff8: 'highlightPink',
+  dfdcff: 'highlightPurple',
+} as const satisfies Record<HighlightColor, SdkTranslationKey>
+
+/**
+ * The locale key that names `color`, or `undefined` for a non-palette hex. A
+ * non-palette color has no localized name, so its swatch keeps the generic
+ * label.
+ */
+export function highlightColorNameKey(color: string): SdkTranslationKey | undefined {
+  const normalized = color.toLowerCase()
+  return isHighlightColor(normalized) ? HIGHLIGHT_COLOR_NAME_KEYS[normalized] : undefined
 }
 
 /**

@@ -12,7 +12,7 @@ import {
 } from '../lib/native-sheet-theme'
 import type { Theme } from '../lib/resolve-theme'
 import { swatchTrayFadeGates, type SwatchTrayMetrics } from '../lib/verse-action-fade-gates'
-import type { VerseActionSwatch } from '../lib/verse-action-swatches'
+import { highlightColorNameKey, type VerseActionSwatch } from '../lib/verse-action-swatches'
 import type { ResolvedVerseAction } from '../lib/verse-actions'
 import { getImpl, registerDefault } from './component-impls'
 import { BookmarkIcon, CheckIcon, CopyIcon, ShareIcon } from './icons'
@@ -125,6 +125,19 @@ function BibleVerseActionSheetImpl({
   const { t } = useSdkTranslation()
   const hasSwatches = items.some((item) => item.kind === 'swatches') && swatches.length > 0
 
+  // Palette swatches name their color. A non-palette hex has no localized
+  // name, so it keeps the generic label.
+  const swatchLabel = (swatch: VerseActionSwatch): string => {
+    const nameKey = highlightColorNameKey(swatch.color)
+    if (nameKey === undefined) {
+      return swatch.state === 'remove' ? t('clearHighlightAriaLabel') : t('applyHighlightAriaLabel')
+    }
+    const color = t(nameKey)
+    return swatch.state === 'remove'
+      ? t('removeHighlightAriaLabel', { color })
+      : t('addHighlightAriaLabel', { color })
+  }
+
   // Each edge shows its fade only while items are hidden under it. The gates
   // (`lib/verse-action-fade-gates.ts`) use remaining distance on the trailing
   // edge and distance already scrolled on the leading, not raw overflow, so a
@@ -216,9 +229,7 @@ function BibleVerseActionSheetImpl({
           key={`${swatch.color}-${swatch.state}`}
           testID={`bible-verse-action-swatch-${swatch.state}-${swatch.color}`}
           accessibilityRole="button"
-          accessibilityLabel={
-            swatch.state === 'remove' ? t('clearHighlightAriaLabel') : t('applyHighlightAriaLabel')
-          }
+          accessibilityLabel={swatchLabel(swatch)}
           onPress={() => onSwatchPress(swatch)}
           style={[
             styles.swatch,
