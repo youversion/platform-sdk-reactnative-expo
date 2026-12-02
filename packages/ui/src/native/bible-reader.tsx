@@ -584,6 +584,8 @@ export function BibleReader({
     setPrompt(NO_PROMPT)
   }
 
+  // Held until the verse sheet's dismiss animation finishes (`onClosed`), so a
+  // host action or Save cannot stack another surface on the still-visible sheet.
   const pendingCustomActionRef = useRef<{
     action: BibleReaderCustomVerseAction
     ranges: BibleReaderVerseRange[]
@@ -874,10 +876,12 @@ export function BibleReader({
   }
 
   const handleActionPress = (item: VerseActionTile) => {
+    // The sheet can still take a tap while it slides closed. Keep the first action.
     if (pendingCustomActionRef.current !== null || pendingSaveRef.current !== null) return
     if (item.kind === 'copy') return handleCopyPress()
     if (item.kind === 'share') return handleSharePress()
     if (item.kind === 'save') return handleSavePress()
+    // Snapshot before clear; `onPress` waits for `handleVerseSheetClosed`.
     const ranges = verseSelection ? mergeVerseRanges(verseSelection) : []
     if (ranges.length > 0) {
       pendingCustomActionRef.current = { action: item.action, ranges }
@@ -1024,6 +1028,7 @@ export function BibleReader({
           // Yielded, not displaced. A prompt that takes over the sheet host
           // would fire this sheet's `onClose`, which clears the selection the
           // prompt's own answer still needs.
+          // An empty row shows no sheet (Swift); selection still reaches `onVerseSelect`.
           isOpen={
             verseSelection !== null &&
             verseActionItems.length > 0 &&
