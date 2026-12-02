@@ -263,6 +263,15 @@ export function useNoteDraft(options: {
     send({ type: 'save-started' })
     try {
       const token = await authRef.current?.getAccessToken()
+      // The session may have changed during the lookup. Only this save's draft may act on it.
+      const active = flowRef.current
+      if (
+        active.status !== 'composing' ||
+        !active.saving ||
+        active.draft.requestId !== draft.requestId
+      ) {
+        return
+      }
       if (token === undefined || token.status !== 'ok') {
         send({ type: 'save-failed', requestId: draft.requestId })
         return

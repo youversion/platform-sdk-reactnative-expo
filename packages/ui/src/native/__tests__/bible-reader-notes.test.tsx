@@ -465,6 +465,30 @@ describe('BibleReader notes composer', () => {
     await screen.findByTestId('bible-note-composer')
   })
 
+  it('keeps a newer draft when an older save finishes its token lookup late', async () => {
+    const auth = signedInWithNotes()
+    let resolveLookup: ((value: { status: 'ok'; token: string; userId: string }) => void) | undefined
+    auth.getAccessToken = () =>
+      new Promise((resolve) => {
+        resolveLookup = resolve
+      })
+    const view = render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
+    await selectAndSave()
+    await user.press(screen.getByTestId('bible-note-save'))
+
+    auth.userInfo = { id: 'user-2' }
+    view.rerender(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />)
+    await waitFor(() => expect(screen.queryByTestId('bible-note-composer')).toBeNull())
+
+    await selectAndSave()
+    await act(async () => {
+      resolveLookup?.({ status: 'ok', token: 'token', userId: 'user-2' })
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    expect(screen.getByTestId('bible-note-composer')).toBeTruthy()
+    expect(createNote).not.toHaveBeenCalled()
+  })
+
   it('clears the composer when the account changes', async () => {
     const auth = signedInWithNotes()
     const view = render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
