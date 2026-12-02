@@ -125,6 +125,15 @@ function composing(draft: NoteDraft): NoteFlow {
   }
 }
 
+// A failed or cancelled sign-in keeps typed text. Only a clean draft hands the
+// selection back to the chapter.
+function abandonSignIn(draft: NoteDraft): NoteFlowStep {
+  if (noteDraftIsDirty(draft)) {
+    return keep(composing(draft))
+  }
+  return { flow: { status: 'idle' }, restoreVerses: draft.verses }
+}
+
 function openOrPark(
   draft: NoteDraft,
   gate: NoteAuthGate,
@@ -188,7 +197,7 @@ export function noteFlowReducer(
       }
       const { draft } = flow
       if (!event.grantedWriteNotes) {
-        return { flow: { status: 'idle' }, restoreVerses: draft.verses }
+        return abandonSignIn(draft)
       }
       if (draft.account !== null && (event.account === null || !sameNoteAccount(draft.account, event.account))) {
         return idleStep
@@ -202,7 +211,7 @@ export function noteFlowReducer(
       if (flow.attemptId !== '' && flow.attemptId !== event.attemptId) {
         return keep(flow)
       }
-      return { flow: { status: 'idle' }, restoreVerses: flow.draft.verses }
+      return abandonSignIn(flow.draft)
     }
     case 'set-text':
     case 'set-visibility':

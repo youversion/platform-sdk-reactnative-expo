@@ -210,6 +210,32 @@ describe('note flow', () => {
     })
   })
 
+  it('keeps typed text when recovery sign-in is cancelled or fails', () => {
+    const opened = step({ status: 'idle' }, {
+      type: 'start',
+      draft: draft({ account: ada, text: 'Keep me' }),
+      gate: 'ready',
+      hasWriteNotes: true,
+      account: ada,
+    })
+    const saving = step(opened.flow, { type: 'save-started' })
+    const parked = step(saving.flow, { type: 'save-auth-failed', requestId: 'req-1' })
+    const begun = step(parked.flow, { type: 'begin-sign-in', attemptId: 'attempt-a' })
+
+    const cancelled = step(begun.flow, { type: 'sign-in-cancelled', attemptId: 'attempt-a' })
+    expect(cancelled.flow).toMatchObject({ status: 'composing', draft: { text: 'Keep me' } })
+    expect(cancelled.restoreVerses).toBeNull()
+
+    const failed = step(begun.flow, {
+      type: 'sign-in-finished',
+      attemptId: 'attempt-a',
+      grantedWriteNotes: false,
+      account: null,
+    })
+    expect(failed.flow).toMatchObject({ status: 'composing', draft: { text: 'Keep me' } })
+    expect(failed.restoreVerses).toBeNull()
+  })
+
   it('keeps the request id on retry and replaces it when the draft changes', () => {
     const opened = step({ status: 'idle' }, {
       type: 'start',
