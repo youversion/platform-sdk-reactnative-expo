@@ -51,6 +51,8 @@ export type NativeSheetProps = {
   onClose: () => void
   // Fired when a backdrop tap or pan-down close animation starts, before onClose.
   onDismissKeyboardStart?: () => void
+  // Fired when the sheet has finished dismissing (Gorhom index -1), after close
+  // animations. Callers that open another surface from a sheet action wait here.
   onClosed?: () => void
   // false drops the backdrop entirely, so content behind the sheet stays bright
   // and interactive. The backdrop is removed instead of made transparent because
