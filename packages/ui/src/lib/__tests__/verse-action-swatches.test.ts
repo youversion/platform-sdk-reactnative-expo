@@ -1,7 +1,7 @@
 import type { ServerColors } from '@youversion/platform-react-native-expo-core'
 import { HIGHLIGHT_COLORS } from '@youversion/platform-react-native-expo-core'
 
-import { buildVerseActionSwatches } from '../verse-action-swatches'
+import { buildVerseActionSwatches, highlightColorNameKey } from '../verse-action-swatches'
 
 const [YELLOW, GREEN, BLUE, ORANGE, PINK, PURPLE] = HIGHLIGHT_COLORS
 
@@ -170,5 +170,26 @@ describe('buildVerseActionSwatches', () => {
       `apply:${PINK}`,
       `apply:${PURPLE}`,
     ])
+  })
+})
+
+describe('highlightColorNameKey', () => {
+  it.each([
+    [YELLOW, 'highlightYellow'],
+    [GREEN, 'highlightGreen'],
+    [BLUE, 'highlightBlue'],
+    [ORANGE, 'highlightOrange'],
+    [PINK, 'highlightPink'],
+    [PURPLE, 'highlightPurple'],
+  ])('maps palette %s to %s', (color, key) => {
+    expect(highlightColorNameKey(color)).toBe(key)
+  })
+
+  it('matches palette hex case-insensitively', () => {
+    expect(highlightColorNameKey(YELLOW.toUpperCase())).toBe('highlightYellow')
+  })
+
+  it('returns undefined for a non-palette hex', () => {
+    expect(highlightColorNameKey('fffe00')).toBeUndefined()
   })
 })

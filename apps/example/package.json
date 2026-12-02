@@ -1,6 +1,6 @@
 {
   "name": "example",
-  "version": "1.0.14",
+  "version": "1.0.15",
   "main": "index.js",
   "scripts": {
     "start": "expo start --dev-client",
@@ -15,13 +15,14 @@
     "build:android-release": "expo run:android --variant release",
     "build:android": "expo run:android",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/image-library.test.ts"
+    "test": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/*.test.ts"
   },
   "dependencies": {
     "@expo/dom-webview": "57.0.1",
     "@expo/metro-runtime": "57.0.15",
     "@gorhom/bottom-sheet": "5.2.14",
     "@rn-primitives/portal": "1.4.0",
+    "@youversion/platform-core": "3.1.0",
     "@youversion/platform-react-native-expo-core": "workspace:*",
     "@youversion/platform-react-native-expo-ui": "workspace:*",
     "expo": "57.0.23",
@@ -35,9 +36,11 @@
     "expo-localization": "57.0.2",
     "expo-network": "57.0.2",
     "expo-router": "57.0.20",
+    "expo-screen-orientation": "57.0.3",
     "expo-secure-store": "57.0.4",
     "expo-splash-screen": "57.0.9",
     "expo-status-bar": "57.0.1",
+    "expo-video": "57.0.5",
     "expo-web-browser": "57.0.3",
     "react": "19.2.3",
     "react-dom": "19.2.3",
