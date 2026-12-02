@@ -3,8 +3,9 @@
  * including a gap, and only after the action sheet has closed.
  */
 import type { CreateNote, HookOverrides, Note } from '@youversion/platform-react-native-expo-core'
+import { Portal } from '@rn-primitives/portal'
 import { act, fireEvent, render, screen, userEvent, waitFor } from '@testing-library/react-native'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native'
 
 import type { BibleReaderVerseSelection } from '../../types/bible-ui-types'
@@ -14,6 +15,10 @@ import { youVersionProviderWrapper } from '../../test-utils/youversion-provider-
 import { getTokens } from '../../theme'
 import { BibleReader } from '../bible-reader'
 import { emptyHighlights } from '../../test-utils/default-hook-overrides'
+
+// Real portal: sheet content renders at the provider's host, outside the
+// Reader's subtree, so context the Reader sets around a sheet is not inherited.
+jest.unmock('@rn-primitives/portal')
 
 const VERSION_ID = 111
 
@@ -113,6 +118,7 @@ function MockNativeSheet({
   const onClosedRef = useRef(onClosed)
   onClosedRef.current = onClosed
   const [open, setOpen] = useState(isOpen)
+  const portalName = useId()
 
   useEffect(() => {
     if (isOpen) {
@@ -135,12 +141,14 @@ function MockNativeSheet({
     return null
   }
   return (
-    <View testID="sheet">
-      <Pressable testID="sheet-dismiss" onPress={onClose}>
-        <Text>Dismiss</Text>
-      </Pressable>
-      {children}
-    </View>
+    <Portal name={portalName} hostName="native-sheet-host">
+      <View testID="sheet">
+        <Pressable testID="sheet-dismiss" onPress={onClose}>
+          <Text>Dismiss</Text>
+        </Pressable>
+        {children}
+      </View>
+    </Portal>
   )
 }
 

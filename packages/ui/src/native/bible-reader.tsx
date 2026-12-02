@@ -1046,32 +1046,29 @@ export function BibleReader({
         />
       )}
       {Platform.OS !== 'web' && (
-        // Text and Button read the scheme from context; match the sheet's `theme`.
-        <ThemeContext.Provider value={resolvedTheme}>
-          <BibleNoteComposer
-            // Stay mounted like the verse action sheet. Mounting already-open races
-            // Gorhom after the action sheet closes and the composer never appears.
-            isOpen={notes.composing && notes.draft !== null}
-            draft={notes.draft ?? IDLE_NOTE_DRAFT}
-            saving={notes.saving}
-            theme={resolvedTheme}
-            onChangeText={notes.setText}
-            onToggleVisibility={() => {
-              const next = notes.draft?.visibility === 'public' ? 'private' : 'public'
-              notes.setVisibility(next)
-            }}
-            onSelectColor={notes.setColor}
-            openKey={composerOpenKey}
-            onDismiss={() => {
-              if (notes.requestDismiss()) {
-                setComposerOpenKey((key) => key + 1)
-              }
-            }}
-            onSave={() => {
-              void notes.save()
-            }}
-          />
-        </ThemeContext.Provider>
+        <BibleNoteComposer
+          // Stay mounted like the verse action sheet. Mounting already-open races
+          // Gorhom after the action sheet closes and the composer never appears.
+          isOpen={notes.composing && notes.draft !== null}
+          draft={notes.draft ?? IDLE_NOTE_DRAFT}
+          saving={notes.saving}
+          theme={resolvedTheme}
+          onChangeText={notes.setText}
+          onToggleVisibility={() => {
+            const next = notes.draft?.visibility === 'public' ? 'private' : 'public'
+            notes.setVisibility(next)
+          }}
+          onSelectColor={notes.setColor}
+          openKey={composerOpenKey}
+          onDismiss={() => {
+            if (notes.requestDismiss()) {
+              setComposerOpenKey((key) => key + 1)
+            }
+          }}
+          onSave={() => {
+            void notes.save()
+          }}
+        />
       )}
       {Platform.OS !== 'web' && (
         <SignInWithYouVersionSheet
