@@ -1,5 +1,3 @@
-// YPE-6786: this hook stays. Pass the token from `useYVAuth().getAccessToken()`.
-
 import { useMemo } from 'react'
 
 import { useYouVersion } from '../use-youversion'

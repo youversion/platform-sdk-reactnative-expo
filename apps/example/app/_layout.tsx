@@ -22,7 +22,7 @@ export default function RootLayout() {
           theme="system"
           auth={{
             redirectUri: REDIRECT_URI,
-            scopes: ['profile', 'email'],
+            scopes: ['profile', 'email', 'read_notes', 'write_notes'],
             permissions: ['highlights'],
           }}
           // Optional version filter (enforced in each Expo DOM WebView):

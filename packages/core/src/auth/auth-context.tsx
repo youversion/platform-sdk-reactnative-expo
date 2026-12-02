@@ -1,6 +1,6 @@
 import { createContext } from 'react'
 import type { DataExchangeOutcome } from './data-exchange'
-import type { AuthPermission, YVUserInfo } from './types'
+import type { AuthPermission, AuthScope, YVUserInfo } from './types'
 
 /**
  * What {@link AuthContextValue.getAccessToken} resolves to. `refresh-failed`
@@ -29,12 +29,21 @@ export type GetAccessTokenOptions = {
   force?: boolean
 }
 
+export type SignInOptions = {
+  /**
+   * OAuth scopes for this attempt. Merged with `auth.scopes` (or the defaults
+   * when the host set none), then with `read_notes` / `write_notes`. Duplicates
+   * drop. Does not change `auth.permissions`.
+   */
+  scopes?: readonly AuthScope[]
+}
+
 export type AuthContextValue = {
   isAuthenticated: boolean
   accessToken: string | null
   userInfo: YVUserInfo | null
   error: Error | null
-  signIn: () => Promise<void>
+  signIn: (options?: SignInOptions) => Promise<void>
   signOut: () => Promise<void>
   refreshNow: () => Promise<void>
   /**
@@ -82,12 +91,27 @@ export type AuthContextValue = {
    */
   grantedPermissions: readonly string[] | null
   /**
+   * Scopes from the token response `scope` string, cached per user.
+   * An empty array means the token sent an empty scope. Tokens this SDK does
+   * not name are kept. A refresh that omits `scope` leaves this list alone; a
+   * present refresh `scope` is unioned with the cache so note extras are not
+   * dropped. A sign-in that omits `scope` resolves to the scopes we asked for,
+   * unioned with this user's cache (RFC 6749), so `null` is mainly "never
+   * learned a grant for this user yet."
+   */
+  grantedScopes: readonly string[] | null
+  /**
    * Whether `permission` is in {@link grantedPermissions}; false when unknown.
    * Advisory — the server remains the enforcement point.
    */
   hasPermission: (permission: AuthPermission) => boolean
   /** Drop a stale cached grant (e.g. after a 401/403 write) so the next pre-flight re-prompts. */
   invalidatePermissions: () => void
+  /**
+   * Drop cached OAuth scopes (e.g. after a notes 401/403) so the next sign-in
+   * can request `write_notes` again instead of trusting a stale grant.
+   */
+  invalidateGrantedScopes: () => void
   /**
    * Asks an already signed-in user to grant `permissions` on the spot, via
    * YouVersion's hosted consent page — no sign-out required. A `granted`

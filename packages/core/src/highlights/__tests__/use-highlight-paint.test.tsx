@@ -45,8 +45,10 @@ function authValue(): AuthContextValue {
     isLoading: false,
     requestedPermissions: ['highlights'],
     grantedPermissions: null,
+    grantedScopes: null,
     hasPermission: jest.fn(() => false),
     invalidatePermissions: jest.fn(),
+    invalidateGrantedScopes: jest.fn(),
     requestPermissions: jest.fn(),
   }
 }

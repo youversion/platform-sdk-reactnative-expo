@@ -7,6 +7,7 @@ import type {
 
 export const DEFAULT_VERSE_ACTIONS: readonly BibleReaderVerseAction[] = [
   'highlight',
+  'save',
   'copy',
   'share',
 ]
@@ -14,22 +15,24 @@ export const DEFAULT_VERSE_ACTIONS: readonly BibleReaderVerseAction[] = [
 /** One item in the sheet's action row, in display order. */
 export type ResolvedVerseAction =
   | { kind: 'swatches' }
+  | { kind: 'save' }
   | { kind: 'copy' }
   | { kind: 'share' }
   | { kind: 'custom'; action: BibleReaderCustomVerseAction }
 
 function isBuiltIn(action: BibleReaderVerseAction): action is BibleReaderBuiltInVerseAction {
-  return action === 'highlight' || action === 'copy' || action === 'share'
+  return action === 'highlight' || action === 'save' || action === 'copy' || action === 'share'
 }
 
 /**
  * Orders the sheet's row from the host's list. A duplicate id keeps the first
  * entry and warns in dev — Swift crashes here, which is harsher than a typo
  * deserves. `'highlight'` drops out when there are no swatches to show.
+ * `'save'` drops out when auth is not configured — same idea: a tap would no-op.
  */
 export function resolveVerseActions(
   actions: readonly BibleReaderVerseAction[],
-  { hasSwatches }: { hasSwatches: boolean },
+  { hasSwatches, canSave }: { hasSwatches: boolean; canSave: boolean },
 ): ResolvedVerseAction[] {
   const seen = new Set<string>()
   const resolved: ResolvedVerseAction[] = []
@@ -42,6 +45,8 @@ export function resolveVerseActions(
     seen.add(id)
     if (action === 'highlight') {
       if (hasSwatches) resolved.push({ kind: 'swatches' })
+    } else if (action === 'save') {
+      if (canSave) resolved.push({ kind: 'save' })
     } else if (action === 'copy' || action === 'share') {
       resolved.push({ kind: action })
     } else {

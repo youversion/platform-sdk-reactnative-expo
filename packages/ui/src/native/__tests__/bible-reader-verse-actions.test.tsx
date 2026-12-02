@@ -13,7 +13,11 @@ import type {
 } from '@youversion/platform-react-native-expo-core'
 import { fireEvent, render, screen, userEvent, waitFor } from '@testing-library/react-native'
 import type { BibleReaderShareData, BibleReaderVerseSelection } from '../../types/bible-ui-types'
-import type { BibleReaderCustomVerseAction } from '../../types/verse-hook-types'
+import type {
+  BibleReaderCustomVerseAction,
+  VerseIndicatorStyleResolver,
+  VerseIndicatorTarget,
+} from '../../types/verse-hook-types'
 import * as Clipboard from 'expo-clipboard'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Platform, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native'
@@ -133,6 +137,8 @@ type LatestDomProps = {
   onCopy?: (data: BibleReaderShareData) => Promise<void>
   onShare?: (data: BibleReaderShareData) => Promise<void>
   onVerseSelect?: (verseSelection: BibleReaderVerseSelection) => Promise<void>
+  verseIndicatorStyle?: VerseIndicatorStyleResolver
+  onVerseIndicatorPress?: (target: VerseIndicatorTarget) => void
 }
 
 let latestDomProps: LatestDomProps = {}
@@ -336,13 +342,14 @@ describe('BibleReader verse action sheet — visibility', () => {
    * grow to fill the row instead of sitting compact on one edge; auto basis keeps
    * a long custom label scrolling rather than squeezed.
    */
-  it('omits highlight swatches when auth is unconfigured, and keeps Copy and Share', async () => {
+  it('omits highlight swatches and Save when auth is unconfigured, and keeps Copy and Share', async () => {
     render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
 
     await selectVerses()
 
     expect(screen.getByTestId('bible-verse-action-sheet')).toBeTruthy()
     expect(screen.queryByTestId('bible-verse-action-swatches')).toBeNull()
+    expect(screen.queryByTestId('bible-verse-action-save')).toBeNull()
     expect(
       StyleSheet.flatten(screen.getByTestId('bible-verse-action-copy').props.style).flexGrow,
     ).toBe(1)
@@ -774,7 +781,7 @@ describe('BibleReader verse action sheet — copy and share', () => {
   })
 })
 
-const ROW_ITEM = /^bible-verse-action-(swatches|copy|share|custom-.+)$/
+const ROW_ITEM = /^bible-verse-action-(swatches|save|copy|share|custom-.+)$/
 
 function rowOrder(): string[] {
   return screen
@@ -794,12 +801,30 @@ describe('BibleReader verse action sheet — verseActions', () => {
     stubAuth()
   })
 
-  it('keeps tray, Copy, Share by default', async () => {
+  it('keeps tray, Save, Copy, and Share by default', async () => {
     render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
 
     await selectVerses()
 
+    expect(rowOrder()).toEqual(['swatches', 'save', 'copy', 'share'])
+    expect(screen.getByTestId('bible-verse-action-save')).toBeTruthy()
+  })
+
+  it('omits Save when the host leaves it out', async () => {
+    render(
+      <BibleReader
+        book="JHN"
+        chapter="1"
+        versionId={VERSION_ID}
+        verseActions={['highlight', 'copy', 'share']}
+      />,
+      { wrapper },
+    )
+
+    await selectVerses()
+
     expect(rowOrder()).toEqual(['swatches', 'copy', 'share'])
+    expect(screen.queryByTestId('bible-verse-action-save')).toBeNull()
   })
 
   it('reorders built-ins and places custom actions where the host lists them', async () => {

@@ -87,6 +87,8 @@ export type NativeSheetProps = {
   // Meant for full-bleed content (paddingHorizontal: 0) so it lines up with the
   // WebView's edge-to-edge surface. Absent → footer matches the sheet surface.
   bottomInsetColor?: string
+  keyboardBehavior?: 'interactive' | 'extend' | 'fillParent'
+  keyboardBlurBehavior?: 'none' | 'restore'
   showHeader?: boolean
   headerTitle?: string
 }
@@ -105,6 +107,8 @@ function NativeSheetImpl({
   theme,
   backgroundColor,
   bottomInsetColor,
+  keyboardBehavior,
+  keyboardBlurBehavior,
   showHeader = false,
   headerTitle,
 }: NativeSheetProps) {
@@ -152,6 +156,8 @@ function NativeSheetImpl({
         theme={theme}
         backgroundColor={backgroundColor}
         bottomInsetColor={bottomInsetColor}
+        keyboardBehavior={keyboardBehavior}
+        keyboardBlurBehavior={keyboardBlurBehavior}
         showHeader={showHeader}
         headerTitle={headerTitle}
       >
@@ -176,6 +182,8 @@ function SheetHost({
   theme,
   backgroundColor,
   bottomInsetColor,
+  keyboardBehavior,
+  keyboardBlurBehavior,
   showHeader,
   headerTitle,
 }: {
@@ -193,6 +201,8 @@ function SheetHost({
   theme?: Theme
   backgroundColor?: string
   bottomInsetColor?: string
+  keyboardBehavior?: 'interactive' | 'extend' | 'fillParent'
+  keyboardBlurBehavior?: 'none' | 'restore'
   showHeader?: boolean
   headerTitle?: string
 }) {
@@ -203,6 +213,7 @@ function SheetHost({
   const wasActiveRef = useRef(false)
   const lastOpenKeyRef = useRef(openKey)
   const closingRef = useRef(false)
+  const showSafeAreaFooter = bottom > 0
   // Safe-area spacing is rendered as a dedicated footer inset (below) rather
   // than paddingBottom here, so it can carry its own color (bottomInsetColor)
   // independent of the sheet surface.
@@ -329,6 +340,8 @@ function SheetHost({
         enableContentPanningGesture={
           suppressInactiveSheet ? false : (enableContentPanningGesture ?? true)
         }
+        keyboardBehavior={keyboardBehavior}
+        keyboardBlurBehavior={keyboardBlurBehavior}
         activeOffsetY={panActiveOffsetY}
         backdropComponent={suppressInactiveSheet || !modal ? renderNoBackdrop : renderSheetBackdrop}
         backgroundComponent={suppressInactiveSheet ? null : undefined}
@@ -384,12 +397,12 @@ function SheetHost({
             </View>
           )}
           {children}
-          {bottom > 0 && (
+          {showSafeAreaFooter ? (
             <View
               testID="native-sheet-bottom-inset"
               style={{ height: bottom, backgroundColor: bottomInsetColor }}
             />
-          )}
+          ) : null}
         </BottomSheetView>
       </BottomSheet>
     </View>
