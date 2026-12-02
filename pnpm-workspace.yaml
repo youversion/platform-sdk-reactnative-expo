@@ -29,6 +29,8 @@ nodeLinker: hoisted
 # Pin transitive Expo SDK 57 deps to versions past the 3-day minimumReleaseAge
 # cutoff while SDK 57.0.23+ patches age out (see PR-1 upgrade notes).
 overrides:
+  # 5.2.13 reads Dimensions on the UI thread in handleOnEnd and crashes on drag-to-dismiss with the keyboard up.
+  '@gorhom/bottom-sheet': 5.2.14
   '@expo/cli': 57.0.24
   '@expo/router-server': 57.0.9
   babel-preset-expo: 57.0.11
