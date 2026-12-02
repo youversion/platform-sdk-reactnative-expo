@@ -14,6 +14,11 @@ describe('notes package exports', () => {
     expect(core.useNotes).toEqual(expect.any(Function))
   })
 
+  it('exposes the change subscription but not the notifier', () => {
+    expect(core.onNotesChanged).toEqual(expect.any(Function))
+    expect(Object.keys(core)).not.toContain('notifyNotesChanged')
+  })
+
   it('keeps the client wrapper and the Result seam internal', () => {
     const names = Object.keys(core)
     expect(names).not.toContain('createNotesApi')

@@ -34,6 +34,8 @@ const light = {
   sidebarBorder: palette.gray15,
   sidebarRing: palette.blue30,
   wj: palette.wj,
+  noteIndicator: palette.blue25,
+  noteIndicatorOverHighlight: palette.gray50,
 }
 
 export type SemanticColors = { readonly [Key in keyof typeof light]: string }
@@ -72,6 +74,8 @@ const dark: SemanticColors = {
   sidebarBorder: palette.gray35,
   sidebarRing: palette.blue30Dm,
   wj: palette.wjDm,
+  noteIndicator: palette.blue25,
+  noteIndicatorOverHighlight: palette.white,
 }
 
 export const semanticColors = { light, dark }

@@ -5,6 +5,7 @@ import type { HookOverrides } from '../../hook-overrides'
 import { YouVersionContext } from '../../youversion-context'
 import type { UseNotesResult } from '../use-notes'
 import { useNotes } from '../use-notes'
+import { onNotesChanged, type NotesChange } from '../changes'
 
 const mockFetch: jest.MockedFunction<typeof fetch> = jest.fn()
 
@@ -132,9 +133,32 @@ describe('useNotes', () => {
       ),
     })
 
-    expect(result.current).toBe(stub)
     await result.current.list('reader')
     expect(stub.list).toHaveBeenCalledWith('reader')
     expect(mockFetch).not.toHaveBeenCalled()
+  })
+
+  it('raises the notes-changed signal through an override too', async () => {
+    const created = { id: 'stub', content: '', status: 'private' as const }
+    const stub: UseNotesResult = {
+      list: jest.fn(async () => ({ data: [], next_page_token: null })),
+      get: jest.fn(async () => created),
+      create: jest.fn(async () => created),
+      update: jest.fn(async () => created),
+      delete: jest.fn(async () => undefined),
+    }
+    const seen: NotesChange[] = []
+    const stop = onNotesChanged((change) => seen.push(change))
+
+    const { result } = renderHook(() => useNotes(), {
+      wrapper: ({ children }) => (
+        <Wrapper hookOverrides={{ useNotes: () => stub }}>{children}</Wrapper>
+      ),
+    })
+    await result.current.create('reader', { request_id: 'r', content: '', status: 'private' })
+    stop()
+
+    expect(stub.create).toHaveBeenCalled()
+    expect(seen).toEqual([{ type: 'create', noteId: 'stub' }])
   })
 })

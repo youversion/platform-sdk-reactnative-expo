@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 
 import { useYouVersion } from '../use-youversion'
-import { createNotesApi, type NotesApi } from './api'
+import { createNotesApi, withNotesChanges, type NotesApi } from './api'
 
 export type UseNotesResult = NotesApi
 
@@ -12,5 +12,11 @@ export function useNotes(): UseNotesResult {
     () => createNotesApi({ appKey, apiHost, installationId }),
     [appKey, apiHost, installationId],
   )
-  return override?.() ?? api
+  const overridden = override?.()
+  // An override (tests, previews) still raises the signal, so readers refresh the same way.
+  const wrapped = useMemo(
+    () => (overridden === undefined ? undefined : withNotesChanges(overridden)),
+    [overridden],
+  )
+  return wrapped ?? api
 }

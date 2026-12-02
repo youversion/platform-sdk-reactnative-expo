@@ -96,13 +96,15 @@ export type {
   YouVersionImagePage,
 } from './images'
 
-export { useNotes } from './notes'
+export { onNotesChanged, useNotes } from './notes'
 export type {
   CreateNote,
   GetNotesOptions,
   Note,
   NotePage,
   NotePassage,
+  NotesChange,
+  NotesChangeListener,
   UpdateNote,
   UseNotesResult,
 } from './notes'

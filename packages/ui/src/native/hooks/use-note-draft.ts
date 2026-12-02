@@ -67,9 +67,8 @@ type NoteDraftController = {
 export function useNoteDraft(options: {
   gate: NoteAuthGate
   scope: HighlightScope
-  refreshHighlights: () => Promise<void>
 }): NoteDraftController {
-  const { gate, scope, refreshHighlights } = options
+  const { gate, scope } = options
   const auth = useYVAuthOptional()
   const { appKey, apiHost } = useYouVersion()
   const notes = useNotes()
@@ -102,7 +101,12 @@ export function useNoteDraft(options: {
     const result = noteFlowReducer(previous, event, newNoteRequestId)
     flowRef.current = result.flow
     setFlow(result.flow)
-    if (result.restoreVerses !== null && previous.status !== 'idle') {
+    // A draft opened from a note marker had no selection, so there is nothing to put back.
+    if (
+      result.restoreVerses !== null &&
+      result.restoreVerses.length > 0 &&
+      previous.status !== 'idle'
+    ) {
       const range = previous.draft.ranges[0]
       restoreSeq.current += 1
       setRestore({
@@ -289,11 +293,9 @@ export function useNoteDraft(options: {
       if (draft.color !== null) {
         body.color = draft.color
       }
+      // `useNotes` raises the notes-changed signal, which re-fetches highlights and indicators.
       await notes.create(token.token, body)
-      const settled = send({ type: 'save-succeeded', requestId: draft.requestId })
-      if (settled.flow.status === 'idle') {
-        void refreshHighlights()
-      }
+      send({ type: 'save-succeeded', requestId: draft.requestId })
     } catch (error) {
       const status = getHttpStatus(error)
       if (status === 401 || status === 403) {
@@ -310,7 +312,7 @@ export function useNoteDraft(options: {
       }
       send({ type: 'save-failed', requestId: draft.requestId })
     }
-  }, [notes, refreshHighlights, send])
+  }, [notes, send])
 
   const draft: NoteDraft | null = flow.status === 'idle' ? null : flow.draft
   const signInPromptOpen =

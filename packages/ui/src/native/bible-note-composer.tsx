@@ -1,13 +1,21 @@
 import { BottomSheetTextInput } from '@gorhom/bottom-sheet'
-import { HIGHLIGHT_COLORS, mixSrgb } from '@youversion/platform-react-native-expo-core'
+import { HIGHLIGHT_COLORS, type Note } from '@youversion/platform-react-native-expo-core'
 import { type ReactNode } from 'react'
-import { ActivityIndicator, Keyboard, Pressable, StyleSheet, View } from 'react-native'
+import {
+  ActivityIndicator,
+  Keyboard,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+} from 'react-native'
 
 import { Button, Text } from '../components/ui'
 import { ThemeContext } from '../hooks/use-theme'
 import { useSdkTranslation } from '../i18n/use-sdk-translation'
 import { withAlpha } from '../lib/color'
-import { SHEET_SURFACE } from '../lib/native-sheet-theme'
+import { swatchFill } from '../lib/note-swatch'
 import type { NoteDraft } from '../lib/note-draft'
 import type { Theme } from '../lib/resolve-theme'
 import { sansFace } from '../theme/fonts'
@@ -18,12 +26,19 @@ import { CheckIcon } from './icons/check-icon'
 import { EyeIcon } from './icons/eye-icon'
 import { EyeSlashIcon } from './icons/eye-slash-icon'
 import { NativeSheet } from './native-sheet'
+import { SavedNoteCard } from './saved-note-card'
 
 const SWATCH_SIZE = 36
 const SWATCH_GAP = 8
 const SURFACE_TERTIARY = palette.gray10
 const ACTIONS_BOTTOM_GAP = 16
 const NOTE_INPUT_MAX_HEIGHT = 200
+// The list scrolls under the composer so the input and Save stay on screen.
+const SAVED_LIST_SHARE = 0.45
+
+export type SavedNoteItem = { note: Note; passage: string }
+
+const NO_SAVED: readonly SavedNoteItem[] = []
 
 type BibleNoteComposerProps = {
   isOpen: boolean
@@ -36,15 +51,8 @@ type BibleNoteComposerProps = {
   onDismiss: () => void
   onSave: () => void
   openKey: number
-}
-
-function swatchFill(stored: string, theme: Theme): string {
-  try {
-    const mix = theme === 'dark' ? 0.2 : 1
-    return `#${mixSrgb(stored, SHEET_SURFACE[theme], mix)}`
-  } catch {
-    return SHEET_SURFACE[theme]
-  }
+  /** Notes already on the tapped verse, newest first. Hidden while the user types. */
+  savedNotes?: readonly SavedNoteItem[]
 }
 
 export function BibleNoteComposer({
@@ -58,8 +66,12 @@ export function BibleNoteComposer({
   onDismiss,
   onSave,
   openKey,
+  savedNotes = NO_SAVED,
 }: BibleNoteComposerProps): ReactNode {
   const { t } = useSdkTranslation()
+  const { height: windowHeight } = useWindowDimensions()
+  const showSaved = savedNotes.length > 0 && draft.text.length === 0
+  const now = Date.now()
   // The sheet portals out of the Reader, so its `theme` must be set inside it.
   const tokens = getTokens(theme)
   const visibilityLabel = draft.visibility === 'public' ? t('notesPublic') : t('notesPrivate')
@@ -184,6 +196,23 @@ export function BibleNoteComposer({
               )}
             </Button>
           </View>
+
+          {showSaved ? (
+            <View testID="bible-note-saved" style={styles.saved}>
+              <Text style={[styles.savedHeading, sansFace(tokens.fontFamily.sans, 700)]}>
+                {t('notesPreviouslySaved')}
+              </Text>
+              <ScrollView
+                nestedScrollEnabled
+                style={{ maxHeight: windowHeight * SAVED_LIST_SHARE }}
+                contentContainerStyle={styles.savedList}
+              >
+                {savedNotes.map(({ note, passage }) => (
+                  <SavedNoteCard key={note.id} note={note} passage={passage} now={now} theme={theme} />
+                ))}
+              </ScrollView>
+            </View>
+          ) : null}
         </View>
       </ThemeContext.Provider>
     </NativeSheet>
@@ -266,6 +295,16 @@ const styles = StyleSheet.create({
   cancel: {
     fontSize: 16,
     lineHeight: 24,
+  },
+  saved: {
+    gap: 12,
+  },
+  savedHeading: {
+    fontSize: 16,
+    lineHeight: 20,
+  },
+  savedList: {
+    gap: 12,
   },
   saveText: {
     fontSize: 15,

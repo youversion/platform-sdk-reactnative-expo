@@ -2,9 +2,24 @@
  * Save opens the note composer for the selection the reader was showing,
  * including a gap, and only after the action sheet has closed.
  */
-import type { CreateNote, HookOverrides, Note } from '@youversion/platform-react-native-expo-core'
+import {
+  onNotesChanged,
+  type CreateNote,
+  type HookOverrides,
+  type Note,
+  type NotePage,
+  type NotesChange,
+} from '@youversion/platform-react-native-expo-core'
 import { Portal } from '@rn-primitives/portal'
-import { act, fireEvent, render, screen, userEvent, waitFor } from '@testing-library/react-native'
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from '@testing-library/react-native'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native'
 
@@ -44,14 +59,14 @@ const savedNote = {
 } satisfies Note
 
 const createNote = jest.fn(async (_token: string, _body: CreateNote) => savedNote)
-const refreshHighlights = jest.fn(async () => undefined)
+const listNotes = jest.fn(async (): Promise<NotePage> => ({ data: [], next_page_token: null }))
 
 let mockNextVerseSelection: BibleReaderVerseSelection = GAPPED
 let lastSelection: BibleReaderVerseSelection = GAPPED
 
 function useHighlightPermissionFlow() {
   return {
-    highlights: { ...emptyHighlights({ versionId: VERSION_ID, book: 'JHN', chapter: '1' }), refresh: refreshHighlights },
+    highlights: emptyHighlights({ versionId: VERSION_ID, book: 'JHN', chapter: '1' }),
     isConfirming: false,
     apply: jest.fn(async () => ({ status: 'noop' as const })),
     confirm: jest.fn(),
@@ -64,7 +79,7 @@ const hookOverrides: HookOverrides = {
   useYVAuth: null,
   useHighlightPermissionFlow,
   useNotes: () => ({
-    list: jest.fn(),
+    list: listNotes,
     get: jest.fn(),
     create: createNote,
     update: jest.fn(),
@@ -75,6 +90,8 @@ const hookOverrides: HookOverrides = {
 function MockDOM(props: {
   onVerseSelect?: (selection: BibleReaderVerseSelection) => Promise<void>
   selectionRestore?: { seq: number; verses: readonly number[] } | null
+  hasNote?: (verse: number) => boolean
+  onNoteIndicatorPress?: (verse: number) => void
 }) {
   const restoreSeq = useRef(0)
   const onVerseSelect = props.onVerseSelect
@@ -90,16 +107,28 @@ function MockDOM(props: {
     })
   }, [onVerseSelect, selectionRestore])
 
+  const marked = [1, 2, 3, 4, 5].filter((verse) => props.hasNote?.(verse) === true)
   return (
-    <Pressable
-      testID="trigger-verse-select"
-      onPress={() => {
-        lastSelection = mockNextVerseSelection
-        void onVerseSelect?.(mockNextVerseSelection)
-      }}
-    >
-      <Text>Select</Text>
-    </Pressable>
+    <>
+      {marked.map((verse) => (
+        <Pressable
+          key={verse}
+          testID={`note-marker-${verse}`}
+          onPress={() => props.onNoteIndicatorPress?.(verse)}
+        >
+          <Text>{`Note ${verse}`}</Text>
+        </Pressable>
+      ))}
+      <Pressable
+        testID="trigger-verse-select"
+        onPress={() => {
+          lastSelection = mockNextVerseSelection
+          void onVerseSelect?.(mockNextVerseSelection)
+        }}
+      >
+        <Text>Select</Text>
+      </Pressable>
+    </>
   )
 }
 
@@ -177,7 +206,8 @@ async function selectAndSave(selection: BibleReaderVerseSelection = GAPPED) {
 beforeEach(() => {
   createNote.mockReset()
   createNote.mockResolvedValue(savedNote)
-  refreshHighlights.mockClear()
+  listNotes.mockReset()
+  listNotes.mockResolvedValue({ data: [], next_page_token: null })
   mockNextVerseSelection = GAPPED
   lastSelection = GAPPED
   hookOverrides.useYVAuth = null
@@ -250,7 +280,9 @@ describe('BibleReader notes composer', () => {
     expect(maxHeight).toBeGreaterThan(0)
   })
 
-  it('saves a passage with no text, then a public colored note, and refreshes highlights', async () => {
+  it('saves a passage with no text, then a public colored note, and raises notes-changed', async () => {
+    const changes: NotesChange[] = []
+    const stop = onNotesChanged((change) => changes.push(change))
     signedInWithNotes()
     render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
     await selectAndSave()
@@ -267,7 +299,7 @@ describe('BibleReader notes composer', () => {
       passage: { version_id: VERSION_ID, passage_id: 'JHN.1.1-2+JHN.1.4' },
     })
     expect(passageOnly[1]).not.toHaveProperty('color')
-    await waitFor(() => expect(refreshHighlights).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(changes).toHaveLength(1))
 
     await selectAndSave()
     await user.press(screen.getByTestId('bible-note-visibility'))
@@ -287,7 +319,12 @@ describe('BibleReader notes composer', () => {
       color: 'ffec5b',
       passage: { version_id: VERSION_ID, passage_id: 'JHN.1.1-2+JHN.1.4' },
     })
-    await waitFor(() => expect(refreshHighlights).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(changes).toHaveLength(2))
+    stop()
+    expect(changes).toEqual([
+      { type: 'create', noteId: 'note-1' },
+      { type: 'create', noteId: 'note-1' },
+    ])
   })
 
   it('clears scopes and re-prompts instead of a generic error when save returns 401', async () => {
@@ -331,7 +368,9 @@ describe('BibleReader notes composer', () => {
     }
     const requestId = failed[1].request_id
     expect(screen.getByTestId('bible-note-composer')).toBeTruthy()
-    await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('Error', expect.any(String), expect.any(Array)))
+    await waitFor(() =>
+      expect(Alert.alert).toHaveBeenCalledWith('Error', expect.any(String), expect.any(Array)),
+    )
 
     createNote.mockRejectedValueOnce(new Error('down'))
     await user.press(screen.getByTestId('bible-note-save'))
@@ -475,7 +514,9 @@ describe('BibleReader notes composer', () => {
 
   it('keeps a newer draft when an older save finishes its token lookup late', async () => {
     const auth = signedInWithNotes()
-    let resolveLookup: ((value: { status: 'ok'; token: string; userId: string }) => void) | undefined
+    let resolveLookup:
+      | ((value: { status: 'ok'; token: string; userId: string }) => void)
+      | undefined
     auth.getAccessToken = () =>
       new Promise((resolve) => {
         resolveLookup = resolve
@@ -505,5 +546,115 @@ describe('BibleReader notes composer', () => {
     auth.userInfo = { id: 'user-2' }
     view.rerender(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />)
     await waitFor(() => expect(screen.queryByTestId('bible-note-composer')).toBeNull())
+  })
+})
+
+describe('BibleReader saved notes', () => {
+  const now = Date.now()
+  const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString()
+  const single: Note = {
+    id: 'single',
+    content: 'On verse two',
+    status: 'private',
+    color: 'ffec5b',
+    passage: { version_id: VERSION_ID, passage_id: 'JHN.1.2' },
+    created_dt: ago(120),
+  }
+  const range: Note = {
+    id: 'range',
+    content: 'Across a range',
+    status: 'public',
+    passage: { version_id: VERSION_ID, passage_id: 'JHN.1.1-3' },
+    created_dt: ago(5),
+  }
+  const gapped: Note = {
+    id: 'gapped',
+    content: 'With a gap',
+    status: 'private',
+    passage: { version_id: VERSION_ID, passage_id: 'JHN.1.2+JHN.1.5' },
+    created_dt: ago(60),
+  }
+
+  function serve(notes: Note[]) {
+    listNotes.mockResolvedValue({ data: notes, next_page_token: null })
+  }
+
+  it('marks single, range, and gapped notes on their verses only', async () => {
+    signedInWithNotes()
+    serve([single, range, gapped])
+    render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
+
+    await screen.findByTestId('note-marker-1')
+    for (const verse of [1, 2, 3, 5]) {
+      expect(screen.getByTestId(`note-marker-${verse}`)).toBeTruthy()
+    }
+    expect(screen.queryByTestId('note-marker-4')).toBeNull()
+  })
+
+  it('opens the drawer with every note on the verse, newest first, and hides them while typing', async () => {
+    signedInWithNotes()
+    serve([single, range, gapped])
+    render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
+
+    await user.press(await screen.findByTestId('note-marker-2'))
+    await screen.findByTestId('bible-note-composer')
+    // No book metadata loads in the test, so labels fall back to the book code.
+    expect(screen.getByTestId('bible-note-reference')).toHaveTextContent('JHN 1:2')
+    const saved = within(screen.getByTestId('bible-note-saved'))
+    expect(saved.getByText('Previously Saved')).toBeTruthy()
+    const cards = screen.getAllByTestId(/^saved-note-(range|gapped|single)$/)
+    expect(cards.map((card) => card.props.testID)).toEqual([
+      'saved-note-range',
+      'saved-note-gapped',
+      'saved-note-single',
+    ])
+    expect(saved.getByText('You added a note on JHN 1:1-3')).toBeTruthy()
+    expect(saved.getByText('You added a note on JHN 1:2, 5')).toBeTruthy()
+    expect(screen.getByTestId('saved-note-color-single')).toBeTruthy()
+    expect(screen.queryByTestId('saved-note-color-range')).toBeNull()
+    expect(saved.getByText('· 2 hours ago')).toBeTruthy()
+
+    await user.type(screen.getByTestId('bible-note-text'), 'New thought')
+    expect(screen.queryByTestId('bible-note-saved')).toBeNull()
+  })
+
+  it('hands a marker tap off through the action sheet when a selection is open', async () => {
+    signedInWithNotes()
+    serve([single])
+    render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
+    await user.press(screen.getByTestId('trigger-verse-select'))
+    expect(screen.getByTestId('bible-verse-action-sheet')).toBeTruthy()
+
+    await user.press(await screen.findByTestId('note-marker-2'))
+    await screen.findByTestId('bible-note-composer')
+    expect(screen.queryByTestId('bible-verse-action-sheet')).toBeNull()
+    expect(screen.getByTestId('saved-note-single')).toBeTruthy()
+  })
+
+  it('clears markers when the account changes', async () => {
+    const auth = signedInWithNotes()
+    serve([single])
+    const view = render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
+    await screen.findByTestId('note-marker-2')
+
+    listNotes.mockReturnValue(new Promise(() => undefined))
+    auth.userInfo = { id: 'user-2' }
+    auth.getAccessToken = async () => ({ status: 'ok', token: 'token-2', userId: 'user-2' })
+    view.rerender(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />)
+    await waitFor(() => expect(screen.queryByTestId('note-marker-2')).toBeNull())
+  })
+
+  it('reloads markers after a note is saved', async () => {
+    signedInWithNotes()
+    render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
+    await waitFor(() => expect(listNotes).toHaveBeenCalledTimes(1))
+    expect(screen.queryByTestId('note-marker-1')).toBeNull()
+
+    serve([{ ...savedNote, created_dt: ago(0) }])
+    await selectAndSave()
+    await user.press(screen.getByTestId('bible-note-save'))
+    await screen.findByTestId('note-marker-4')
+    expect(screen.getByTestId('note-marker-1')).toBeTruthy()
+    expect(screen.queryByTestId('note-marker-3')).toBeNull()
   })
 })

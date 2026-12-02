@@ -16,6 +16,7 @@ import {
 import { claimWrites } from './claims'
 import { isHighlightColor, NOT_SIGNED_IN_MESSAGE, type HighlightScope } from './constants'
 import { isValidHighlightHex } from './paint-projection'
+import { onNotesChanged } from '../notes/changes'
 import { notifyDrain } from './drain-signals'
 import {
   applyQueuedWrites,
@@ -432,8 +433,11 @@ function useHighlightsImplementation(
 
   // ── Fetch ──────────────────────────────────────────────────────────────────
   const inFlightRef = useRef<Promise<void> | null>(null)
+  const fetchSeqRef = useRef(0)
 
-  const runFetch = useCallback((): Promise<void> => {
+  // `force` starts a fresh GET instead of joining one in flight: a GET sent before
+  // a note write can answer with the colors that write replaced.
+  const runFetch = useCallback((force = false): Promise<void> => {
     // The app never asked for `highlights`, so a GET could only ever 403.
     // Deliberately does not clear `isRefreshing`: the exposed value is derived
     // against this same gate below, so a mid-fetch flip cannot strand it.
@@ -445,7 +449,7 @@ function useHighlightsImplementation(
     }
 
     const existing = inFlightRef.current
-    if (existing !== null) {
+    if (existing !== null && !force) {
       return existing
     }
 
@@ -460,6 +464,8 @@ function useHighlightsImplementation(
     }
 
     const captured = identityRef.current
+    fetchSeqRef.current += 1
+    const seq = fetchSeqRef.current
     setIsRefreshing(true)
 
     const promise: Promise<void> = api
@@ -477,6 +483,10 @@ function useHighlightsImplementation(
         // including the sign-out case, where writing the cache would repopulate
         // what `clearHighlightsCache()` just emptied.
         if (identityRef.current.key !== captured.key) {
+          return
+        }
+        // A later GET for this identity owns the answer; this one may predate a write.
+        if (fetchSeqRef.current !== seq) {
           return
         }
         if (!result.ok) {
@@ -511,6 +521,17 @@ function useHighlightsImplementation(
   }, [identityKey, accessToken, runFetch])
 
   const refresh = useCallback((): Promise<void> => runFetch(), [runFetch])
+
+  // A note write can create, recolor, or clear a highlight, so re-fetch past any
+  // GET already in flight. Paint stays until the answer lands.
+  useEffect(() => {
+    if (!live) {
+      return
+    }
+    return onNotesChanged(() => {
+      void runFetch(true)
+    })
+  }, [live, runFetch])
 
   // Highlights Refresh when the app returns to active — same rule as auth
   // refresh and the Highlight Write Queue drain. Do not clear inFlightRef:

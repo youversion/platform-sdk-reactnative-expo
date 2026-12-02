@@ -52,6 +52,9 @@ import {
 import type { NoteDraft } from '../lib/note-draft'
 import { BibleNoteComposer } from './bible-note-composer'
 import { useNoteDraft } from './hooks/use-note-draft'
+import { useChapterNotes } from './hooks/use-chapter-notes'
+import { buildVerseReference } from './scripture/selection'
+import { formatNotePassage, noteCoversVerse, notesForVerse } from '../lib/note-passages'
 import type {
   BibleReaderCustomVerseAction,
   BibleReaderVerseAction,
@@ -656,9 +659,22 @@ export function BibleReader({
   const notes = useNoteDraft({
     gate: authGate,
     scope: currentScope,
-    refreshHighlights,
   })
   startNoteRef.current = notes.start
+
+  // Saved notes for this chapter: markers on their verses, and the drawer's list.
+  const chapterNotes = useChapterNotes({
+    scope: currentScope,
+    enabled: Platform.OS !== 'web' && authGate !== 'unconfigured',
+  })
+  const hasNote = useMemo(() => {
+    if (chapterNotes.length === 0) {
+      return undefined
+    }
+    return (verse: number) => chapterNotes.some((note) => noteCoversVerse(note, currentScope, verse))
+  }, [chapterNotes, currentScope])
+  // The verse whose marker opened the drawer. Null when Save on a selection opened it.
+  const [savedVerse, setSavedVerse] = useState<number | null>(null)
 
   // Which circles the tray shows, projected from the painted highlights.
   // A swatch can never disagree with the passage behind it.
@@ -867,6 +883,7 @@ export function BibleReader({
     if (ranges.length === 0) {
       return
     }
+    setSavedVerse(null)
     pendingSaveRef.current = {
       ranges,
       title: selection.reference,
@@ -874,6 +891,53 @@ export function BibleReader({
     }
     closeVerseActions()
   }
+
+  const handleNoteIndicatorPress = (verse: number) => {
+    if (
+      pendingCustomActionRef.current !== null ||
+      pendingSaveRef.current !== null ||
+      notes.draft !== null
+    ) {
+      return
+    }
+    const { versionId, book, chapter } = currentScope
+    const input = {
+      ranges: [
+        {
+          versionId,
+          book,
+          chapter,
+          verseStart: verse,
+          verseEnd: verse,
+          passageId: `${book}.${chapter}.${verse}`,
+        },
+      ],
+      title: buildVerseReference(bookLabel || book, chapter, [verse], ''),
+      // No selection to restore when the drawer closes.
+      verses: [],
+    }
+    setSavedVerse(verse)
+    if (verseSelection !== null) {
+      // Same hand-off as Save: the composer opens once the verse sheet has closed.
+      pendingSaveRef.current = input
+      closeVerseActions()
+      return
+    }
+    if (!notes.start(input)) {
+      setSavedVerse(null)
+    }
+  }
+
+  const savedNotes = useMemo(() => {
+    if (savedVerse === null || notes.draft === null) {
+      return undefined
+    }
+    const { book } = currentScope
+    return notesForVerse(chapterNotes, currentScope, savedVerse).map((note) => ({
+      note,
+      passage: formatNotePassage(note.passage?.passage_id ?? '', book, bookLabel || book),
+    }))
+  }, [savedVerse, notes.draft, chapterNotes, currentScope, bookLabel])
 
   const handleActionPress = (item: VerseActionTile) => {
     // The sheet can still take a tap while it slides closed. Keep the first action.
@@ -998,6 +1062,8 @@ export function BibleReader({
               backgroundColor={backgroundColor}
               foregroundColor={foregroundColor}
               bottomScrollPadding={bottomScrollPadding}
+              hasNote={hasNote}
+              onNoteIndicatorPress={handleNoteIndicatorPress}
             />
           </View>
         </ThemeContext.Provider>
@@ -1068,6 +1134,7 @@ export function BibleReader({
           onSave={() => {
             void notes.save()
           }}
+          savedNotes={savedNotes}
         />
       )}
       {Platform.OS !== 'web' && (

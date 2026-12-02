@@ -7,6 +7,7 @@ import {
 } from '@youversion/platform-core'
 
 import { createApiClient } from '../api-client'
+import { notifyNotesChanged } from './changes'
 import type { NotePage } from './types'
 
 export type CreateNotesApiConfig = {
@@ -27,8 +28,7 @@ export type NotesApi = {
 
 export function createNotesApi(config: CreateNotesApiConfig): NotesApi {
   const client = new NotesClient(createApiClient(config))
-
-  return {
+  return withNotesChanges({
     list(accessToken, options) {
       return client.getNotes(options, accessToken)
     },
@@ -43,6 +43,28 @@ export function createNotesApi(config: CreateNotesApiConfig): NotesApi {
     },
     delete(accessToken, noteId) {
       return client.deleteNote(noteId, accessToken)
+    },
+  })
+}
+
+/** Wraps the mutations so each success raises {@link notifyNotesChanged}. */
+export function withNotesChanges(api: NotesApi): NotesApi {
+  return {
+    list: api.list,
+    get: api.get,
+    async create(accessToken, data) {
+      const note = await api.create(accessToken, data)
+      notifyNotesChanged({ type: 'create', noteId: note.id })
+      return note
+    },
+    async update(accessToken, noteId, data) {
+      const note = await api.update(accessToken, noteId, data)
+      notifyNotesChanged({ type: 'update', noteId })
+      return note
+    },
+    async delete(accessToken, noteId) {
+      await api.delete(accessToken, noteId)
+      notifyNotesChanged({ type: 'delete', noteId })
     },
   }
 }

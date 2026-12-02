@@ -196,6 +196,8 @@ The highlight colors write through the same highlights service as `useHighlights
 
 Save opens the note composer for the selected passage (empty text saves the passage; typed text creates a note). It needs `auth` on `YouVersionProvider` with the `read_notes` and `write_notes` scopes (see [Sign In](#sign-in)). Without `auth`, Save is omitted — same idea as the highlight colors, because there is no sign-in to offer. With `auth` configured, a signed-out user or one missing those scopes is asked to sign in or grant them, then the composer opens.
 
+With `read_notes`, the reader marks each verse that carries one of the user's notes: blue on a plain verse and a quiet neutral over a highlight. Tap a marker to open the composer for that verse with a Previously Saved list: every note on the verse, newest first, with its passage, text, visibility, and age. The list hides once the user starts typing. Saved cards are display-only. Markers reload after a note is saved and when the app returns to the foreground. They clear when the account changes or read access is lost.
+
 Copy and Share fall back to `expo-clipboard` and React Native's `Share`. To handle either one yourself, pass `onCopy` or `onShare`:
 
 ```tsx
@@ -321,6 +323,18 @@ Clearing the selection also closes the verse action sheet. Clears arrive on `onV
 ```
 
 The marker draws over a highlight. Its tap target is at least `minimumHitSize` points square (default 44), and the marker itself does not grow. `foregroundColor` defaults to the verse-number color. The screen reader label defaults to the verse number. When verse numbers are hidden, no markers show. Pass a stable function, for example from `useCallback`: a new function asks for every marker again.
+
+To mark the signed-in user's notes instead, pass `onNoteIndicatorPress`. `BibleTextView` then loads the chapter's notes (it needs `read_notes`), draws the same markers as the reader, and reports a tap with every note on that verse, newest first. It replaces `verseIndicatorStyle` and `onVerseIndicatorPress`.
+
+```tsx
+<BibleTextView
+  reference="JHN.3"
+  versionId={3034}
+  onNoteIndicatorPress={(target, notes) => openNotes(target.passageId, notes)}
+/>
+```
+
+`useNotes` writes raise `onNotesChanged`. The markers and `useHighlights` both reload on it, so a colored note repaints its highlight.
 
 #### Custom picker flows
 

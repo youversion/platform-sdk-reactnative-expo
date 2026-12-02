@@ -11,6 +11,7 @@ import type { Result } from '../../result'
 import * as api from '../api'
 import type { HighlightsApiError } from '../api'
 import * as drainSignals from '../drain-signals'
+import { notifyNotesChanged } from '../../notes/changes'
 import { hasQueuedHighlightWrites } from '../queue'
 import { highlightsCacheKey, type HighlightScope } from '../constants'
 import {
@@ -576,6 +577,86 @@ describe('fetching server truth', () => {
 
     expect(mockGetHighlights).toHaveBeenCalledTimes(1)
     expect(result.current.isRefreshing).toBe(false)
+  })
+})
+
+describe('Highlights Refresh after a note change', () => {
+  async function settledReader(initial: Highlight[]) {
+    mockGetHighlights.mockResolvedValueOnce(collection(initial))
+    const view = renderUseHighlights()
+    await act(async () => {
+      await Promise.resolve()
+    })
+    mockGetHighlights.mockClear()
+    return view
+  }
+
+  it('re-fetches past a GET that started before the note write', async () => {
+    const { result } = await settledReader([highlight('JHN.3.16', YELLOW)])
+    const stale = deferred<Result<Collection<Highlight>, HighlightsApiError>>()
+    const fresh = deferred<Result<Collection<Highlight>, HighlightsApiError>>()
+    mockGetHighlights.mockReturnValueOnce(stale.promise).mockReturnValueOnce(fresh.promise)
+
+    act(() => {
+      void result.current.refresh()
+    })
+    act(() => notifyNotesChanged({ type: 'create', noteId: 'note-1' }))
+    expect(mockGetHighlights).toHaveBeenCalledTimes(2)
+    // Paint stays until an answer lands.
+    expect(colorsOf(result.current)).toEqual({ 'JHN.3.16': YELLOW })
+
+    await act(async () => {
+      fresh.resolve(collection([highlight('JHN.3.16', GREEN)]))
+      await fresh.promise
+    })
+    await act(async () => {
+      stale.resolve(collection([highlight('JHN.3.16', YELLOW)]))
+      await stale.promise
+    })
+    expect(colorsOf(result.current)).toEqual({ 'JHN.3.16': GREEN })
+    expect(result.current.isRefreshing).toBe(false)
+  })
+
+  it.each([
+    ['create with a color', 'create', [highlight('JHN.3.16', BLUE)], { 'JHN.3.16': BLUE }],
+    ['edit that recolors', 'update', [highlight('JHN.3.16', GREEN)], { 'JHN.3.16': GREEN }],
+    ['edit that clears the color', 'update', [], {}],
+    ['delete of a colored note', 'delete', [], {}],
+  ] as const)('applies the server colors after a %s', async (_name, type, server, expected) => {
+    const { result } = await settledReader([highlight('JHN.3.16', YELLOW)])
+    mockGetHighlights.mockResolvedValueOnce(collection([...server]))
+    await act(async () => {
+      notifyNotesChanged({ type, noteId: 'note-1' })
+      await Promise.resolve()
+    })
+    expect(mockGetHighlights).toHaveBeenCalledTimes(1)
+    expect(colorsOf(result.current)).toEqual(expected)
+  })
+
+  it('keeps highlights when the re-fetch fails or matches', async () => {
+    const { result } = await settledReader([highlight('JHN.3.16', YELLOW)])
+    mockGetHighlights
+      .mockResolvedValueOnce(transient(500))
+      .mockResolvedValueOnce(collection([highlight('JHN.3.16', YELLOW)]))
+    await act(async () => {
+      notifyNotesChanged({ type: 'create', noteId: 'note-1' })
+      await Promise.resolve()
+    })
+    expect(colorsOf(result.current)).toEqual({ 'JHN.3.16': YELLOW })
+    const before = result.current.highlights
+    await act(async () => {
+      notifyNotesChanged({ type: 'update', noteId: 'note-1' })
+      await Promise.resolve()
+    })
+    expect(colorsOf(result.current)).toEqual({ 'JHN.3.16': YELLOW })
+    expect(result.current.highlights).toEqual(before)
+  })
+
+  it('does not re-fetch after it unmounts', async () => {
+    const { unmount } = await settledReader([])
+    unmount()
+    notifyNotesChanged({ type: 'delete', noteId: 'note-1' })
+    expect(mockGetHighlights).not.toHaveBeenCalled()
   })
 })
 
