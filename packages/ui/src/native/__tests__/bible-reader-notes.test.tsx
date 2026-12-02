@@ -11,6 +11,7 @@ import type { BibleReaderVerseSelection } from '../../types/bible-ui-types'
 import { signedOutAuth } from '../../test-utils/default-hook-overrides'
 import { resetImpls, setImpl, stubImpl } from '../../test-utils/install-test-impls'
 import { youVersionProviderWrapper } from '../../test-utils/youversion-provider-wrapper'
+import { getTokens } from '../../theme'
 import { BibleReader } from '../bible-reader'
 import { emptyHighlights } from '../../test-utils/default-hook-overrides'
 
@@ -221,6 +222,15 @@ describe('BibleReader notes composer', () => {
     expect(screen.getByTestId('bible-note-color-ffec5b').props.accessibilityLabel).toBe(
       'Clear highlight',
     )
+  })
+
+  it('follows the Reader theme override, not the provider scheme', async () => {
+    signedInWithNotes()
+    render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} theme="dark" />, { wrapper })
+    await selectAndSave()
+
+    const { color } = StyleSheet.flatten(screen.getByTestId('bible-note-reference').props.style)
+    expect(color).toBe(getTokens('dark').mutedForeground)
   })
 
   it('caps the note box height so long notes scroll', async () => {
