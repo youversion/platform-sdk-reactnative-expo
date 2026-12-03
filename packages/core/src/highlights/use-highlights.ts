@@ -1,4 +1,4 @@
-import type { Highlight } from '@youversion/platform-core'
+import type { Highlight, NotePassage } from '@youversion/platform-core'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 
@@ -9,6 +9,7 @@ import { useYouVersion } from '../use-youversion'
 import { createHighlightsApi, type HighlightsApi, type HighlightsApiError } from './api'
 import {
   deriveServerColors,
+  expandPassageId,
   getCachedHighlights,
   mergeCachedHighlights,
   setCachedHighlights,
@@ -273,6 +274,35 @@ function revertInCache(
 type AuthSettleOutcome = 'settled' | 'aborted'
 
 /**
+ * The verses of `scope` a note's passage covers. `'all'` when the passage is unknown
+ * or has a shape these verses cannot be read from, such as a cross-chapter range.
+ */
+function noteVersesInScope(passage: NotePassage | null, scope: HighlightScope): number[] | 'all' {
+  if (passage === null) {
+    return 'all'
+  }
+  if (passage.version_id !== scope.versionId) {
+    return []
+  }
+  const book = scope.book.toUpperCase()
+  const verses: number[] = []
+  for (const part of passage.passage_id.split('+')) {
+    const id = part.trim()
+    const unit = expandPassageId(id)
+    if (unit === null) {
+      if (id.toUpperCase().startsWith(`${book}.`)) {
+        return 'all'
+      }
+      continue
+    }
+    if (unit.book.toUpperCase() === book && unit.chapter === scope.chapter) {
+      verses.push(...unit.verses)
+    }
+  }
+  return verses
+}
+
+/**
  * Instant, optimistic, self-healing highlight state for one chapter.
  *
  * Paints from the MMKV cache synchronously on first render, applies and removes
@@ -526,12 +556,13 @@ function useHighlightsImplementation(
     if (!live) {
       return
     }
-    return onNotesChanged(() => {
+    return onNotesChanged(({ passage }) => {
       // The note may have recolored a verse a confirmed write still waits on.
-      setState(forgetConfirmed)
+      const verses = noteVersesInScope(passage, scope)
+      setState((current) => forgetConfirmed(current, verses))
       void runFetch(true)
     })
-  }, [live, runFetch])
+  }, [live, runFetch, scope])
 
   // Highlights Refresh when the app returns to active — same rule as auth
   // refresh and the Highlight Write Queue drain. Do not clear inFlightRef:

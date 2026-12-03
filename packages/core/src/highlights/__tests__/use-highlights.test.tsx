@@ -1,4 +1,4 @@
-import type { Collection, Highlight } from '@youversion/platform-core'
+import type { Collection, Highlight, NotePassage } from '@youversion/platform-core'
 import { act, render, renderHook } from '@testing-library/react-native'
 import { AppState, Text, type AppStateStatus } from 'react-native'
 import type { ReactNode } from 'react'
@@ -39,6 +39,10 @@ const userId = 'user-1'
 
 function highlight(passageId: string, color: string, versionId = scope.versionId): Highlight {
   return { version_id: versionId, passage_id: passageId, color }
+}
+
+function notePassage(passageId: string, versionId = scope.versionId): NotePassage {
+  return { version_id: versionId, passage_id: passageId }
 }
 
 function collection(data: Highlight[]): Result<Collection<Highlight>, HighlightsApiError> {
@@ -600,7 +604,9 @@ describe('Highlights Refresh after a note change', () => {
     act(() => {
       void result.current.refresh()
     })
-    act(() => notifyNotesChanged({ type: 'create', noteId: 'note-1' }))
+    act(() =>
+      notifyNotesChanged({ type: 'create', noteId: 'note-1', passage: notePassage('JHN.3.16') }),
+    )
     expect(mockGetHighlights).toHaveBeenCalledTimes(2)
     // Paint stays until an answer lands.
     expect(colorsOf(result.current)).toEqual({ 'JHN.3.16': YELLOW })
@@ -626,7 +632,7 @@ describe('Highlights Refresh after a note change', () => {
     const { result } = await settledReader([highlight('JHN.3.16', YELLOW)])
     mockGetHighlights.mockResolvedValueOnce(collection([...server]))
     await act(async () => {
-      notifyNotesChanged({ type, noteId: 'note-1' })
+      notifyNotesChanged({ type, noteId: 'note-1', passage: notePassage('JHN.3.16') })
       await Promise.resolve()
     })
     expect(mockGetHighlights).toHaveBeenCalledTimes(1)
@@ -639,13 +645,13 @@ describe('Highlights Refresh after a note change', () => {
       .mockResolvedValueOnce(transient(500))
       .mockResolvedValueOnce(collection([highlight('JHN.3.16', YELLOW)]))
     await act(async () => {
-      notifyNotesChanged({ type: 'create', noteId: 'note-1' })
+      notifyNotesChanged({ type: 'create', noteId: 'note-1', passage: notePassage('JHN.3.16') })
       await Promise.resolve()
     })
     expect(colorsOf(result.current)).toEqual({ 'JHN.3.16': YELLOW })
     const before = result.current.highlights
     await act(async () => {
-      notifyNotesChanged({ type: 'update', noteId: 'note-1' })
+      notifyNotesChanged({ type: 'update', noteId: 'note-1', passage: notePassage('JHN.3.16') })
       await Promise.resolve()
     })
     expect(colorsOf(result.current)).toEqual({ 'JHN.3.16': YELLOW })
@@ -671,7 +677,7 @@ describe('Highlights Refresh after a note change', () => {
     mockGetHighlights.mockResolvedValue(collection([highlight('JHN.3.16', GREEN)]))
 
     await act(async () => {
-      notifyNotesChanged({ type: 'create', noteId: 'note-1' })
+      notifyNotesChanged({ type: 'create', noteId: 'note-1', passage: notePassage('JHN.3.16') })
       await Promise.resolve()
     })
     await act(async () => {
@@ -686,7 +692,7 @@ describe('Highlights Refresh after a note change', () => {
     mockGetHighlights.mockResolvedValue(collection([highlight('JHN.3.16', GREEN)]))
 
     await act(async () => {
-      notifyNotesChanged({ type: 'create', noteId: 'note-1' })
+      notifyNotesChanged({ type: 'create', noteId: 'note-1', passage: notePassage('JHN.3.16') })
       await Promise.resolve()
     })
     expect(colorsOf(result.current)).toEqual({ 'JHN.3.16': GREEN })
@@ -701,16 +707,57 @@ describe('Highlights Refresh after a note change', () => {
     mockGetHighlights.mockResolvedValue(collection([highlight('JHN.3.16', GREEN)]))
 
     await act(async () => {
-      notifyNotesChanged({ type: 'create', noteId: 'note-1' })
+      notifyNotesChanged({ type: 'create', noteId: 'note-1', passage: notePassage('JHN.3.16') })
       await Promise.resolve()
     })
     expect(colorsOf(result.current)).toEqual({ 'JHN.3.16': GREEN, 'JHN.3.17': BLUE })
   })
 
+  it.each([
+    ['a gapped passage that includes it', notePassage('JHN.3.14+JHN.3.16')],
+    ['a range that includes it', notePassage('jhn.3.15-17')],
+    ['a cross-chapter range', notePassage('JHN.2.25-JHN.3.20')],
+    ['a delete that names no passage', null],
+  ] as const)("shows a note's color on a pending verse for %s", async (_name, passage) => {
+    const followUp = deferred<Result<Collection<Highlight>, HighlightsApiError>>()
+    const result = await yellowWriteWithFollowUpGet(followUp.promise)
+    mockGetHighlights.mockResolvedValue(collection([highlight('JHN.3.16', GREEN)]))
+
+    await act(async () => {
+      notifyNotesChanged({
+        type: passage === null ? 'delete' : 'update',
+        noteId: 'note-1',
+        passage,
+      })
+      await Promise.resolve()
+    })
+    expect(colorsOf(result.current)).toEqual({ 'JHN.3.16': GREEN })
+  })
+
+  it.each([
+    ['another verse', notePassage('JHN.3.17')],
+    ['another chapter', notePassage('JHN.4.16')],
+    ['another version', notePassage('JHN.3.16', 222)],
+  ] as const)(
+    'keeps a confirmed write painted over a stale GET after a note on %s',
+    async (_name, passage) => {
+      const followUp = deferred<Result<Collection<Highlight>, HighlightsApiError>>()
+      const result = await yellowWriteWithFollowUpGet(followUp.promise)
+      // The replica has not caught up with the yellow write yet.
+      mockGetHighlights.mockResolvedValue(collection([]))
+
+      await act(async () => {
+        notifyNotesChanged({ type: 'create', noteId: 'note-1', passage })
+        await Promise.resolve()
+      })
+      expect(colorsOf(result.current)).toEqual({ 'JHN.3.16': YELLOW })
+    },
+  )
+
   it('does not re-fetch after it unmounts', async () => {
     const { unmount } = await settledReader([])
     unmount()
-    notifyNotesChanged({ type: 'delete', noteId: 'note-1' })
+    notifyNotesChanged({ type: 'delete', noteId: 'note-1', passage: notePassage('JHN.3.16') })
     expect(mockGetHighlights).not.toHaveBeenCalled()
   })
 })
@@ -1131,6 +1178,27 @@ describe('reconciling against a stale replica', () => {
     })
 
     expect(mockDeleteHighlight).toHaveBeenCalledWith('token-1', 'JHN.3.16', { version_id: 111 })
+    expect(result.current.highlights).toEqual([])
+  })
+
+  it('keeps a removed highlight gone when a note on another verse re-fetches a stale replica', async () => {
+    seedServer([highlight('JHN.3.16', YELLOW)])
+
+    const { result } = renderUseHighlights()
+    await act(async () => {
+      await Promise.resolve()
+    })
+    mockGetHighlights.mockResolvedValue(collection([highlight('JHN.3.16', YELLOW)]))
+    await act(async () => {
+      await result.current.remove(YELLOW, [16])
+      await Promise.resolve()
+    })
+    expect(result.current.highlights).toEqual([])
+
+    await act(async () => {
+      notifyNotesChanged({ type: 'create', noteId: 'note-on-17', passage: notePassage('JHN.3.17') })
+      await Promise.resolve()
+    })
     expect(result.current.highlights).toEqual([])
   })
 

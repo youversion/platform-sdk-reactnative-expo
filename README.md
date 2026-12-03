@@ -334,7 +334,7 @@ To mark the signed-in user's notes instead, pass `onNoteIndicatorPress`. `BibleT
 />
 ```
 
-`useNotes` writes raise `onNotesChanged`. The markers and `useHighlights` both reload on it, so a colored note repaints its highlight.
+`useNotes` writes raise `onNotesChanged`. The markers and `useHighlights` both reload on it, so a colored note repaints its highlight. Each change carries the note's `passage`. Pass the note's passage to `delete(accessToken, noteId, passage)` as well; without it, `useHighlights` refreshes every verse in the chapter, not only the note's verses.
 
 #### Custom picker flows
 

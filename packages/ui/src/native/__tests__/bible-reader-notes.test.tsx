@@ -335,9 +335,10 @@ describe('BibleReader notes composer', () => {
     })
     await waitFor(() => expect(changes).toHaveLength(2))
     stop()
+    const passage = { version_id: VERSION_ID, passage_id: 'JHN.1.1-2+JHN.1.4' }
     expect(changes).toEqual([
-      { type: 'create', noteId: 'note-1' },
-      { type: 'create', noteId: 'note-1' },
+      { type: 'create', noteId: 'note-1', passage },
+      { type: 'create', noteId: 'note-1', passage },
     ])
   })
 

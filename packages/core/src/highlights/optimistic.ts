@@ -110,6 +110,21 @@ export function restore(
 }
 
 /**
+ * Drops pending reconciliations on `verses`, or all of them for `'all'`. A note
+ * write can recolor or clear those verses, so the echo they wait for may never come.
+ */
+export function forgetConfirmed(
+  state: OptimisticState,
+  verses: readonly number[] | 'all',
+): OptimisticState {
+  const reconcile = new Map(state.reconcile)
+  for (const verse of verses === 'all' ? state.reconcile.keys() : verses) {
+    reconcile.delete(verse)
+  }
+  return reconcile.size === state.reconcile.size ? state : { ...state, reconcile }
+}
+
+/**
  * Decides whether a pending reconcile entry is confirmed by fresh server truth.
  *
  * **Deliberate divergence from web.** Web's `reconcileOverlay` never retires a
@@ -143,14 +158,6 @@ export function shouldRetire(entry: ReconcileEntry, serverColor: string | undefi
  * Returns the same state object when the fetch changed nothing, so the projected
  * highlights prop stays referentially stable across the bridge.
  */
-/**
- * Drops every pending reconciliation. A note write can recolor or clear a
- * highlight, so the echo a confirmed write waits for may never come.
- */
-export function forgetConfirmed(state: OptimisticState): OptimisticState {
-  return state.reconcile.size === 0 ? state : { ...state, reconcile: new Map() }
-}
-
 export function serverUpdated(
   state: OptimisticState,
   serverColors: ServerColors,

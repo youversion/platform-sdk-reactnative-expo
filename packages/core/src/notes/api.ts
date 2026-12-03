@@ -3,6 +3,7 @@ import {
   type CreateNote,
   type GetNotesOptions,
   type Note,
+  type NotePassage,
   type UpdateNote,
 } from '@youversion/platform-core'
 
@@ -23,7 +24,8 @@ export type NotesApi = {
   get: (accessToken: string, noteId: string) => Promise<Note>
   create: (accessToken: string, data: CreateNote) => Promise<Note>
   update: (accessToken: string, noteId: string, data: UpdateNote) => Promise<Note>
-  delete: (accessToken: string, noteId: string) => Promise<void>
+  /** Pass the note's `passage` so highlights refresh only its verses. */
+  delete: (accessToken: string, noteId: string, passage?: NotePassage) => Promise<void>
 }
 
 export function createNotesApi(config: CreateNotesApiConfig): NotesApi {
@@ -54,17 +56,17 @@ export function withNotesChanges(api: NotesApi): NotesApi {
     get: api.get,
     async create(accessToken, data) {
       const note = await api.create(accessToken, data)
-      notifyNotesChanged({ type: 'create', noteId: note.id })
+      notifyNotesChanged({ type: 'create', noteId: note.id, passage: note.passage ?? null })
       return note
     },
     async update(accessToken, noteId, data) {
       const note = await api.update(accessToken, noteId, data)
-      notifyNotesChanged({ type: 'update', noteId })
+      notifyNotesChanged({ type: 'update', noteId, passage: note.passage ?? null })
       return note
     },
-    async delete(accessToken, noteId) {
-      await api.delete(accessToken, noteId)
-      notifyNotesChanged({ type: 'delete', noteId })
+    async delete(accessToken, noteId, passage) {
+      await api.delete(accessToken, noteId, passage)
+      notifyNotesChanged({ type: 'delete', noteId, passage: passage ?? null })
     },
   }
 }
