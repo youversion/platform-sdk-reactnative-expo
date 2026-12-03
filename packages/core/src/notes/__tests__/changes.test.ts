@@ -50,6 +50,28 @@ describe('notes changes', () => {
     expect(seen).toEqual([])
   })
 
+  it('keeps a throwing listener from failing the write or the listeners after it', async () => {
+    jest.useFakeTimers()
+    try {
+      const stopThrowing = onNotesChanged(() => {
+        throw new Error('host bug')
+      })
+      const after: NotesChange[] = []
+      const stopAfter = onNotesChanged((change) => after.push(change))
+
+      await expect(
+        withNotesChanges(fakeApi()).create('token', { request_id: 'r', content: '', status: 'private' }),
+      ).resolves.toEqual(note)
+      expect(after).toEqual([{ type: 'create', noteId: 'note-1' }])
+      expect(() => jest.runOnlyPendingTimers()).toThrow('host bug')
+
+      stopThrowing()
+      stopAfter()
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
   it('stops calling a listener after it unsubscribes', async () => {
     stop()
     await withNotesChanges(fakeApi()).delete('token', 'note-1')

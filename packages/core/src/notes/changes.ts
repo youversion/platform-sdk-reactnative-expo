@@ -19,8 +19,18 @@ export function onNotesChanged(listener: NotesChangeListener): () => void {
   }
 }
 
+/**
+ * A throwing listener must not fail a write the server already accepted, or starve the
+ * listeners after it, so its error is rethrown on a later tick instead.
+ */
 export function notifyNotesChanged(change: NotesChange): void {
   for (const listener of listeners) {
-    listener(change)
+    try {
+      listener(change)
+    } catch (error) {
+      setTimeout(() => {
+        throw error
+      }, 0)
+    }
   }
 }
