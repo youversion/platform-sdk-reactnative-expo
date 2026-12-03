@@ -470,6 +470,18 @@ export function BibleReader({
   const resolvedVersionId = appliedVersionId ?? DEFAULT_BIBLE_VERSION_ID
   const resolvedBook = appliedBook ?? DEFAULT_BOOK
   const showNativeToolbar = Platform.OS !== 'web' && showToolbar
+  const currentScope: HighlightScope = useMemo(
+    () => ({
+      versionId: appliedVersionId,
+      book: appliedBook,
+      chapter: appliedChapter,
+    }),
+    [appliedVersionId, appliedBook, appliedChapter],
+  )
+  const chapterNotes = useChapterNotes({
+    scope: currentScope,
+    enabled: Platform.OS !== 'web' && auth !== null,
+  })
   const {
     abbreviation: versionAbbreviation,
     languageId: versionLanguageId,
@@ -484,7 +496,8 @@ export function BibleReader({
     isLoading: isBookTitleLoading,
     catalog: bookCatalog,
   } = useBibleBookTitle(resolvedVersionId, resolvedBook, {
-    enabled: showNativeToolbar,
+    // Marker drafts and saved-note labels name the book even with the toolbar hidden.
+    enabled: showNativeToolbar || chapterNotes.length > 0,
   })
   const bookLabel = bookTitle ?? ''
   const resolvedChapter = appliedChapter ?? DEFAULT_CHAPTER
@@ -575,14 +588,6 @@ export function BibleReader({
   // can fire `onConfirm`, the next swatch press overwrites the intent, and the
   // confirm handler re-checks the scope anyway.
   const [composerOpenKey, setComposerOpenKey] = useState(0)
-  const currentScope: HighlightScope = useMemo(
-    () => ({
-      versionId: appliedVersionId,
-      book: appliedBook,
-      chapter: appliedChapter,
-    }),
-    [appliedVersionId, appliedBook, appliedChapter],
-  )
   const scopeRef = useRef(currentScope)
   scopeRef.current = currentScope
   let renderedPrompt = prompt
@@ -672,10 +677,6 @@ export function BibleReader({
   })
   startNoteRef.current = notes.start
 
-  const chapterNotes = useChapterNotes({
-    scope: currentScope,
-    enabled: Platform.OS !== 'web' && authGate !== 'unconfigured',
-  })
   const hasNote = useMemo(() => {
     if (chapterNotes.length === 0) {
       return undefined

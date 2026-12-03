@@ -623,6 +623,34 @@ describe('BibleReader saved notes', () => {
     expect(screen.queryByTestId('bible-note-saved')).toBeNull()
   })
 
+  it('names the book in a marker draft when the toolbar is hidden', async () => {
+    signedInWithNotes()
+    serve([single, range])
+    const realFetch = global.fetch
+    jest.spyOn(global, 'fetch').mockImplementation((input, init) => {
+      const url = input instanceof Request ? input.url : String(input)
+      if (url.includes(`/v1/bibles/${VERSION_ID}/books`)) {
+        const books = [{ id: 'JHN', title: 'John', chapters: [{ id: '1' }] }]
+        return Promise.resolve(
+          new Response(JSON.stringify({ data: books }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+        )
+      }
+      return realFetch(input, init)
+    })
+    render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} showToolbar={false} />, {
+      wrapper,
+    })
+
+    await user.press(await screen.findByTestId('note-marker-2'))
+    await waitFor(() =>
+      expect(screen.getByTestId('bible-note-reference')).toHaveTextContent('John 1:2'),
+    )
+    expect(screen.getByText('You added a note on John 1:1-3')).toBeTruthy()
+  })
+
   it('opens saved notes with read access alone and asks for write access on Save', async () => {
     const auth = signedInWithNotes()
     auth.grantedScopes = ['read_notes']
