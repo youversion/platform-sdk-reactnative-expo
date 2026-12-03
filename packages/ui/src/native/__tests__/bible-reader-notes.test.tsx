@@ -63,6 +63,7 @@ const listNotes = jest.fn(async (): Promise<NotePage> => ({ data: [], next_page_
 
 let mockNextVerseSelection: BibleReaderVerseSelection = GAPPED
 let lastSelection: BibleReaderVerseSelection = GAPPED
+const indicatorPressHandlers = new Set<unknown>()
 
 function useHighlightPermissionFlow() {
   return {
@@ -94,6 +95,9 @@ function MockDOM(props: {
   onNoteIndicatorPress?: (verse: number) => void
 }) {
   const restoreSeq = useRef(0)
+  if (props.onNoteIndicatorPress !== undefined) {
+    indicatorPressHandlers.add(props.onNoteIndicatorPress)
+  }
   const onVerseSelect = props.onVerseSelect
   const selectionRestore = props.selectionRestore
   useEffect(() => {
@@ -210,6 +214,7 @@ beforeEach(() => {
   listNotes.mockResolvedValue({ data: [], next_page_token: null })
   mockNextVerseSelection = GAPPED
   lastSelection = GAPPED
+  indicatorPressHandlers.clear()
   hookOverrides.useYVAuth = null
   stubImpl('FootnoteContent', 'mock-footnote')
   stubImpl('BibleChapterPickerSheet', 'mock-chapter-picker-sheet')
@@ -664,6 +669,16 @@ describe('BibleReader saved notes', () => {
     await user.press(await screen.findByTestId('note-marker-2'))
     await screen.findByTestId('bible-note-composer')
     expect(screen.getByTestId('saved-note-single')).toBeTruthy()
+  })
+
+  it('keeps one marker handler while typing so blocks do not repaint', async () => {
+    signedInWithNotes()
+    serve([single])
+    render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
+
+    await user.press(await screen.findByTestId('note-marker-2'))
+    await user.type(await screen.findByTestId('bible-note-text'), 'Typing')
+    expect(indicatorPressHandlers.size).toBe(1)
   })
 
   it('clears markers when the account changes', async () => {

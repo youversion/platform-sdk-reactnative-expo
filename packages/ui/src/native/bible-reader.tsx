@@ -909,7 +909,8 @@ export function BibleReader({
     closeVerseActions()
   }
 
-  const handleNoteIndicatorPress = (verse: number) => {
+  const noteIndicatorPressRef = useRef<(verse: number) => void>(() => undefined)
+  noteIndicatorPressRef.current = (verse: number) => {
     if (
       pendingCustomActionRef.current !== null ||
       pendingSaveRef.current !== null ||
@@ -949,6 +950,11 @@ export function BibleReader({
       setSavedVerse(null)
     }
   }
+  // Stable: blocks compare this by identity, so a new closure per render repaints the chapter.
+  const handleNoteIndicatorPress = useCallback(
+    (verse: number) => noteIndicatorPressRef.current(verse),
+    [],
+  )
 
   const savedNotes = useMemo(() => {
     if (savedVerse === null || notes.draft === null) {
