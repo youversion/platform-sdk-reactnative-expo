@@ -159,6 +159,18 @@ describe('blocksInSpan', () => {
     expect(sliced(html, 1, 1)).toEqual(['Blessed is the one'])
   })
 
+  it('keeps a text-bearing b only when its verse is in range', () => {
+    const html =
+      '<div><div class="b"></div>' +
+      '<div class="b"><span class="yv-v" v="1"></span>First verse.</div>' +
+      '<div class="b"></div>' +
+      '<div class="p"><span class="yv-v" v="2"></span>Second verse.</div>' +
+      '<div class="b"></div></div>'
+    expect(sliced(html, 1, 1)).toEqual(['First verse.'])
+    expect(sliced(html, 2, 2)).toEqual(['Second verse.'])
+    expect(sliced(html, 1, 2)).toEqual(['First verse.', '', 'Second verse.'])
+  })
+
   it('stops a range before the next subhead', () => {
     const html =
       '<div><div class="p"><span class="yv-v" v="6"></span><span class="yv-vlbl">6</span>Because you are his sons. ' +

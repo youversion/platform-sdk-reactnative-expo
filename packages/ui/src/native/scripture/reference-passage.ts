@@ -90,6 +90,12 @@ export function blocksInSpan(
       }
       return
     }
+    if (isSpacer(block)) {
+      if (rendering && kept.some((entry) => !entry.heading)) {
+        kept.push(block)
+      }
+      return
+    }
     for (const segment of block.segments) {
       if (segment.verse !== null) {
         rendering = inRange(segment.verse)
@@ -106,7 +112,7 @@ export function blocksInSpan(
     ]
     kept.push({ ...block, segments, verses })
   })
-  // A spacer carries the verse before it, so one can end a range but never start one.
+  // Drop trailing stanza breaks at the end of a verse range.
   let last = kept.at(-1)
   while (last !== undefined && isSpacer(last)) {
     kept.pop()
