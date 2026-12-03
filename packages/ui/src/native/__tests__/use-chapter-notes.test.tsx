@@ -163,6 +163,17 @@ describe('useChapterNotes', () => {
     expect(result.current).toEqual([])
   })
 
+  it('starts empty on returning to a chapter until its reload lands', async () => {
+    signIn()
+    list.mockResolvedValueOnce(page([note('a', 'JHN.3.16')]))
+    const { result, rerender } = renderNotes()
+    await waitFor(() => expect(ids(result.current)).toEqual(['a']))
+    list.mockReturnValue(new Promise(() => undefined))
+    rerender({ scope: { ...JHN3, chapter: '4' }, enabled: true })
+    rerender({ scope: JHN3, enabled: true })
+    expect(result.current).toEqual([])
+  })
+
   it('clears on an account change, sign-out, or lost read access', async () => {
     signIn('user-1')
     list.mockResolvedValue(page([note('a', 'JHN.3.16')]))

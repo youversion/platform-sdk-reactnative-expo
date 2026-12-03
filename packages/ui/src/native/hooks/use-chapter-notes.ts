@@ -102,6 +102,8 @@ export function useChapterNotes(options: {
   }, [userId, versionId, book, chapter])
 
   useEffect(() => {
+    // Leaving drops the list, so coming back cannot flash notes the reload may not confirm.
+    setLoaded((current) => (current === null || current.key === key ? current : null))
     void load()
   }, [key, load])
 
