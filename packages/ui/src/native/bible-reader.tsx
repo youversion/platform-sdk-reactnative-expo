@@ -182,6 +182,9 @@ export type BibleReaderProps = Omit<
   | 'bottomScrollPadding'
   | 'verseFocus'
   | 'focusStream'
+  // The reader loads its own notes and opens the composer from a marker tap.
+  | 'hasNote'
+  | 'onNoteIndicatorPress'
   // `onVerseSelect` and `clearSelectionSignal` are deliberately kept. They are
   // the consumer's only handle on a selection. The reader taps both on the way
   // past: it mirrors the payload to raise the native verse action sheet, and it
