@@ -35,11 +35,14 @@ describe('SavedNoteCard', () => {
     renderCard()
     layOut(7)
     const toggle = screen.getByTestId('saved-note-toggle-n1', hidden)
+    expect(toggle).toHaveTextContent('More')
 
     fireEvent.press(toggle)
     expect(visibleText()).not.toHaveProp('numberOfLines')
+    expect(toggle).toHaveTextContent('Less')
 
     fireEvent.press(toggle)
     expect(visibleText()).toHaveProp('numberOfLines', 6)
+    expect(toggle).toHaveTextContent('More')
   })
 })

@@ -85,13 +85,7 @@ export function SavedNoteCard({
               }}
             >
               <Text style={[styles.toggle, sansFace(tokens.fontFamily.sans, 700)]}>
-                {expanded ? (
-                  // oxlint-disable-next-line i18next/no-literal-string -- no shared "Less" string yet
-                  'Less'
-                ) : (
-                  // Borrows the overflow menu's "More" until notes get their own key.
-                  t('moreMenuAriaLabel')
-                )}
+                {expanded ? t('showLess') : t('showMore')}
               </Text>
             </Pressable>
           ) : null}
