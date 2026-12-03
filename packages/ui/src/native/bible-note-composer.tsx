@@ -86,6 +86,8 @@ export function BibleNoteComposer({
         Keyboard.dismiss()
       }}
       theme={theme}
+      // The saved-notes list scrolls; on Android the sheet's content pan would take its drags.
+      enableContentPanningGesture={false}
       keyboardBehavior="interactive"
       keyboardBlurBehavior="restore"
     >

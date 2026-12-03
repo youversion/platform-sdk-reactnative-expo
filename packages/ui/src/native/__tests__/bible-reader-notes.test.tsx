@@ -136,17 +136,25 @@ function MockDOM(props: {
   )
 }
 
+// The last open sheet's content-panning flag; Android hands a scrolling list's drags to that pan.
+let openSheetContentPanning: boolean | undefined
+
 function MockNativeSheet({
   isOpen,
   onClose,
   onClosed,
+  enableContentPanningGesture,
   children,
 }: {
   isOpen: boolean
   onClose: () => void
   onClosed?: () => void
+  enableContentPanningGesture?: boolean
   children: ReactNode
 }) {
+  if (isOpen) {
+    openSheetContentPanning = enableContentPanningGesture
+  }
   const wasOpen = useRef(false)
   const onClosedRef = useRef(onClosed)
   onClosedRef.current = onClosed
@@ -215,6 +223,7 @@ beforeEach(() => {
   mockNextVerseSelection = GAPPED
   lastSelection = GAPPED
   indicatorPressHandlers.clear()
+  openSheetContentPanning = undefined
   hookOverrides.useYVAuth = null
   stubImpl('FootnoteContent', 'mock-footnote')
   stubImpl('BibleChapterPickerSheet', 'mock-chapter-picker-sheet')
@@ -621,6 +630,16 @@ describe('BibleReader saved notes', () => {
 
     await user.type(screen.getByTestId('bible-note-text'), 'New thought')
     expect(screen.queryByTestId('bible-note-saved')).toBeNull()
+  })
+
+  it('leaves the saved list its drags instead of the sheet', async () => {
+    signedInWithNotes()
+    serve([single, range, gapped])
+    render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
+
+    await user.press(await screen.findByTestId('note-marker-2'))
+    await screen.findByTestId('bible-note-saved')
+    expect(openSheetContentPanning).toBe(false)
   })
 
   it('names the book in a marker draft when the toolbar is hidden', async () => {
