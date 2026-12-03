@@ -612,7 +612,7 @@ describe('BibleReader saved notes', () => {
     expect(saved.getByText('You added a note on JHN 1:2, 5')).toBeTruthy()
     expect(screen.getByTestId('saved-note-color-single')).toBeTruthy()
     expect(screen.queryByTestId('saved-note-color-range')).toBeNull()
-    expect(saved.getByText('· 2 hours ago')).toBeTruthy()
+    expect(saved.getByText('2 hours ago')).toBeTruthy()
 
     await user.type(screen.getByTestId('bible-note-text'), 'New thought')
     expect(screen.queryByTestId('bible-note-saved')).toBeNull()

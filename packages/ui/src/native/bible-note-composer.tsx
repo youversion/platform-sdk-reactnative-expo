@@ -15,24 +15,22 @@ import { Button, Text } from '../components/ui'
 import { ThemeContext } from '../hooks/use-theme'
 import { useSdkTranslation } from '../i18n/use-sdk-translation'
 import { withAlpha } from '../lib/color'
-import { swatchFill } from '../lib/note-swatch'
+import { NOTE_SURFACE_TERTIARY, noteTertiaryFill, swatchFill } from '../lib/note-swatch'
 import type { NoteDraft } from '../lib/note-draft'
 import type { Theme } from '../lib/resolve-theme'
 import { sansFace } from '../theme/fonts'
-import { palette } from '../theme/palette'
 import { getTokens } from '../theme/tokens'
 import { BookmarkIcon } from './icons/bookmark-icon'
 import { CheckIcon } from './icons/check-icon'
-import { EyeIcon } from './icons/eye-icon'
-import { EyeSlashIcon } from './icons/eye-slash-icon'
 import { NativeSheet } from './native-sheet'
+import { NoteVisibilityPill } from './note-visibility-pill'
 import { SavedNoteCard } from './saved-note-card'
 
 const SWATCH_SIZE = 36
 const SWATCH_GAP = 8
-const SURFACE_TERTIARY = palette.gray10
 const ACTIONS_BOTTOM_GAP = 16
 const NOTE_INPUT_MAX_HEIGHT = 200
+const BODY_PADDING = 22
 // The list scrolls under the composer so the input and Save stay on screen.
 const SAVED_LIST_SHARE = 0.45
 
@@ -74,10 +72,8 @@ export function BibleNoteComposer({
   const now = Date.now()
   // The sheet portals out of the Reader, so its `theme` must be set inside it.
   const tokens = getTokens(theme)
-  const visibilityLabel = draft.visibility === 'public' ? t('notesPublic') : t('notesPrivate')
-  const tertiary = theme === 'dark' ? tokens.muted : SURFACE_TERTIARY
-  const quietBorder = theme === 'dark' ? tokens.border : SURFACE_TERTIARY
-  const VisibilityIcon = draft.visibility === 'private' ? EyeSlashIcon : EyeIcon
+  const tertiary = noteTertiaryFill(theme, tokens)
+  const quietBorder = theme === 'dark' ? tokens.border : NOTE_SURFACE_TERTIARY
 
   return (
     <NativeSheet
@@ -114,19 +110,13 @@ export function BibleNoteComposer({
                 ) : null}
               </View>
             </View>
-            <Pressable
+            <NoteVisibilityPill
               testID="bible-note-visibility"
-              accessibilityRole="button"
-              accessibilityLabel={visibilityLabel}
+              isPublic={draft.visibility === 'public'}
+              theme={theme}
               disabled={saving}
               onPress={onToggleVisibility}
-              style={[styles.pill, { borderColor: quietBorder }]}
-            >
-              <VisibilityIcon color={tokens.foreground} size={16} />
-              <Text style={[styles.pillLabel, sansFace(tokens.fontFamily.sans, 500)]}>
-                {visibilityLabel}
-              </Text>
-            </Pressable>
+            />
           </View>
 
           <BottomSheetTextInput
@@ -199,12 +189,13 @@ export function BibleNoteComposer({
 
           {showSaved ? (
             <View testID="bible-note-saved" style={styles.saved}>
+              <View style={[styles.divider, { backgroundColor: tokens.border }]} />
               <Text style={[styles.savedHeading, sansFace(tokens.fontFamily.sans, 700)]}>
                 {t('notesPreviouslySaved')}
               </Text>
               <ScrollView
                 nestedScrollEnabled
-                style={{ maxHeight: windowHeight * SAVED_LIST_SHARE }}
+                style={[styles.savedScroll, { maxHeight: windowHeight * SAVED_LIST_SHARE }]}
                 contentContainerStyle={styles.savedList}
               >
                 {savedNotes.map(({ note, passage }) => (
@@ -221,7 +212,7 @@ export function BibleNoteComposer({
 
 const styles = StyleSheet.create({
   body: {
-    paddingHorizontal: 22,
+    paddingHorizontal: BODY_PADDING,
     gap: 16,
   },
   header: {
@@ -245,22 +236,6 @@ const styles = StyleSheet.create({
   },
   reference: {
     fontSize: 13,
-    lineHeight: 16,
-  },
-  pill: {
-    borderWidth: 1,
-    borderRadius: 40,
-    paddingLeft: 8,
-    paddingRight: 12,
-    paddingVertical: 4,
-    height: 24,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-  },
-  pillLabel: {
-    fontSize: 11,
     lineHeight: 16,
   },
   input: {
@@ -297,14 +272,27 @@ const styles = StyleSheet.create({
     lineHeight: 24,
   },
   saved: {
-    gap: 12,
+    gap: 4,
+  },
+  // Full-bleed across the sheet, as in the design: undoes the body's side padding.
+  divider: {
+    height: StyleSheet.hairlineWidth,
+    marginHorizontal: -BODY_PADDING,
+    marginBottom: 12,
   },
   savedHeading: {
     fontSize: 16,
     lineHeight: 20,
   },
+  // Runs edge to edge with the padding inside, so the cards' shadows are not clipped.
+  savedScroll: {
+    marginHorizontal: -BODY_PADDING,
+  },
   savedList: {
-    gap: 12,
+    gap: 16,
+    paddingHorizontal: BODY_PADDING,
+    // Room for the card shadow's blur above the first card and below the last.
+    paddingVertical: 14,
   },
   saveText: {
     fontSize: 15,
