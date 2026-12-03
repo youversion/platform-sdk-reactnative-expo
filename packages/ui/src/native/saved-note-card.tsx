@@ -1,6 +1,6 @@
 import type { Note } from '@youversion/platform-react-native-expo-core'
-import { type ReactNode } from 'react'
-import { StyleSheet, View, type ViewStyle } from 'react-native'
+import { useState, type ReactNode } from 'react'
+import { Pressable, StyleSheet, View, type ViewStyle } from 'react-native'
 
 import { Text } from '../components/ui'
 import { useTokens } from '../hooks/use-tokens'
@@ -14,7 +14,7 @@ import { sansFace } from '../theme/fonts'
 import { NoteVisibilityPill } from './note-visibility-pill'
 
 const DOT_SIZE = 8
-const CONTENT_LINES = 3
+const CONTENT_LINES = 6
 // Stands in for the passage so the localized sentence can be split around it and the passage set bold.
 const PASSAGE_MARK = ''
 
@@ -36,6 +36,8 @@ export function SavedNoteCard({
   const color = note.color == null || note.color.length === 0 ? null : note.color
   const [before, after] = t('notesAddedNoteOnPassage', { passage: PASSAGE_MARK }).split(PASSAGE_MARK)
   const regular = sansFace(tokens.fontFamily.sans, 400)
+  const [expanded, setExpanded] = useState(false)
+  const [overflows, setOverflows] = useState(false)
 
   return (
     <View testID={`saved-note-${note.id}`} accessible style={[styles.card, surfaceStyle(tokens, theme)]}>
@@ -55,9 +57,44 @@ export function SavedNoteCard({
       </View>
       {note.content.length > 0 ? (
         <View style={[styles.panel, { backgroundColor: noteTertiaryFill(theme, tokens) }]}>
-          <Text numberOfLines={CONTENT_LINES} style={[styles.content, regular]}>
+          <Text numberOfLines={expanded ? undefined : CONTENT_LINES} style={[styles.content, regular]}>
             {note.content}
           </Text>
+          {/* An unclamped copy counts the lines; Android's onTextLayout only reports the visible ones. */}
+          <Text
+            testID={`saved-note-measure-${note.id}`}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            pointerEvents="none"
+            style={[styles.content, styles.measure, regular]}
+            onTextLayout={(event) => {
+              setOverflows(event.nativeEvent.lines.length > CONTENT_LINES)
+            }}
+          >
+            {note.content}
+          </Text>
+          {overflows ? (
+            // The card reads the whole note to a screen reader, so the toggle is for sighted users.
+            <Pressable
+              testID={`saved-note-toggle-${note.id}`}
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              hitSlop={8}
+              onPress={() => {
+                setExpanded((open) => !open)
+              }}
+            >
+              <Text style={[styles.toggle, sansFace(tokens.fontFamily.sans, 700)]}>
+                {expanded ? (
+                  // oxlint-disable-next-line i18next/no-literal-string -- no shared "Less" string yet
+                  'Less'
+                ) : (
+                  // Borrows the overflow menu's "More" until notes get their own key.
+                  t('moreMenuAriaLabel')
+                )}
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
       ) : null}
       {color === null && age === null ? null : (
@@ -114,6 +151,17 @@ const styles = StyleSheet.create({
   content: {
     fontSize: 16,
     lineHeight: 24,
+  },
+  measure: {
+    position: 'absolute',
+    top: 16,
+    left: 16,
+    right: 16,
+    opacity: 0,
+  },
+  toggle: {
+    fontSize: 13,
+    lineHeight: 18,
   },
   footer: {
     flexDirection: 'row',
