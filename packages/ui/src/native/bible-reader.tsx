@@ -640,7 +640,10 @@ export function BibleReader({
     setInternalClearCount((count) => count + 1)
   }
 
+  // True from the verse sheet opening until its close animation ends.
+  const verseSheetShownRef = useRef(false)
   const handleVerseSheetClosed = useCallback(() => {
+    verseSheetShownRef.current = false
     const save = pendingSaveRef.current
     if (save !== null) {
       pendingSaveRef.current = null
@@ -884,6 +887,9 @@ export function BibleReader({
     verseActionItems.length > 0 &&
     renderedPrompt.kind === 'none' &&
     !highlightPermissionFlow.isConfirming
+  if (verseSheetOpen) {
+    verseSheetShownRef.current = true
+  }
 
   const handleSavePress = () => {
     if (pendingCustomActionRef.current !== null || pendingSaveRef.current !== null) {
@@ -937,10 +943,13 @@ export function BibleReader({
       writeOnSave: true,
     }
     setSavedVerse(verse)
-    if (verseSheetOpen) {
-      // Same hand-off as Save: the composer opens once the verse sheet has closed.
+    // Same hand-off as Save, also while the sheet is still sliding closed:
+    // the composer opens once the verse sheet has closed.
+    if (verseSheetShownRef.current) {
       pendingSaveRef.current = input
-      closeVerseActions()
+      if (verseSheetOpen) {
+        closeVerseActions()
+      }
       return
     }
     // A sheet that never opened never fires `onClosed`, so start the draft now.
