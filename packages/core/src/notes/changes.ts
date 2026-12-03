@@ -21,16 +21,14 @@ export function onNotesChanged(listener: NotesChangeListener): () => void {
 
 /**
  * A throwing listener must not fail a write the server already accepted, or starve the
- * listeners after it, so its error is rethrown on a later tick instead.
+ * listeners after it. Its error is logged, since a rethrow would crash a release build.
  */
 export function notifyNotesChanged(change: NotesChange): void {
   for (const listener of listeners) {
     try {
       listener(change)
     } catch (error) {
-      setTimeout(() => {
-        throw error
-      }, 0)
+      console.error('[YouVersion SDK] An onNotesChanged listener threw.', error)
     }
   }
 }

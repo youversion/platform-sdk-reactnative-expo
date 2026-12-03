@@ -51,10 +51,11 @@ describe('notes changes', () => {
   })
 
   it('keeps a throwing listener from failing the write or the listeners after it', async () => {
-    jest.useFakeTimers()
+    const hostBug = new Error('host bug')
+    const logged = jest.spyOn(console, 'error').mockImplementation(() => {})
     try {
       const stopThrowing = onNotesChanged(() => {
-        throw new Error('host bug')
+        throw hostBug
       })
       const after: NotesChange[] = []
       const stopAfter = onNotesChanged((change) => after.push(change))
@@ -63,12 +64,12 @@ describe('notes changes', () => {
         withNotesChanges(fakeApi()).create('token', { request_id: 'r', content: '', status: 'private' }),
       ).resolves.toEqual(note)
       expect(after).toEqual([{ type: 'create', noteId: 'note-1' }])
-      expect(() => jest.runOnlyPendingTimers()).toThrow('host bug')
+      expect(logged).toHaveBeenCalledWith(expect.stringContaining('onNotesChanged'), hostBug)
 
       stopThrowing()
       stopAfter()
     } finally {
-      jest.useRealTimers()
+      logged.mockRestore()
     }
   })
 
