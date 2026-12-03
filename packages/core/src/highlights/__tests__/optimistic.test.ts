@@ -10,6 +10,7 @@ import {
   collapseVerseRuns,
   confirm,
   createOptimisticState,
+  forgetConfirmed,
   formatPassageId,
   normalizeVerseSelection,
   paint,
@@ -100,6 +101,23 @@ describe('confirm', () => {
   it('returns the same state for an empty verse list', () => {
     const state = stateWith({ 16: YELLOW })
     expect(confirm(state, { op: 'apply', color: YELLOW, verses: [] })).toBe(state)
+  })
+})
+
+describe('forgetConfirmed', () => {
+  it('drops pending reconciliation and keeps the paint until the next fetch', () => {
+    const painted = paint(stateWith(), [16], YELLOW)
+    const confirmed = confirm(painted, { op: 'apply', color: YELLOW, verses: [16] })
+    const forgotten = forgetConfirmed(confirmed)
+
+    expect(forgotten.reconcile.size).toBe(0)
+    expect(forgotten.colors).toEqual({ 16: YELLOW })
+    expect(serverUpdated(forgotten, { 16: GREEN }, NO_QUEUE).colors).toEqual({ 16: GREEN })
+  })
+
+  it('returns the same state when nothing is pending', () => {
+    const state = stateWith({ 16: YELLOW })
+    expect(forgetConfirmed(state)).toBe(state)
   })
 })
 

@@ -22,6 +22,7 @@ import {
   applyQueuedWrites,
   confirm,
   createOptimisticState,
+  forgetConfirmed,
   normalizeVerseSelection,
   paint,
   restore,
@@ -526,6 +527,8 @@ function useHighlightsImplementation(
       return
     }
     return onNotesChanged(() => {
+      // The note may have recolored a verse a confirmed write still waits on.
+      setState(forgetConfirmed)
       void runFetch(true)
     })
   }, [live, runFetch])

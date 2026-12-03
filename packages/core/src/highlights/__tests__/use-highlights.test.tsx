@@ -652,6 +652,61 @@ describe('Highlights Refresh after a note change', () => {
     expect(result.current.highlights).toEqual(before)
   })
 
+  // A confirmed highlight write waits for a GET that echoes its color. A note
+  // can recolor that verse first, so the echo never comes.
+  async function yellowWriteWithFollowUpGet(
+    followUp: Promise<Result<Collection<Highlight>, HighlightsApiError>>,
+  ) {
+    const { result } = await settledReader([])
+    mockGetHighlights.mockReturnValueOnce(followUp)
+    await act(async () => {
+      await result.current.apply(YELLOW, [16])
+    })
+    return result
+  }
+
+  it("shows a note's color when the highlight's follow-up GET is still pending", async () => {
+    const followUp = deferred<Result<Collection<Highlight>, HighlightsApiError>>()
+    const result = await yellowWriteWithFollowUpGet(followUp.promise)
+    mockGetHighlights.mockResolvedValue(collection([highlight('JHN.3.16', GREEN)]))
+
+    await act(async () => {
+      notifyNotesChanged({ type: 'create', noteId: 'note-1' })
+      await Promise.resolve()
+    })
+    await act(async () => {
+      followUp.resolve(collection([highlight('JHN.3.16', YELLOW)]))
+      await followUp.promise
+    })
+    expect(colorsOf(result.current)).toEqual({ 'JHN.3.16': GREEN })
+  })
+
+  it("shows a note's color when the highlight's follow-up GET failed", async () => {
+    const result = await yellowWriteWithFollowUpGet(Promise.resolve(transient(500)))
+    mockGetHighlights.mockResolvedValue(collection([highlight('JHN.3.16', GREEN)]))
+
+    await act(async () => {
+      notifyNotesChanged({ type: 'create', noteId: 'note-1' })
+      await Promise.resolve()
+    })
+    expect(colorsOf(result.current)).toEqual({ 'JHN.3.16': GREEN })
+  })
+
+  it('keeps a queued highlight write painted over the re-fetch', async () => {
+    const { result } = await settledReader([])
+    mockCreateHighlight.mockResolvedValueOnce(transient(503))
+    await act(async () => {
+      await result.current.apply(BLUE, [17])
+    })
+    mockGetHighlights.mockResolvedValue(collection([highlight('JHN.3.16', GREEN)]))
+
+    await act(async () => {
+      notifyNotesChanged({ type: 'create', noteId: 'note-1' })
+      await Promise.resolve()
+    })
+    expect(colorsOf(result.current)).toEqual({ 'JHN.3.16': GREEN, 'JHN.3.17': BLUE })
+  })
+
   it('does not re-fetch after it unmounts', async () => {
     const { unmount } = await settledReader([])
     unmount()
