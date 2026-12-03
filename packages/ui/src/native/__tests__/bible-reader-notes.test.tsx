@@ -727,6 +727,78 @@ describe('BibleReader saved notes', () => {
     expect(indicatorPressHandlers.size).toBe(1)
   })
 
+  it('shows no saved notes in a Save draft opened after a marker draft', async () => {
+    signedInWithNotes()
+    serve([single])
+    render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
+    await user.press(await screen.findByTestId('note-marker-2'))
+    expect(await screen.findByTestId('bible-note-saved')).toBeTruthy()
+    await user.press(screen.getByTestId('bible-note-cancel'))
+    await waitFor(() => expect(screen.queryByTestId('bible-note-composer')).toBeNull())
+
+    await selectAndSave()
+    expect(screen.getByTestId('bible-note-reference')).toHaveTextContent('John 1:1-2,4')
+    expect(screen.queryByTestId('bible-note-saved')).toBeNull()
+  })
+
+  it('ignores a marker tap while a draft is open and keeps its saved notes', async () => {
+    signedInWithNotes()
+    serve([single, range])
+    render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
+    await user.press(await screen.findByTestId('note-marker-2'))
+    await screen.findByTestId('saved-note-single')
+
+    await user.press(screen.getByTestId('note-marker-1'))
+    expect(screen.getByTestId('bible-note-reference')).toHaveTextContent(/ 1:2$/)
+    expect(screen.getByTestId('saved-note-single')).toBeTruthy()
+  })
+
+  it('ignores a marker tap while a Save hand-off is pending', async () => {
+    signedInWithNotes()
+    serve([single])
+    render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
+    const marker = await screen.findByTestId('note-marker-2')
+    await user.press(screen.getByTestId('trigger-verse-select'))
+
+    act(() => {
+      fireEvent.press(screen.getByTestId('bible-verse-action-save'))
+    })
+    act(() => {
+      fireEvent.press(marker)
+    })
+    await screen.findByTestId('bible-note-composer')
+    expect(screen.getByTestId('bible-note-reference')).toHaveTextContent('John 1:1-2,4')
+    expect(screen.queryByTestId('bible-note-saved')).toBeNull()
+  })
+
+  it('drops a marker hand-off when the chapter changes before the sheet closes', async () => {
+    signedInWithNotes()
+    serve([single])
+    const view = render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
+    const marker = await screen.findByTestId('note-marker-2')
+    await user.press(screen.getByTestId('trigger-verse-select'))
+
+    act(() => {
+      fireEvent.press(marker)
+    })
+    view.rerender(<BibleReader book="JHN" chapter="2" versionId={VERSION_ID} />)
+    // Let the closing sheet fire `onClosed`.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    expect(screen.queryByTestId('bible-verse-action-sheet')).toBeNull()
+    expect(screen.queryByTestId('bible-note-composer')).toBeNull()
+
+    await selectAndSave({
+      ...GAPPED,
+      chapter: '2',
+      passageIds: ['JHN.2.1', 'JHN.2.2', 'JHN.2.4'],
+      reference: 'John 2:1-2,4',
+    })
+    expect(screen.getByTestId('bible-note-reference')).toHaveTextContent('John 2:1-2,4')
+    expect(screen.queryByTestId('bible-note-saved')).toBeNull()
+  })
+
   it('clears markers when the account changes', async () => {
     const auth = signedInWithNotes()
     serve([single])
