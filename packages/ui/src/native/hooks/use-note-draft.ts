@@ -28,6 +28,8 @@ type StartInput = {
   ranges: readonly BibleReaderVerseRange[]
   title: string
   verses: readonly number[]
+  /** A note marker opened it: read access is enough to open, and Save asks for write. */
+  writeOnSave?: boolean
 }
 
 function accountFrom(
@@ -251,6 +253,7 @@ export function useNoteDraft(options: {
           color: null,
           requestId: newNoteRequestId(),
           account: null,
+          writeOnSave: input.writeOnSave === true,
         },
       })
       return result.flow.status !== 'idle'
@@ -261,6 +264,10 @@ export function useNoteDraft(options: {
   const save = useCallback(async () => {
     const current = flowRef.current
     if (current.status !== 'composing' || current.saving) {
+      return
+    }
+    if (authRef.current?.grantedScopes?.includes('write_notes') !== true) {
+      send({ type: 'save-needs-write' })
       return
     }
     const { draft } = current

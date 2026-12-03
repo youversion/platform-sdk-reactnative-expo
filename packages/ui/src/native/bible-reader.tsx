@@ -127,6 +127,7 @@ const IDLE_NOTE_DRAFT: NoteDraft = {
   color: null,
   requestId: '',
   account: null,
+  writeOnSave: false,
 }
 
 function resolveAuthGate(auth: ReturnType<typeof useYVAuthOptional>): AuthGate {
@@ -600,9 +601,15 @@ export function BibleReader({
     ranges: ReturnType<typeof mergeVerseRanges>
     title: string
     verses: number[]
+    writeOnSave?: boolean
   } | null>(null)
   const startNoteRef = useRef<
-    (input: { ranges: ReturnType<typeof mergeVerseRanges>; title: string; verses: number[] }) => boolean
+    (input: {
+      ranges: ReturnType<typeof mergeVerseRanges>
+      title: string
+      verses: number[]
+      writeOnSave?: boolean
+    }) => boolean
   >(() => false)
 
   const handleVerseSelect = async (next: BibleReaderVerseSelection) => {
@@ -918,6 +925,8 @@ export function BibleReader({
       title: buildVerseReference(bookLabel || book, chapter, [verse], ''),
       // No selection to restore when the drawer closes.
       verses: [],
+      // Reading saved notes needs only read access; Save asks for write.
+      writeOnSave: true,
     }
     setSavedVerse(verse)
     if (verseSelection !== null) {

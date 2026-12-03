@@ -618,6 +618,27 @@ describe('BibleReader saved notes', () => {
     expect(screen.queryByTestId('bible-note-saved')).toBeNull()
   })
 
+  it('opens saved notes with read access alone and asks for write access on Save', async () => {
+    const auth = signedInWithNotes()
+    auth.grantedScopes = ['read_notes']
+    const signIn = jest.fn(async () => undefined)
+    auth.signIn = signIn
+    serve([single])
+    render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
+
+    await user.press(await screen.findByTestId('note-marker-2'))
+    await screen.findByTestId('bible-note-composer')
+    expect(screen.getByTestId('saved-note-single')).toBeTruthy()
+    expect(signIn).not.toHaveBeenCalled()
+
+    await user.type(screen.getByTestId('bible-note-text'), 'Keep me')
+    await user.press(screen.getByTestId('bible-note-save'))
+    await waitFor(() => expect(signIn).toHaveBeenCalledWith({ scopes: ['read_notes', 'write_notes'] }))
+    expect(createNote).not.toHaveBeenCalled()
+    // Sign-in came back without write access, so the typed note is still there to retry.
+    expect(await screen.findByDisplayValue('Keep me')).toBeTruthy()
+  })
+
   it('hands a marker tap off through the action sheet when a selection is open', async () => {
     signedInWithNotes()
     serve([single])
