@@ -29,7 +29,11 @@ import { SavedNoteCard } from './saved-note-card'
 const SWATCH_SIZE = 36
 const SWATCH_GAP = 8
 const ACTIONS_BOTTOM_GAP = 16
-const NOTE_INPUT_MAX_HEIGHT = 200
+const NOTE_INPUT_LINE_HEIGHT = 16
+const NOTE_INPUT_PADDING = 16
+// A long note scrolls inside the field past six lines, so the colours and Save stay in view.
+const NOTE_INPUT_MAX_LINES = 6
+const NOTE_INPUT_MAX_HEIGHT = NOTE_INPUT_MAX_LINES * NOTE_INPUT_LINE_HEIGHT + NOTE_INPUT_PADDING * 2
 const BODY_PADDING = 22
 // The list scrolls under the composer so the input and Save stay on screen.
 const SAVED_LIST_SHARE = 0.45
@@ -242,10 +246,10 @@ const styles = StyleSheet.create({
     minHeight: 48,
     maxHeight: NOTE_INPUT_MAX_HEIGHT,
     borderRadius: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 16,
+    paddingHorizontal: NOTE_INPUT_PADDING,
+    paddingVertical: NOTE_INPUT_PADDING,
     fontSize: 13,
-    lineHeight: 16,
+    lineHeight: NOTE_INPUT_LINE_HEIGHT,
     textAlignVertical: 'top',
   },
   swatches: {
