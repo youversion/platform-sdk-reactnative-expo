@@ -23,6 +23,7 @@ import {
 } from '../../stores/reader-location-store'
 import { withAlpha } from '../../lib/color'
 import { getTokens } from '../../theme'
+import { palette } from '../../theme/palette'
 import { defaultHookOverrides, signedOutAuth } from '../../test-utils/default-hook-overrides'
 import {
   installBibleReaderTestImpls,
@@ -136,6 +137,9 @@ const setupFetch = jest.mocked(global.fetch)
 const defaultFetchImpl = setupFetch.getMockImplementation()
 const darkTokens = getTokens('dark')
 const lightTokens = getTokens('light')
+const capsuleShadow = [
+  { offsetX: 0, offsetY: 3, blurRadius: 16, color: withAlpha(palette.gray28, 0.125) },
+]
 
 function touchEvent() {
   return {
@@ -345,23 +349,21 @@ describe('BibleReader native toolbar', () => {
     expect(row).toMatchObject({
       backgroundColor: darkTokens.background,
       paddingStart: 16,
-      paddingEnd: 8,
+      paddingEnd: 12,
       gap: 8,
     })
     expect(row.paddingHorizontal).toBeUndefined()
     expect(
       StyleSheet.flatten(screen.getByTestId('reader-toolbar-chapter-capsule').props.style),
     ).toMatchObject({
-      backgroundColor: darkTokens.muted,
+      backgroundColor: palette.gray40,
+      boxShadow: capsuleShadow,
     })
-    expect(
-      StyleSheet.flatten(screen.getByTestId('reader-toolbar-chapter-capsule').props.style)
-        .boxShadow,
-    ).toBeUndefined()
     expect(
       StyleSheet.flatten(screen.getByTestId('reader-toolbar-version-capsule').props.style),
     ).toMatchObject({
-      backgroundColor: darkTokens.muted,
+      backgroundColor: palette.gray40,
+      boxShadow: capsuleShadow,
     })
     const search = StyleSheet.flatten(screen.getByTestId('reader-toolbar-search').props.style)
     expect(search).toMatchObject({ width: 44, height: 44 })
@@ -369,25 +371,17 @@ describe('BibleReader native toolbar', () => {
     expect(search.boxShadow).toBeUndefined()
   })
 
-  it('fills chapter and version capsules with canvas white in light', async () => {
-    expect(lightTokens.background).not.toBe(darkTokens.muted)
+  it('fills chapter and version capsules with the Swift button gray in light', async () => {
     installToolbarFetches()
     await renderToolbar(<BibleReader book="JHN" chapter="1" versionId={3034} />, {
       wrapper: defaultWrapper,
     })
 
-    const softShadow = [
-      {
-        offsetX: 0,
-        offsetY: 0,
-        blurRadius: 8,
-        color: withAlpha(lightTokens.foreground, 0.19),
-      },
-    ]
+    const softShadow = capsuleShadow
     expect(
       StyleSheet.flatten(screen.getByTestId('reader-toolbar-chapter-capsule').props.style),
     ).toMatchObject({
-      backgroundColor: lightTokens.background,
+      backgroundColor: palette.gray10,
       flex: 1,
       boxShadow: softShadow,
     })
@@ -403,7 +397,7 @@ describe('BibleReader native toolbar', () => {
     expect(
       StyleSheet.flatten(screen.getByTestId('reader-toolbar-version-capsule').props.style),
     ).toMatchObject({
-      backgroundColor: lightTokens.background,
+      backgroundColor: palette.gray10,
       boxShadow: softShadow,
     })
     const search = StyleSheet.flatten(screen.getByTestId('reader-toolbar-search').props.style)
@@ -454,6 +448,26 @@ describe('BibleReader native toolbar', () => {
     expect(screen.getByTestId('reader-toolbar-version').props.accessibilityLabel).toBe(
       en.changeBibleVersionAriaLabel,
     )
+  })
+
+  it('truncates long book names in the middle so the chapter stays visible', async () => {
+    installToolbarFetches({
+      books: [{ id: 'SNG', title: 'Song of Solomon', chapters: [{ id: '3' }] }],
+    })
+    await renderToolbar(<BibleReader book="SNG" chapter="3" versionId={3034} />, {
+      wrapper: defaultWrapper,
+    })
+
+    const chapterLabel = screen.getByText('Song of Solomon 3')
+    expect(chapterLabel.props.numberOfLines).toBe(1)
+    expect(chapterLabel.props.ellipsizeMode).toBe('middle')
+    expect(StyleSheet.flatten(chapterLabel.props.style)).toMatchObject({
+      fontSize: 15,
+      lineHeight: 20,
+    })
+    const versionLabel = screen.getByText('NIV')
+    expect(versionLabel.props.numberOfLines).toBe(1)
+    expect(versionLabel.props.ellipsizeMode).toBe('middle')
   })
 
   it('shows the full book name on the chapter button', async () => {

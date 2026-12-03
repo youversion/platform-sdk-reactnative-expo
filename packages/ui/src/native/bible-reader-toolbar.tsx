@@ -10,6 +10,7 @@ import { useSdkTranslation } from '../i18n/use-sdk-translation'
 import { withAlpha } from '../lib/color'
 import type { Tokens } from '../theme'
 import { sansFace } from '../theme/fonts'
+import { palette } from '../theme/palette'
 import { AaIcon } from './icons/aa-icon'
 import { ChevronLeftIcon } from './icons/chevron-left-icon'
 import { ChevronRightIcon } from './icons/chevron-right-icon'
@@ -17,11 +18,16 @@ import { MoreIcon } from './icons/more-icon'
 import { PersonIcon } from './icons/person-icon'
 import { SearchIcon } from './icons/search-icon'
 
+// Swift sets the picker labels in `.subheadline` (15/20). Inter ships no
+// semibold face, so bold is the closest registered weight.
+const LABEL_FONT_SIZE = 15
+const LABEL_LINE_HEIGHT = 20
+
 function boldLabelStyle(tokens: Tokens): TextStyle {
   return {
     ...sansFace(tokens.fontFamily.sans, 700),
-    ...tokens.typography.sm,
-    lineHeight: 20,
+    fontSize: LABEL_FONT_SIZE,
+    lineHeight: LABEL_LINE_HEIGHT,
     textAlign: 'center',
   }
 }
@@ -32,7 +38,7 @@ const CHEVRON_HIT = 44
 const CAPSULE_MIN_HEIGHT = 44
 const CAPSULE_GAP = 8
 const TOOLBAR_PADDING_START = 16
-const TOOLBAR_PADDING_END = 8
+const TOOLBAR_PADDING_END = 12
 const MENU_ICON_SIZE = 20
 const TOOLBAR_ICON_SIZE = 24
 const MORE_HIT = 44
@@ -61,28 +67,31 @@ function MenuRow({
   )
 }
 
-function capsuleShadow(tokens: Tokens): BoxShadowValue {
-  return {
-    offsetX: 0,
-    offsetY: 0,
-    blurRadius: 8,
-    color: withAlpha(tokens.foreground, 0.19),
+/**
+ * Matches Swift's `ReaderNavigationCapsule`: `readerDropShadowColor` (#777777 at 50%)
+ * at a further 25%, radius 8, y 3. SwiftUI's radius is half a CSS blur radius.
+ */
+const CAPSULE_SHADOW: BoxShadowValue = Object.freeze({
+  offsetX: 0,
+  offsetY: 3,
+  blurRadius: 16,
+  color: withAlpha(palette.gray28, 0.125),
+})
+
+/** Swift's `readerButtonPrimaryColor`: #edebeb light, #353333 dark. */
+function capsuleFill(theme: Theme): string {
+  if (theme === 'dark') {
+    return palette.gray40
   }
+  return palette.gray10
 }
 
 function capsuleStyle(tokens: Tokens, theme: Theme): ViewStyle {
-  let backgroundColor = tokens.background
-  if (theme === 'dark') {
-    backgroundColor = tokens.muted
-  }
-  const style: ViewStyle = {
-    backgroundColor,
+  return {
+    backgroundColor: capsuleFill(theme),
     borderRadius: tokens.radius.full,
+    boxShadow: [CAPSULE_SHADOW],
   }
-  if (theme === 'light') {
-    style.boxShadow = [capsuleShadow(tokens)]
-  }
-  return style
 }
 
 function capsuleClipStyle(tokens: Tokens): ViewStyle {
@@ -138,6 +147,7 @@ function ChapterContent({
       <Button.Text
         maxFontSizeMultiplier={READER_BAR_MAX_FONT_SCALE}
         numberOfLines={1}
+        ellipsizeMode="middle"
         style={bold}
       >
         {`${bookLabel} ${chapter}`}
@@ -146,11 +156,7 @@ function ChapterContent({
   }
 
   return (
-    <Button.Text
-      maxFontSizeMultiplier={READER_BAR_MAX_FONT_SCALE}
-      numberOfLines={1}
-      style={bold}
-    >
+    <Button.Text maxFontSizeMultiplier={READER_BAR_MAX_FONT_SCALE} numberOfLines={1} style={bold}>
       {chapter}
     </Button.Text>
   )
@@ -178,6 +184,7 @@ function VersionContent({
     <Button.Text
       maxFontSizeMultiplier={READER_BAR_MAX_FONT_SCALE}
       numberOfLines={1}
+      ellipsizeMode="middle"
       style={boldLabelStyle(tokens)}
     >
       {label}
@@ -419,14 +426,14 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     minWidth: 0,
     minHeight: CAPSULE_MIN_HEIGHT,
-    paddingHorizontal: 8,
+    paddingHorizontal: 0,
   },
   version: {
     flexShrink: 1,
     maxWidth: 96,
     minWidth: 44,
     minHeight: CAPSULE_MIN_HEIGHT,
-    paddingHorizontal: 16,
+    paddingHorizontal: 8,
   },
   menu: {
     width: 220,
