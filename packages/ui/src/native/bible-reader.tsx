@@ -875,6 +875,14 @@ export function BibleReader({
       }),
     [verseActions, swatches, authGate],
   )
+  // Yielded, not displaced. A prompt that takes over the sheet host would fire
+  // this sheet's `onClose`, which clears the selection the prompt's answer needs.
+  // An empty row shows no sheet (Swift); selection still reaches `onVerseSelect`.
+  const verseSheetOpen =
+    verseSelection !== null &&
+    verseActionItems.length > 0 &&
+    renderedPrompt.kind === 'none' &&
+    !highlightPermissionFlow.isConfirming
 
   const handleSavePress = () => {
     if (pendingCustomActionRef.current !== null || pendingSaveRef.current !== null) {
@@ -927,11 +935,15 @@ export function BibleReader({
       writeOnSave: true,
     }
     setSavedVerse(verse)
-    if (verseSelection !== null) {
+    if (verseSheetOpen) {
       // Same hand-off as Save: the composer opens once the verse sheet has closed.
       pendingSaveRef.current = input
       closeVerseActions()
       return
+    }
+    // A sheet that never opened never fires `onClosed`, so start the draft now.
+    if (verseSelection !== null) {
+      closeVerseActions()
     }
     if (!notes.start(input)) {
       setSavedVerse(null)
@@ -1101,16 +1113,7 @@ export function BibleReader({
       )}
       {Platform.OS !== 'web' && (
         <BibleVerseActionSheet
-          // Yielded, not displaced. A prompt that takes over the sheet host
-          // would fire this sheet's `onClose`, which clears the selection the
-          // prompt's own answer still needs.
-          // An empty row shows no sheet (Swift); selection still reaches `onVerseSelect`.
-          isOpen={
-            verseSelection !== null &&
-            verseActionItems.length > 0 &&
-            renderedPrompt.kind === 'none' &&
-            !highlightPermissionFlow.isConfirming
-          }
+          isOpen={verseSheetOpen}
           reference={verseSelection?.reference ?? ''}
           items={verseActionItems}
           swatches={swatches}

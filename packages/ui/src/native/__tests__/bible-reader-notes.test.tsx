@@ -652,6 +652,20 @@ describe('BibleReader saved notes', () => {
     expect(screen.getByTestId('saved-note-single')).toBeTruthy()
   })
 
+  it('opens a marker tap at once when an empty action row shows no sheet', async () => {
+    signedInWithNotes()
+    serve([single])
+    render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} verseActions={[]} />, {
+      wrapper,
+    })
+    await user.press(screen.getByTestId('trigger-verse-select'))
+    expect(screen.queryByTestId('bible-verse-action-sheet')).toBeNull()
+
+    await user.press(await screen.findByTestId('note-marker-2'))
+    await screen.findByTestId('bible-note-composer')
+    expect(screen.getByTestId('saved-note-single')).toBeTruthy()
+  })
+
   it('clears markers when the account changes', async () => {
     const auth = signedInWithNotes()
     serve([single])
