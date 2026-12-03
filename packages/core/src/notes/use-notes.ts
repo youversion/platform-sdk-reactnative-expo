@@ -13,7 +13,7 @@ export function useNotes(): UseNotesResult {
     [appKey, apiHost, installationId],
   )
   const overridden = override?.()
-  // An override (tests, previews) still raises the signal, so readers refresh the same way.
+  // An override (tests, previews) still raises the signal.
   const wrapped = useMemo(
     () => (overridden === undefined ? undefined : withNotesChanges(overridden)),
     [overridden],

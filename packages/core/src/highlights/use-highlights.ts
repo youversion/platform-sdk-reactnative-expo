@@ -435,8 +435,7 @@ function useHighlightsImplementation(
   const inFlightRef = useRef<Promise<void> | null>(null)
   const fetchSeqRef = useRef(0)
 
-  // `force` starts a fresh GET instead of joining one in flight: a GET sent before
-  // a note write can answer with the colors that write replaced.
+  // `force` skips joining an in-flight GET, which may predate a note write.
   const runFetch = useCallback((force = false): Promise<void> => {
     // The app never asked for `highlights`, so a GET could only ever 403.
     // Deliberately does not clear `isRefreshing`: the exposed value is derived
@@ -485,7 +484,6 @@ function useHighlightsImplementation(
         if (identityRef.current.key !== captured.key) {
           return
         }
-        // A later GET for this identity owns the answer; this one may predate a write.
         if (fetchSeqRef.current !== seq) {
           return
         }
@@ -522,8 +520,7 @@ function useHighlightsImplementation(
 
   const refresh = useCallback((): Promise<void> => runFetch(), [runFetch])
 
-  // A note write can create, recolor, or clear a highlight, so re-fetch past any
-  // GET already in flight. Paint stays until the answer lands.
+  // A note can add, recolor, or clear a highlight.
   useEffect(() => {
     if (!live) {
       return

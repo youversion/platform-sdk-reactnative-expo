@@ -672,7 +672,6 @@ export function BibleReader({
   })
   startNoteRef.current = notes.start
 
-  // Saved notes for this chapter: markers on their verses, and the drawer's list.
   const chapterNotes = useChapterNotes({
     scope: currentScope,
     enabled: Platform.OS !== 'web' && authGate !== 'unconfigured',
@@ -925,7 +924,6 @@ export function BibleReader({
       title: buildVerseReference(bookLabel || book, chapter, [verse], ''),
       // No selection to restore when the drawer closes.
       verses: [],
-      // Reading saved notes needs only read access; Save asks for write.
       writeOnSave: true,
     }
     setSavedVerse(verse)

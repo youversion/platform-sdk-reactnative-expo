@@ -20,9 +20,8 @@ type Loaded = { key: string; notes: readonly Note[] }
 const EMPTY: readonly Note[] = []
 
 /**
- * Every saved note that touches the chapter, for indicators and the drawer. A refresh
- * keeps the last good list; a new chapter, version, or account starts empty, and lost
- * read access clears it.
+ * Every saved note touching the chapter. A refresh keeps the last good list; a new
+ * chapter, version, or account starts empty, and lost read access clears it.
  */
 export function useChapterNotes(options: {
   scope: NoteChapterScope
@@ -102,7 +101,7 @@ export function useChapterNotes(options: {
   }, [userId, versionId, book, chapter])
 
   useEffect(() => {
-    // Leaving drops the list, so coming back cannot flash notes the reload may not confirm.
+    // Dropped on leaving, so returning cannot flash a stale list.
     setLoaded((current) => (current === null || current.key === key ? current : null))
     void load()
   }, [key, load])

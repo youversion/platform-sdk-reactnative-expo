@@ -91,10 +91,7 @@ function noteTime(note: Note): number {
   return Number.isNaN(time) ? 0 : time
 }
 
-/**
- * A readable label for a note's passage id: `JHN.3.16-18+JHN.3.20` reads "John 3:16-18, 20".
- * Parts in another book keep their id; the chapter-scoped list rarely holds one.
- */
+/** `JHN.3.16-18+JHN.3.20` reads "John 3:16-18, 20". Parts in another book keep their id. */
 export function formatNotePassage(passageId: string, book: string, bookName: string): string {
   const code = book.toUpperCase()
   let lastChapter: number | null = null

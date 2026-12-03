@@ -22,10 +22,7 @@ export type NoteDraft = {
   requestId: string
   /** Null until sign-in binds it. A bound draft dies when this account leaves. */
   account: NoteAccount | null
-  /**
-   * Opened from a note marker: it opens with read access alone, so the saved notes can be read,
-   * and asks for `write_notes` only on Save, as Swift and Kotlin do.
-   */
+  /** Opened from a note marker: opens with read access, and Save asks for `write_notes`. */
   writeOnSave: boolean
 }
 
@@ -252,7 +249,7 @@ export function noteFlowReducer(
       return keep({ ...flow, saving: true, saveError: false })
     }
     case 'save-needs-write': {
-      // Park the draft, text included, while sign-in asks for write access; a grant reopens it.
+      // Park the draft while sign-in asks for write access.
       if (flow.status !== 'composing' || flow.saving) {
         return keep(flow)
       }

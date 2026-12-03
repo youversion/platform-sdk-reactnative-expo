@@ -66,8 +66,8 @@ export type BibleTextViewNativeProps = {
   /** A marker's tap. Wins over `onVerseSelect` where the two overlap. */
   onVerseIndicatorPress?: (target: VerseIndicatorTarget) => void
   /**
-   * Swift's `onNoteIndicatorPress`. Setting it loads the user's notes for the chapter and
-   * marks each noted verse, replacing `verseIndicatorStyle` and `onVerseIndicatorPress`.
+   * Loads the user's notes and marks noted verses.
+   * Replaces `verseIndicatorStyle` and `onVerseIndicatorPress`.
    */
   onNoteIndicatorPress?: (target: VerseIndicatorTarget, notes: readonly Note[]) => void
 }
@@ -151,7 +151,6 @@ export function BibleTextViewNative({
     [drawNotes, parsedBlocks, showVerseNumbers],
   )
   const loaded = load.passage
-  // The target carries the rendered passage's scope, so a note matches what is on screen.
   const resolver = useMemo<VerseIndicatorStyleResolver | undefined>(() => {
     if (!noteMode) {
       return verseIndicatorStyle

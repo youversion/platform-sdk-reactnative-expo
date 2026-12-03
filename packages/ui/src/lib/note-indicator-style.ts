@@ -2,10 +2,6 @@ import type { Tokens } from '../theme/tokens'
 import type { VerseIndicatorStyle } from '../types/verse-hook-types'
 import { withAlpha } from './color'
 
-/**
- * Swift's note marker: translucent blue on plain text, a quiet neutral over a highlight so
- * the highlight color still reads. The hit area scales with the type, as in Swift.
- */
 export function noteIndicatorStyle(options: {
   tokens: Tokens
   highlighted: boolean

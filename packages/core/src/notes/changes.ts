@@ -1,7 +1,6 @@
 /**
- * Raised after a successful create, update, or delete, so readers reload their
- * note indicators and re-fetch highlights a colored note may have painted.
- * Module-wide like the drain signals: a write anywhere invalidates every reader.
+ * Raised after a successful create, update, or delete. Module-wide, like the drain
+ * signals: a write anywhere refreshes every reader's indicators and highlights.
  */
 export type NotesChange = {
   type: 'create' | 'update' | 'delete'
@@ -19,10 +18,8 @@ export function onNotesChanged(listener: NotesChangeListener): () => void {
   }
 }
 
-/**
- * A throwing listener must not fail a write the server already accepted, or starve the
- * listeners after it. Its error is logged, since a rethrow would crash a release build.
- */
+// A throwing listener must not fail an accepted write or skip the rest. Logged, not
+// rethrown, because a rethrow crashes a release build.
 export function notifyNotesChanged(change: NotesChange): void {
   for (const listener of listeners) {
     try {

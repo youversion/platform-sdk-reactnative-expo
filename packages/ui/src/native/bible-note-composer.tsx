@@ -31,11 +31,9 @@ const SWATCH_GAP = 8
 const ACTIONS_BOTTOM_GAP = 16
 const NOTE_INPUT_LINE_HEIGHT = 16
 const NOTE_INPUT_PADDING = 16
-// A long note scrolls inside the field past six lines, so the colours and Save stay in view.
 const NOTE_INPUT_MAX_LINES = 6
 const NOTE_INPUT_MAX_HEIGHT = NOTE_INPUT_MAX_LINES * NOTE_INPUT_LINE_HEIGHT + NOTE_INPUT_PADDING * 2
 const BODY_PADDING = 22
-// The list scrolls under the composer so the input and Save stay on screen.
 const SAVED_LIST_SHARE = 0.45
 
 export type SavedNoteItem = { note: Note; passage: string }
@@ -278,7 +276,6 @@ const styles = StyleSheet.create({
   saved: {
     gap: 4,
   },
-  // Full-bleed across the sheet, as in the design: undoes the body's side padding.
   divider: {
     height: StyleSheet.hairlineWidth,
     marginHorizontal: -BODY_PADDING,
@@ -288,14 +285,12 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 20,
   },
-  // Runs edge to edge with the padding inside, so the cards' shadows are not clipped.
   savedScroll: {
     marginHorizontal: -BODY_PADDING,
   },
   savedList: {
     gap: 16,
     paddingHorizontal: BODY_PADDING,
-    // Room for the card shadow's blur above the first card and below the last.
     paddingVertical: 14,
   },
   saveText: {

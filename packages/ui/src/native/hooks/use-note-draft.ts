@@ -28,7 +28,6 @@ type StartInput = {
   ranges: readonly BibleReaderVerseRange[]
   title: string
   verses: readonly number[]
-  /** A note marker opened it: read access is enough to open, and Save asks for write. */
   writeOnSave?: boolean
 }
 
@@ -103,7 +102,7 @@ export function useNoteDraft(options: {
     const result = noteFlowReducer(previous, event, newNoteRequestId)
     flowRef.current = result.flow
     setFlow(result.flow)
-    // A draft opened from a note marker had no selection, so there is nothing to put back.
+    // A marker draft had no selection to put back.
     if (
       result.restoreVerses !== null &&
       result.restoreVerses.length > 0 &&
@@ -300,7 +299,7 @@ export function useNoteDraft(options: {
       if (draft.color !== null) {
         body.color = draft.color
       }
-      // `useNotes` raises the notes-changed signal, which re-fetches highlights and indicators.
+      // Raises notes-changed, which refreshes highlights and indicators.
       await notes.create(token.token, body)
       send({ type: 'save-succeeded', requestId: draft.requestId })
     } catch (error) {

@@ -15,10 +15,10 @@ import { NoteVisibilityPill } from './note-visibility-pill'
 
 const DOT_SIZE = 8
 const CONTENT_LINES = 6
-// Stands in for the passage so the localized sentence can be split around it and the passage set bold.
+// Splits the localized sentence around the passage so it can be set bold.
 const PASSAGE_MARK = ''
 
-/** A saved note in the drawer, laid out as the Figma frame. Display-only; editing lands with its own ticket. */
+/** A saved note in the drawer. Display-only; editing is a separate ticket. */
 export function SavedNoteCard({
   note,
   passage,
@@ -60,7 +60,7 @@ export function SavedNoteCard({
           <Text numberOfLines={expanded ? undefined : CONTENT_LINES} style={[styles.content, regular]}>
             {note.content}
           </Text>
-          {/* An unclamped copy counts the lines; Android's onTextLayout only reports the visible ones. */}
+          {/* An unclamped copy counts lines; Android's onTextLayout reports only visible ones. */}
           <Text
             testID={`saved-note-measure-${note.id}`}
             accessibilityElementsHidden
@@ -74,7 +74,7 @@ export function SavedNoteCard({
             {note.content}
           </Text>
           {overflows ? (
-            // The card reads the whole note to a screen reader, so the toggle is for sighted users.
+            // Hidden from screen readers, which already get the whole note.
             <Pressable
               testID={`saved-note-toggle-${note.id}`}
               accessibilityElementsHidden
@@ -116,7 +116,6 @@ export function SavedNoteCard({
   )
 }
 
-// A lifted white card on the sheet. Dark has no luminance for a shadow, so it steps the fill up instead.
 function surfaceStyle(tokens: Tokens, theme: Theme): ViewStyle {
   if (theme === 'dark') {
     return { backgroundColor: tokens.card }
