@@ -1,6 +1,6 @@
 import type { AuthContextValue, Highlight } from '@youversion/platform-react-native-expo-core'
 import { renderHook } from '@testing-library/react-native'
-import type { ReactNode } from 'react'
+import type { ComponentType, ReactNode } from 'react'
 
 import { INTER_FONT, UNTITLED_SERIF_FONT } from '../../../lib/reader-fonts'
 import { YouVersionProvider } from '../../youversion-provider'
@@ -160,20 +160,34 @@ describe('usePassageStyle host fontFamily', () => {
   })
 })
 
+type RetentionProps = {
+  isCurrent: boolean
+  highlights: readonly Highlight[]
+  background?: string
+}
+
+function renderRetention(
+  hookWrapper: ComponentType<{ children: ReactNode }> = wrapper,
+  initialProps: RetentionProps = { isCurrent: true, highlights: [...JOHN_3_16] },
+) {
+  return renderHook(
+    (props: RetentionProps) =>
+      usePassageStyle({
+        passage: CHAPTER_THREE,
+        highlights: props.highlights,
+        fontSize: 16,
+        lineMultiple: 1.5,
+        fontFamily: undefined,
+        background: props.background,
+        isCurrent: props.isCurrent,
+      }),
+    { wrapper: hookWrapper, initialProps },
+  )
+}
+
 describe('usePassageStyle highlight retention', () => {
   it('reuses retained server colors while the outgoing passage is dimmed', () => {
-    const { result, rerender } = renderHook(
-      (props: { isCurrent: boolean; highlights: readonly Highlight[] }) =>
-        usePassageStyle({
-          passage: CHAPTER_THREE,
-          highlights: props.highlights,
-          fontSize: 16,
-          lineMultiple: 1.5,
-          fontFamily: undefined,
-          isCurrent: props.isCurrent,
-        }),
-      { wrapper, initialProps: { isCurrent: true, highlights: [...JOHN_3_16] } },
-    )
+    const { result, rerender } = renderRetention()
 
     expect(result.current.paint.get(16)?.background).toBe('#fffe00')
 
@@ -183,45 +197,17 @@ describe('usePassageStyle highlight retention', () => {
   })
 
   it('clears paint immediately when highlights drop off the current passage', () => {
-    const { result, rerender } = renderHook(
-      (props: { highlights: readonly Highlight[] }) =>
-        usePassageStyle({
-          passage: CHAPTER_THREE,
-          highlights: props.highlights,
-          fontSize: 16,
-          lineMultiple: 1.5,
-          fontFamily: undefined,
-          isCurrent: true,
-        }),
-      { wrapper, initialProps: { highlights: [...JOHN_3_16] } },
-    )
+    const { result, rerender } = renderRetention()
 
     expect(result.current.paint.size).toBe(1)
 
-    rerender({ highlights: [] })
+    rerender({ isCurrent: true, highlights: [] })
 
     expect(result.current.paint.size).toBe(0)
   })
 
   it('keeps the outgoing chapter paint across multiple incoming highlight scopes while dimmed', () => {
-    const { result, rerender } = renderHook(
-      (props: { isCurrent: boolean; highlights: readonly Highlight[] }) =>
-        usePassageStyle({
-          passage: CHAPTER_THREE,
-          highlights: props.highlights,
-          fontSize: 16,
-          lineMultiple: 1.5,
-          fontFamily: undefined,
-          isCurrent: props.isCurrent,
-        }),
-      {
-        wrapper,
-        initialProps: {
-          isCurrent: true,
-          highlights: [...JOHN_3_16],
-        },
-      },
-    )
+    const { result, rerender } = renderRetention()
 
     expect(result.current.paint.get(16)?.background).toBe('#fffe00')
 
@@ -238,23 +224,11 @@ describe('usePassageStyle highlight retention', () => {
   })
 
   it('re-derives highlight paint when the background changes on a dimmed passage in dark mode', () => {
-    const darkWrapper = youVersionProviderWrapper('dark')
-    const { result, rerender } = renderHook(
-      (props: { background?: string; highlights: readonly Highlight[]; isCurrent: boolean }) =>
-        usePassageStyle({
-          passage: CHAPTER_THREE,
-          highlights: props.highlights,
-          fontSize: 16,
-          lineMultiple: 1.5,
-          fontFamily: undefined,
-          background: props.background,
-          isCurrent: props.isCurrent,
-        }),
-      {
-        wrapper: darkWrapper,
-        initialProps: { isCurrent: true, background: '#111111', highlights: [...JOHN_3_16] },
-      },
-    )
+    const { result, rerender } = renderRetention(youVersionProviderWrapper('dark'), {
+      isCurrent: true,
+      background: '#111111',
+      highlights: [...JOHN_3_16],
+    })
 
     const before = result.current.paint.get(16)
     expect(before).toBeDefined()
@@ -275,18 +249,7 @@ describe('usePassageStyle highlight retention', () => {
       }),
     )
 
-    const { result, rerender } = renderHook(
-      (props: { isCurrent: boolean; highlights: readonly Highlight[] }) =>
-        usePassageStyle({
-          passage: CHAPTER_THREE,
-          highlights: props.highlights,
-          fontSize: 16,
-          lineMultiple: 1.5,
-          fontFamily: undefined,
-          isCurrent: props.isCurrent,
-        }),
-      { wrapper: auth.Wrapper, initialProps: { isCurrent: true, highlights: [...JOHN_3_16] } },
-    )
+    const { result, rerender } = renderRetention(auth.Wrapper)
 
     expect(result.current.paint.get(16)?.background).toBe('#fffe00')
 
@@ -308,18 +271,7 @@ describe('usePassageStyle highlight retention', () => {
       }),
     )
 
-    const { result, rerender } = renderHook(
-      (props: { isCurrent: boolean; highlights: readonly Highlight[] }) =>
-        usePassageStyle({
-          passage: CHAPTER_THREE,
-          highlights: props.highlights,
-          fontSize: 16,
-          lineMultiple: 1.5,
-          fontFamily: undefined,
-          isCurrent: props.isCurrent,
-        }),
-      { wrapper: auth.Wrapper, initialProps: { isCurrent: true, highlights: [...JOHN_3_16] } },
-    )
+    const { result, rerender } = renderRetention(auth.Wrapper)
 
     rerender({ isCurrent: false, highlights: [] })
     expect(result.current.paint.get(16)?.background).toBe('#fffe00')
@@ -345,18 +297,7 @@ describe('usePassageStyle highlight retention', () => {
       }),
     )
 
-    const { result, rerender } = renderHook(
-      (props: { isCurrent: boolean; highlights: readonly Highlight[] }) =>
-        usePassageStyle({
-          passage: CHAPTER_THREE,
-          highlights: props.highlights,
-          fontSize: 16,
-          lineMultiple: 1.5,
-          fontFamily: undefined,
-          isCurrent: props.isCurrent,
-        }),
-      { wrapper: auth.Wrapper, initialProps: { isCurrent: true, highlights: [...JOHN_3_16] } },
-    )
+    const { result, rerender } = renderRetention(auth.Wrapper)
 
     rerender({ isCurrent: false, highlights: [] })
     expect(result.current.paint.get(16)?.background).toBe('#fffe00')
@@ -375,18 +316,7 @@ describe('usePassageStyle highlight retention', () => {
     })
     const auth = authWrapper(signedIn)
 
-    const { result, rerender } = renderHook(
-      (props: { isCurrent: boolean; highlights: readonly Highlight[] }) =>
-        usePassageStyle({
-          passage: CHAPTER_THREE,
-          highlights: props.highlights,
-          fontSize: 16,
-          lineMultiple: 1.5,
-          fontFamily: undefined,
-          isCurrent: props.isCurrent,
-        }),
-      { wrapper: auth.Wrapper, initialProps: { isCurrent: true, highlights: [...JOHN_3_16] } },
-    )
+    const { result, rerender } = renderRetention(auth.Wrapper)
 
     rerender({ isCurrent: false, highlights: [] })
     expect(result.current.paint.get(16)?.background).toBe('#fffe00')
@@ -408,21 +338,7 @@ describe('usePassageStyle highlight retention', () => {
     })
 
     const teardownAuth = authWrapper(coldStart)
-    const teardown = renderHook(
-      (props: { isCurrent: boolean; highlights: readonly Highlight[] }) =>
-        usePassageStyle({
-          passage: CHAPTER_THREE,
-          highlights: props.highlights,
-          fontSize: 16,
-          lineMultiple: 1.5,
-          fontFamily: undefined,
-          isCurrent: props.isCurrent,
-        }),
-      {
-        wrapper: teardownAuth.Wrapper,
-        initialProps: { isCurrent: true, highlights: [...JOHN_3_16] },
-      },
-    )
+    const teardown = renderRetention(teardownAuth.Wrapper)
     teardown.rerender({ isCurrent: false, highlights: [] })
     expect(teardown.result.current.paint.get(16)?.background).toBe('#fffe00')
     teardownAuth.setAuth(signedOutAuth())
@@ -430,21 +346,7 @@ describe('usePassageStyle highlight retention', () => {
     expect(teardown.result.current.paint.size).toBe(0)
 
     const settleAuth = authWrapper(coldStart)
-    const settle = renderHook(
-      (props: { isCurrent: boolean; highlights: readonly Highlight[] }) =>
-        usePassageStyle({
-          passage: CHAPTER_THREE,
-          highlights: props.highlights,
-          fontSize: 16,
-          lineMultiple: 1.5,
-          fontFamily: undefined,
-          isCurrent: props.isCurrent,
-        }),
-      {
-        wrapper: settleAuth.Wrapper,
-        initialProps: { isCurrent: true, highlights: [...JOHN_3_16] },
-      },
-    )
+    const settle = renderRetention(settleAuth.Wrapper)
     settle.rerender({ isCurrent: false, highlights: [] })
     settleAuth.setAuth(
       signedOutAuth({

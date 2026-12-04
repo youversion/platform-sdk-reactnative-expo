@@ -97,6 +97,17 @@ function sameColors(a: ServerColors, b: ServerColors): boolean {
   return true
 }
 
+function authIdentityKey(auth: ReturnType<typeof useYVAuthOptional>): string {
+  if (auth === null) {
+    return ''
+  }
+  const userId = auth.userInfo?.id ?? null
+  if (userId !== null) {
+    return `user:${userId}`
+  }
+  return auth.isAuthenticated ? 'auth-anonymous' : 'signed-out'
+}
+
 export type PassageStyle = {
   look: PassageLook
   /** Verse to fill, scoped to `passage`. */
@@ -155,16 +166,7 @@ export function usePassageStyle({
     [fontSize, lineMultiple, rtl, isSans, hostFamily, tokens, serifFaceFor, ink, background],
   )
 
-  const auth = useYVAuthOptional()
-  const userId = auth?.userInfo?.id ?? null
-  const authKey =
-    auth === null
-      ? ''
-      : userId !== null
-        ? `user:${userId}`
-        : auth.isAuthenticated
-          ? 'auth-anonymous'
-          : 'signed-out'
+  const authKey = authIdentityKey(useYVAuthOptional())
 
   const liveColors = useMemo((): ServerColors | null => {
     if (passage === null || !isCurrent) {
@@ -195,16 +197,12 @@ export function usePassageStyle({
     setRetained(null)
   }
 
-  const colors =
-    passage === null
-      ? null
-      : liveColors !== null
-        ? retainedMatchesLive
-          ? retained.colors
-          : liveColors
-        : retainedMatchesPassage
-          ? retained.colors
-          : null
+  let colors: ServerColors | null = null
+  if (liveColors !== null) {
+    colors = retainedMatchesLive ? retained.colors : liveColors
+  } else if (retainedMatchesPassage) {
+    colors = retained.colors
+  }
 
   // Scoped to the rendered passage: the old one stays up while the next one loads.
   const paint = useMemo(() => {
