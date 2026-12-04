@@ -32,6 +32,9 @@ function parsePoint(text: string, fallback: Point | null): Point | null {
 export function noteSpansInChapter(passageId: string, scope: NoteChapterScope): VerseSpan[] {
   const book = scope.book.toUpperCase()
   const chapter = Number(scope.chapter)
+  if (!Number.isInteger(chapter)) {
+    return []
+  }
   const spans: VerseSpan[] = []
   for (const part of passageId.split('+')) {
     const [fromText, toText, extra] = part.trim().split('-')

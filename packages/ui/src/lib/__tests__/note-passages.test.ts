@@ -45,6 +45,10 @@ describe('noteSpansInChapter', () => {
       expect(noteSpansInChapter(passageId, scope)).toEqual([])
     },
   )
+
+  it('covers nothing in an intro chapter', () => {
+    expect(noteSpansInChapter('JHN.3.16', { ...scope, chapter: 'INTRO' })).toEqual([])
+  })
 })
 
 describe('notesForVerse', () => {
