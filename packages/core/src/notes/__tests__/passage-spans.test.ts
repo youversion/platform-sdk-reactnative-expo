@@ -24,6 +24,10 @@ describe('passageSpansInChapter', () => {
     expect(passageSpansInChapter('JHN.4.16+GEN.3.16', 'JHN', 3)).toEqual([])
   })
 
+  it('covers nothing when the chapter is not a number, such as an intro', () => {
+    expect(passageSpansInChapter('JHN.3.16', 'JHN', Number('INTRO'))).toEqual([])
+  })
+
   it('returns null when a part in the book cannot be read', () => {
     expect(passageSpansInChapter('JHN.3.abc', 'JHN', 3)).toBeNull()
     expect(passageSpansInChapter('JHN.3.1-2-3', 'JHN', 3)).toBeNull()

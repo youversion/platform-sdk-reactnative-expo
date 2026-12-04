@@ -32,6 +32,9 @@ export function passageSpansInChapter(
   book: string,
   chapter: number,
 ): VerseSpan[] | null {
+  if (!Number.isInteger(chapter)) {
+    return []
+  }
   const code = book.toUpperCase()
   const spans: VerseSpan[] = []
   for (const part of passageId.split('+')) {
