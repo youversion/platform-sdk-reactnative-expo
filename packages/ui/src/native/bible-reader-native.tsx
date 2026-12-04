@@ -151,6 +151,7 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
     direction: versionDirection,
     ink,
     background,
+    isCurrent,
   })
 
   // ---- Selection ----

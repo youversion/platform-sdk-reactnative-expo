@@ -1,5 +1,9 @@
-import { deriveServerColors, type Highlight } from '@youversion/platform-react-native-expo-core'
-import { useMemo } from 'react'
+import {
+  deriveServerColors,
+  type Highlight,
+  type ServerColors,
+} from '@youversion/platform-react-native-expo-core'
+import { useMemo, useState } from 'react'
 
 import { useTheme } from '../../hooks/use-theme'
 import { useTokens } from '../../hooks/use-tokens'
@@ -71,6 +75,25 @@ export type PassageStyleInput = {
   ink?: string
   /** `#rrggbb` under the text. Highlight covers paint it. Defaults to the scheme's background. */
   background?: string
+  /** False while an outgoing passage stays on screen during navigation. Default true. */
+  isCurrent?: boolean
+}
+
+function sameColors(a: ServerColors, b: ServerColors): boolean {
+  if (a === b) {
+    return true
+  }
+  const aKeys = Object.keys(a)
+  if (aKeys.length !== Object.keys(b).length) {
+    return false
+  }
+  for (const key of aKeys) {
+    const verse = Number(key)
+    if (a[verse] !== b[verse]) {
+      return false
+    }
+  }
+  return true
 }
 
 export type PassageStyle = {
@@ -89,6 +112,7 @@ export function usePassageStyle({
   direction,
   ink: inkOverride,
   background: backgroundOverride,
+  isCurrent = true,
 }: PassageStyleInput): PassageStyle {
   const theme = useTheme()
   const tokens = useTokens()
@@ -130,18 +154,44 @@ export function usePassageStyle({
     [fontSize, lineMultiple, rtl, isSans, hostFamily, tokens, serifFaceFor, ink, background],
   )
 
-  // Scoped to the rendered passage: the old one stays up while the next one loads.
-  const paint = useMemo(() => {
-    if (passage === null) {
-      return new Map<number, HighlightPaint>()
+  const liveColors = useMemo((): ServerColors | null => {
+    if (passage === null || !isCurrent) {
+      return null
     }
-    const colors = deriveServerColors(Array.isArray(highlights) ? highlights : [], {
+    return deriveServerColors(Array.isArray(highlights) ? highlights : [], {
       versionId: passage.versionId,
       book: passage.book,
       chapter: passage.chapter,
     })
-    const byColor = new Map<string, HighlightPaint>()
+  }, [highlights, isCurrent, passage])
+
+  const [retained, setRetained] = useState<{ key: string; colors: ServerColors } | null>(null)
+  const retainedMatchesPassage =
+    passage !== null && retained !== null && retained.key === passage.key
+  const retainedMatchesLive =
+    retainedMatchesPassage && liveColors !== null && sameColors(retained.colors, liveColors)
+  if (passage !== null && liveColors !== null && !retainedMatchesLive) {
+    setRetained({ key: passage.key, colors: liveColors })
+  }
+
+  const colors =
+    passage === null
+      ? null
+      : liveColors !== null
+        ? retainedMatchesLive
+          ? retained.colors
+          : liveColors
+        : retainedMatchesPassage
+          ? retained.colors
+          : null
+
+  // Scoped to the rendered passage: the old one stays up while the next one loads.
+  const paint = useMemo(() => {
     const map = new Map<number, HighlightPaint>()
+    if (colors === null) {
+      return map
+    }
+    const byColor = new Map<string, HighlightPaint>()
     for (const [verse, color] of Object.entries(colors)) {
       const fill =
         byColor.get(color) ?? highlightPaint(color, theme, background, tokens.primaryForeground)
@@ -149,7 +199,7 @@ export function usePassageStyle({
       map.set(Number(verse), fill)
     }
     return map
-  }, [highlights, passage, theme, background, tokens.primaryForeground])
+  }, [background, colors, theme, tokens.primaryForeground])
 
   return { look, paint }
 }
