@@ -351,7 +351,7 @@ Pass the access token from `useYVAuth().getAccessToken()`. Reads need the `read_
 
 `list` accepts `version_id`, `passage_id`, `page_size` (1–99), and `page_token`. `version_id` is sent as `bible_id`. An empty page can still include `next_page_token`. Keep the same filters when you follow that token. A 204 is an empty page. A page of notes uses `NotePage`: `{ data, next_page_token }`.
 
-`create` sends the `request_id` you pass. Reuse that same UUID to retry the same note. `update` changes only the fields you pass. Pass `null` to clear `title`, `color`, `passage`, `language_tag`, or `tags`. Omit a field to leave it as it is. `color` is six hex digits without `#`. Writes send it lowercase. A read keeps the case the API returned.
+`create` sends the `request_id` you pass. Reuse that same UUID to retry the same note. `content` may be empty when the note has a `passage`, which saves the passage without note text. `update` changes only the fields you pass. Pass `null` to clear `title`, `color`, `passage`, `language_tag`, or `tags`. Omit a field to leave it as it is. `color` is six hex digits without `#`. Writes send it lowercase. A read keeps the case the API returned.
 
 A missing token throws before the request. A bad id, color, page size, or empty update throws before the request. A deleted note's next read throws, and that error's HTTP status is 404.
 
