@@ -292,6 +292,8 @@ export function BibleNoteComposer({
                 </Text>
                 <ScrollView
                   nestedScrollEnabled
+                  // The outer setting does not reach a nested list; without this, Edit takes two taps.
+                  keyboardShouldPersistTaps="handled"
                   style={[styles.savedScroll, { maxHeight: space.listMax }]}
                   onLayout={(event) => setListHeight(layoutHeight(event))}
                   onScrollBeginDrag={() => setSwipedId('')}
