@@ -537,4 +537,39 @@ describe('table columns', () => {
     expect(ghostWidths.length).toBeGreaterThan(0)
     expect(new Set(ghostWidths)).toEqual(new Set([44.87]))
   })
+
+  it('leaves blank b stanza breaks unpressable and unpainted when the preceding verse is selected and highlighted', () => {
+    const onVersePress = jest.fn()
+    const { blocks } = parsePassage(
+      '<div><div class="q1"><span class="yv-v" v="1"></span><span class="yv-vlbl">1</span>First line</div>' +
+        '<div class="b"></div>' +
+        '<div class="b"> \n </div>' +
+        '<div class="q1"><span class="yv-v" v="2"></span><span class="yv-vlbl">2</span>Second line</div></div>',
+    )
+    render(
+      <LocaleProvider locale="en">
+        <Passage
+          blocks={blocks}
+          look={LOOK}
+          selected={new Set([1])}
+          paint={new Map([[1, { background: '#ffff00', text: null }]])}
+          focus={null}
+          onVersePress={onVersePress}
+          onNotePress={() => undefined}
+        />
+      </LocaleProvider>,
+    )
+    const spacerNodes = screen.getAllByText(' ')
+    expect(spacerNodes).toHaveLength(2)
+    for (const node of spacerNodes) {
+      let current: ReactTestInstance | null = node
+      while (current !== null && StyleSheet.flatten(current.props.style)?.textAlign === undefined) {
+        expect(current.props.onPress).toBeUndefined()
+        expect(StyleSheet.flatten(current.props.style)?.backgroundColor).toBeUndefined()
+        current = current.parent
+      }
+      fireEvent.press(node)
+    }
+    expect(onVersePress).not.toHaveBeenCalled()
+  })
 })

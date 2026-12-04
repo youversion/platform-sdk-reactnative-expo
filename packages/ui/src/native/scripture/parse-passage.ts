@@ -184,12 +184,11 @@ function walk(doc: Document): Block[] {
     }
 
     function flush(): void {
-      // Swift draws a blank `b` (a stanza break, or NIV's line around a table) as a
-      // no-break-space line, and emits no block for any other empty paragraph.
-      // Empty cells stay: they hold their column. The spacer keeps the carried
-      // verse so a verse range keeps its stanza breaks.
+      // Swift draws a blank `b` (a stanza break, or NIV's line around a table) as an
+      // unlinked no-break-space line, and emits no block for any other empty paragraph.
+      // Empty cells stay: they hold their column.
       if (table === undefined && classes.includes('b') && segments.every(isBlankSegment)) {
-        segments = [{ verse: blockVerse, inlines: [{ kind: 'text', text: ' ', classes: [] }] }]
+        segments = [{ verse: null, inlines: [{ kind: 'text', text: ' ', classes: [] }] }]
       }
       if (table === undefined && segments.length === 0) {
         movedSpace = null
