@@ -100,3 +100,6 @@ export const SHEET_TOP_SHADOW = {
     { offsetX: 0, offsetY: -16, blurRadius: 32, color: blackAt(0.7) },
   ],
 } satisfies Record<Theme, readonly BoxShadowValue[]>
+
+/** Gorhom's default handle row. */
+export const SHEET_HANDLE_HEIGHT = 24

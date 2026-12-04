@@ -1,5 +1,5 @@
 import type { Note } from '@youversion/platform-react-native-expo-core'
-import { fireEvent, render, screen } from '@testing-library/react-native'
+import { fireEvent, render, screen, within } from '@testing-library/react-native'
 
 import { youVersionProviderWrapper } from '../../test-utils/youversion-provider-wrapper'
 import { SavedNoteCard } from '../saved-note-card'
@@ -44,5 +44,32 @@ describe('SavedNoteCard', () => {
     fireEvent.press(toggle)
     expect(visibleText()).toHaveProp('numberOfLines', 6)
     expect(toggle).toHaveTextContent('More')
+  })
+
+  it('puts Edit on the More row, and in the footer when the note has no text', () => {
+    const onEdit = jest.fn()
+    const view = render(
+      <SavedNoteCard note={note} passage="John 3:16" now={0} theme="light" onEdit={onEdit} />,
+      { wrapper },
+    )
+    layOut(7)
+    const links = within(screen.getByTestId('saved-note-links-n1'))
+    expect(links.getByTestId('saved-note-toggle-n1', hidden)).toBeTruthy()
+    const edit = links.getByTestId('saved-note-edit-n1', hidden)
+    fireEvent.press(edit)
+    expect(onEdit).toHaveBeenCalledTimes(1)
+
+    view.rerender(
+      <SavedNoteCard
+        note={{ ...note, content: '' }}
+        passage="John 3:16"
+        now={0}
+        theme="light"
+        onEdit={onEdit}
+      />,
+    )
+    expect(screen.queryByTestId('saved-note-links-n1')).toBeNull()
+    const footer = within(screen.getByTestId('saved-note-footer-start-n1'))
+    expect(footer.getByTestId('saved-note-edit-n1', hidden)).toBeTruthy()
   })
 })

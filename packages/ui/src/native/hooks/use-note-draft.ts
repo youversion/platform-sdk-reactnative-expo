@@ -23,6 +23,7 @@ import {
   type NoteVisibility,
 } from '../../lib/note-draft'
 import type { BibleReaderVerseRange } from '../../types/verse-hook-types'
+import { useNextRender } from './use-next-render'
 
 type StartInput = {
   ranges: readonly BibleReaderVerseRange[]
@@ -86,8 +87,7 @@ export function useNoteDraft(options: {
     chapter: string
   } | null>(null)
   const restoreSeq = useRef(0)
-  const renderWaiters = useRef<Array<() => void>>([])
-  const [, bumpRender] = useState(0)
+  const nextRender = useNextRender()
 
   const userId = auth?.userInfo?.id
   const signedIn = auth?.isAuthenticated ?? false
@@ -120,23 +120,6 @@ export function useNoteDraft(options: {
     }
     return result
   }, [])
-
-  useEffect(() => {
-    const waiters = renderWaiters.current
-    renderWaiters.current = []
-    for (const resolve of waiters) {
-      resolve()
-    }
-  })
-
-  const nextRender = useCallback(
-    () =>
-      new Promise<void>((resolve) => {
-        renderWaiters.current.push(resolve)
-        bumpRender((count) => count + 1)
-      }),
-    [],
-  )
 
   const runSignIn = useCallback(async () => {
     const attemptId = newNoteRequestId()
@@ -253,6 +236,7 @@ export function useNoteDraft(options: {
           requestId: newNoteRequestId(),
           account: null,
           writeOnSave: input.writeOnSave === true,
+          authRetried: false,
         },
       })
       return result.flow.status !== 'idle'
@@ -306,10 +290,12 @@ export function useNoteDraft(options: {
       const status = getHttpStatus(error)
       if (status === 401 || status === 403) {
         const active = flowRef.current
+        // A second refusal is terminal (ADR 0016), so it keeps the grant and asks nothing.
         if (
           active.status === 'composing' &&
           active.saving &&
-          active.draft.requestId === draft.requestId
+          active.draft.requestId === draft.requestId &&
+          !active.draft.authRetried
         ) {
           authRef.current?.invalidateGrantedScopes()
         }
