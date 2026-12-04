@@ -516,6 +516,52 @@ describe('BibleTextView', () => {
     })
   })
 
+  it('keeps highlight fills on the dimmed outgoing passage while the next reference loads', async () => {
+    useHighlightsMock.mockImplementation((options: UseHighlightsOptions) => ({
+      ...emptyHighlights(options),
+      highlights:
+        options.enabled !== false && options.book === 'JHN' && options.chapter === '3'
+          ? [{ version_id: 3034, passage_id: 'JHN.3.16', color: 'fffe00' }]
+          : [],
+    }))
+    let resolveNext!: (response: Response) => void
+    const pending = new Promise<Response>((resolve) => {
+      resolveNext = resolve
+    })
+    installFetch((requested) =>
+      requested === 'JHN.3.16'
+        ? jsonPassage(passageHtml(verseBlock(16, JOHN)), 'John 3:16')
+        : pending,
+    )
+    const view = render(<BibleTextView reference="JHN.3.16" versionId={3034} />, {
+      wrapper: highlightWrapper(),
+    })
+
+    await screen.findByText(JOHN)
+    paintHighlight(JOHN)
+    await waitFor(() => {
+      const painted = screen.UNSAFE_getAllByType(Text).some((node) => {
+        return StyleSheet.flatten(node.props.style)?.backgroundColor === '#fffe00'
+      })
+      expect(painted).toBe(true)
+    })
+
+    view.rerender(<BibleTextView reference="JHN.4.1" versionId={3034} />)
+
+    expect(screen.getByText(JOHN)).toBeTruthy()
+    const stillPainted = screen.UNSAFE_getAllByType(Text).some((node) => {
+      return StyleSheet.flatten(node.props.style)?.backgroundColor === '#fffe00'
+    })
+    expect(stillPainted).toBe(true)
+
+    resolveNext(jsonPassage(passageHtml(verseBlock(1, 'Now when Jesus learned')), 'John 4:1'))
+    await screen.findByText('Now when Jesus learned')
+    const oldPaintRemains = screen.UNSAFE_getAllByType(Text).some((node) => {
+      return StyleSheet.flatten(node.props.style)?.backgroundColor === '#fffe00'
+    })
+    expect(oldPaintRemains).toBe(false)
+  })
+
   it('draws dark ink when theme is dark inside a light provider', async () => {
     serveOnly('JHN.3.16', passageHtml(verseBlock(16, JOHN)), 'John 3:16')
     render(<BibleTextView reference="JHN.3.16" versionId={3034} theme="dark" />, {

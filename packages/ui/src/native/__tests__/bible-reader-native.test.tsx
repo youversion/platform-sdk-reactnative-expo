@@ -858,6 +858,96 @@ describe('BibleReaderNative', () => {
     })
   })
 
+  describe('dimmed chapter highlights', () => {
+    function layoutParagraph(sentence: string): void {
+      const paragraph = screen.UNSAFE_getAllByType(Text).find((node) => node.props.onTextLayout)
+      if (paragraph === undefined) {
+        throw new Error('missing paragraph layout')
+      }
+      fireEvent(paragraph, 'textLayout', {
+        nativeEvent: {
+          lines: [
+            {
+              text: sentence,
+              x: 0,
+              y: 0,
+              width: 240,
+              height: 32,
+              ascender: 24,
+              descender: -6,
+              capHeight: 18,
+              xHeight: 12,
+            },
+          ],
+        },
+      })
+    }
+
+    function hasHighlightFill(color: string): boolean {
+      return screen.UNSAFE_getAllByType(Text).some((node) => {
+        return StyleSheet.flatten(node.props.style)?.backgroundColor === color
+      })
+    }
+
+    it('keeps highlight fills on the dimmed outgoing chapter while the next chapter loads', async () => {
+      const chapter1 = fetchChapters({ '1': { status: 200, sentence: 'In the beginning' } })
+      let resolveChapter2!: (response: {
+        status: number
+        body: string
+        contentType: string
+      }) => void
+      const chapter2Pending = new Promise<{ status: number; body: string; contentType: string }>(
+        (resolve) => {
+          resolveChapter2 = resolve
+        },
+      )
+
+      const reader = mount({
+        fetchBibleContent: (request) =>
+          request.path.includes('/passages/JHN.2') ? chapter2Pending : chapter1(request),
+        highlights: [{ version_id: VERSION_ID, passage_id: 'JHN.1.1', color: 'fffe00' }],
+      })
+
+      await screen.findByText('In the beginning')
+      layoutParagraph('In the beginning')
+      await waitFor(() => expect(hasHighlightFill('#fffe00')).toBe(true))
+
+      reader.update({
+        chapter: '2',
+        highlights: [{ version_id: VERSION_ID, passage_id: 'JHN.2.1', color: '5dff79' }],
+      })
+
+      expect(screen.getByText('In the beginning')).toBeTruthy()
+      expect(hasHighlightFill('#fffe00')).toBe(true)
+      expect(hasHighlightFill('#5dff79')).toBe(false)
+
+      resolveChapter2({
+        status: 200,
+        body: chapterBody('The earth was'),
+        contentType: 'application/json',
+      })
+
+      await screen.findByText('The earth was')
+      layoutParagraph('The earth was')
+      await waitFor(() => expect(hasHighlightFill('#5dff79')).toBe(true))
+      expect(hasHighlightFill('#fffe00')).toBe(false)
+    })
+
+    it('clears highlight fills when highlights are removed on the current chapter', async () => {
+      const reader = mount({
+        highlights: [{ version_id: VERSION_ID, passage_id: 'JHN.1.1', color: 'fffe00' }],
+      })
+
+      await screen.findByText('In the beginning')
+      layoutParagraph('In the beginning')
+      await waitFor(() => expect(hasHighlightFill('#fffe00')).toBe(true))
+
+      reader.update({ highlights: [] })
+
+      await waitFor(() => expect(hasHighlightFill('#fffe00')).toBe(false))
+    })
+  })
+
   it('shows scripture when the version language is on the provider list', async () => {
     const restore = stubVersionNames({ [VERSION_ID]: 'BSB' }, { [VERSION_ID]: 'en' })
     try {
