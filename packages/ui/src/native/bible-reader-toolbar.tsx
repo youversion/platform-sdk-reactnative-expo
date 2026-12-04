@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react'
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native'
-import type { BoxShadowValue, TextStyle, ViewStyle } from 'react-native'
+import { useState, type ReactNode } from 'react'
+import { ActivityIndicator, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native'
+import type { BoxShadowValue, LayoutChangeEvent, TextStyle, ViewStyle } from 'react-native'
 
 import { Button } from '../components/ui/button'
 import { Popover } from '../components/ui/popover'
@@ -43,6 +43,24 @@ const MENU_ICON_SIZE = 20
 const TOOLBAR_ICON_SIZE = 24
 const MORE_HIT = 44
 const SEARCH_HIT = 44
+const VERSION_PADDING = 8
+const VERSION_LABEL_MIN = 44
+const VERSION_LABEL_MAX = 80
+const VERSION_LABEL_SHARE = 0.35
+/** Both chevrons, the gap between capsules, and the version padding. */
+const PICKER_RESERVED = 2 * CHEVRON_HIT + CAPSULE_GAP + 2 * VERSION_PADDING
+/** Search, More, and the gaps before each, beside the pickers. */
+const ACTIONS_WIDTH = SEARCH_HIT + MORE_HIT + 2 * CAPSULE_GAP
+
+/**
+ * Swift's `ReaderNavigationPickers` gives the version label a fixed share of the
+ * picker row, not its text width, so every version capsule is the same size.
+ */
+export function versionLabelWidth(rowWidth: number): number {
+  const pickerWidth = rowWidth - TOOLBAR_PADDING_START - TOOLBAR_PADDING_END - ACTIONS_WIDTH
+  const available = Math.max(0, pickerWidth - PICKER_RESERVED)
+  return Math.min(VERSION_LABEL_MAX, Math.max(VERSION_LABEL_MIN, available * VERSION_LABEL_SHARE))
+}
 
 function MenuRow({
   testID,
@@ -68,29 +86,27 @@ function MenuRow({
 }
 
 /**
- * Matches Swift's `ReaderNavigationCapsule`: `readerDropShadowColor` (#777777 at 50%)
- * at a further 25%, radius 8, y 3. SwiftUI's radius is half a CSS blur radius.
+ * Figma's capsule shadow: a tight layer and a wide one, centered on the capsule.
+ * Fitted to the design export, not taken from Swift.
  */
-const CAPSULE_SHADOW: BoxShadowValue = Object.freeze({
-  offsetX: 0,
-  offsetY: 3,
-  blurRadius: 16,
-  color: withAlpha(palette.gray28, 0.125),
-})
+const CAPSULE_SHADOW: readonly BoxShadowValue[] = Object.freeze([
+  { offsetX: 0, offsetY: 0, blurRadius: 8, color: withAlpha(palette.gray50, 0.22) },
+  { offsetX: 0, offsetY: 0, blurRadius: 32, color: withAlpha(palette.gray50, 0.17) },
+])
 
-/** Swift's `readerButtonPrimaryColor`: #edebeb light, #353333 dark. */
-function capsuleFill(theme: Theme): string {
+/** White in light, per Figma, rather than Swift's gray `readerButtonPrimaryColor`. */
+function capsuleFill(tokens: Tokens, theme: Theme): string {
   if (theme === 'dark') {
-    return palette.gray40
+    return tokens.muted
   }
-  return palette.gray10
+  return tokens.background
 }
 
 function capsuleStyle(tokens: Tokens, theme: Theme): ViewStyle {
   return {
-    backgroundColor: capsuleFill(theme),
+    backgroundColor: capsuleFill(tokens, theme),
     borderRadius: tokens.radius.full,
-    boxShadow: [CAPSULE_SHADOW],
+    boxShadow: [...CAPSULE_SHADOW],
   }
 }
 
@@ -317,9 +333,20 @@ export function BibleReaderToolbar({
   }
   const capsule = capsuleStyle(tokens, theme)
   const clip = capsuleClipStyle(tokens)
+  // Seeded with the window width so a full-width reader is right on its first frame.
+  const { width: windowWidth } = useWindowDimensions()
+  const [rowWidth, setRowWidth] = useState(windowWidth)
+  const versionWidth = versionLabelWidth(rowWidth) + 2 * VERSION_PADDING
+  const onRowLayout = (event: LayoutChangeEvent): void => {
+    setRowWidth(event.nativeEvent.layout.width)
+  }
 
   return (
-    <View testID="reader-toolbar" style={[styles.row, { backgroundColor: tokens.background }]}>
+    <View
+      testID="reader-toolbar"
+      onLayout={onRowLayout}
+      style={[styles.row, { backgroundColor: tokens.background }]}
+    >
       <View testID="reader-toolbar-chapter-capsule" style={[styles.chapterCapsule, capsule]}>
         <View testID="reader-toolbar-chapter-clip" style={[styles.chapterClip, clip]}>
           <Button
@@ -370,7 +397,7 @@ export function BibleReaderToolbar({
             onPress={onVersionPress}
             accessibilityLabel={versionAriaLabel}
             testID="reader-toolbar-version"
-            style={styles.version}
+            style={[styles.version, { width: versionWidth }]}
           >
             <VersionContent versionLabel={versionLabel} isVersionLoading={isVersionLoading} />
           </Button>
@@ -390,6 +417,8 @@ export function BibleReaderToolbar({
 
 const styles = StyleSheet.create({
   row: {
+    // Above the chapter below, so the capsule shadow falls onto the page.
+    zIndex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 8,
@@ -429,11 +458,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 0,
   },
   version: {
-    flexShrink: 1,
-    maxWidth: 96,
-    minWidth: 44,
     minHeight: CAPSULE_MIN_HEIGHT,
-    paddingHorizontal: 8,
+    paddingHorizontal: VERSION_PADDING,
   },
   menu: {
     width: 220,
