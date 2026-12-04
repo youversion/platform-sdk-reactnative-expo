@@ -50,8 +50,9 @@ import {
   resolveVerseActions,
 } from '../lib/verse-actions'
 import type { NoteDraft } from '../lib/note-draft'
-import { BibleNoteComposer } from './bible-note-composer'
+import { BibleNoteComposer, type SavedNoteItem } from './bible-note-composer'
 import { useNoteDraft } from './hooks/use-note-draft'
+import { useNoteEditor } from './hooks/use-note-editor'
 import { useChapterNotes } from './hooks/use-chapter-notes'
 import { buildVerseReference } from './scripture/selection'
 import { formatNotePassage, noteCoversVerse, notesForVerse } from '../lib/note-passages'
@@ -129,6 +130,8 @@ const IDLE_NOTE_DRAFT: NoteDraft = {
   account: null,
   writeOnSave: false,
 }
+
+const NO_DELETED: ReadonlySet<string> = new Set()
 
 function resolveAuthGate(auth: ReturnType<typeof useYVAuthOptional>): AuthGate {
   if (auth === null) return 'unconfigured'
@@ -689,6 +692,12 @@ export function BibleReader({
   // The verse whose marker opened the drawer. Null when Save on a selection opened it.
   const [savedVerse, setSavedVerse] = useState<number | null>(null)
 
+  // Edit opens a second sheet stacked on the composer, which stays open underneath.
+  const editor = useNoteEditor({ scope: currentScope })
+  const [editOpenKey, setEditOpenKey] = useState(0)
+  // Deleted notes leave the list at once instead of waiting for the reload.
+  const [deletedNoteIds, setDeletedNoteIds] = useState<ReadonlySet<string>>(NO_DELETED)
+
   // Which circles the tray shows, projected from the painted highlights.
   // A swatch can never disagree with the passage behind it.
   // No `auth` config means highlighting cannot succeed and the sign-in prompt
@@ -971,11 +980,27 @@ export function BibleReader({
       return undefined
     }
     const { book } = currentScope
-    return notesForVerse(chapterNotes, currentScope, savedVerse).map((note) => ({
-      note,
-      passage: formatNotePassage(note.passage?.passage_id ?? '', book, bookLabel || book),
-    }))
-  }, [savedVerse, notes.draft, chapterNotes, currentScope, bookLabel])
+    return notesForVerse(chapterNotes, currentScope, savedVerse)
+      .filter((note) => !deletedNoteIds.has(note.id))
+      .map((note) => ({
+        note,
+        passage: formatNotePassage(note.passage?.passage_id ?? '', book, bookLabel || book),
+      }))
+  }, [savedVerse, notes.draft, chapterNotes, currentScope, bookLabel, deletedNoteIds])
+
+  const handleEditSaved = (item: SavedNoteItem) => {
+    if (editor.deletingId === null) {
+      editor.start(item.note, item.passage)
+    }
+  }
+
+  const handleDeleteSaved = async (item: SavedNoteItem): Promise<boolean> => {
+    const deleted = await editor.deleteNote(item.note)
+    if (deleted) {
+      setDeletedNoteIds((current) => new Set(current).add(item.note.id))
+    }
+    return deleted
+  }
 
   const handleActionPress = (item: VerseActionTile) => {
     // The sheet can still take a tap while it slides closed. Keep the first action.
@@ -1164,6 +1189,39 @@ export function BibleReader({
             void notes.save()
           }}
           savedNotes={savedNotes}
+          onEditSaved={handleEditSaved}
+          onDeleteSaved={handleDeleteSaved}
+          deletingId={editor.deletingId}
+        />
+      )}
+      {Platform.OS !== 'web' && (
+        <BibleNoteComposer
+          mode="edit"
+          isOpen={editor.session !== null}
+          draft={
+            editor.session === null
+              ? IDLE_NOTE_DRAFT
+              : { title: editor.session.passage, ...editor.session.fields }
+          }
+          saving={editor.session?.saving ?? false}
+          canSave={editor.canSave}
+          theme={resolvedTheme}
+          onChangeText={editor.setText}
+          onToggleVisibility={() => {
+            editor.setVisibility(
+              editor.session?.fields.visibility === 'public' ? 'private' : 'public',
+            )
+          }}
+          onSelectColor={editor.setColor}
+          openKey={editOpenKey}
+          onDismiss={() => {
+            if (editor.requestDismiss()) {
+              setEditOpenKey((key) => key + 1)
+            }
+          }}
+          onSave={() => {
+            void editor.save()
+          }}
         />
       )}
       {Platform.OS !== 'web' && (

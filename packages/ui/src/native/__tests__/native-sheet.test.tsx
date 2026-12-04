@@ -61,11 +61,13 @@ function TwoSheetHarness({
   isOpenB,
   onCloseA,
   onCloseB,
+  stackedB = false,
 }: {
   isOpenA: boolean
   isOpenB: boolean
   onCloseA: () => void
   onCloseB: () => void
+  stackedB?: boolean
 }) {
   return (
     <SheetProvider>
@@ -73,7 +75,7 @@ function TwoSheetHarness({
         <NativeSheet isOpen={isOpenA} onClose={onCloseA}>
           <Text testID="sheet-a-content">A</Text>
         </NativeSheet>
-        <NativeSheet isOpen={isOpenB} onClose={onCloseB}>
+        <NativeSheet isOpen={isOpenB} onClose={onCloseB} stacked={stackedB}>
           <Text testID="sheet-b-content">B</Text>
         </NativeSheet>
       </View>
@@ -520,6 +522,81 @@ describe('NativeSheet', () => {
 
     expect(onCloseA).toHaveBeenCalledTimes(1)
     expect(onCloseB).not.toHaveBeenCalled()
+  })
+
+  it('keeps a covered sheet open under a stacked one and hands it back on close', async () => {
+    Object.defineProperty(Platform, 'OS', {
+      configurable: true,
+      enumerable: true,
+      value: 'android',
+    })
+
+    const onCloseA = jest.fn()
+    const onCloseB = jest.fn()
+    const harness = (isOpenB: boolean) => (
+      <TwoSheetHarness
+        isOpenA={true}
+        isOpenB={isOpenB}
+        onCloseA={onCloseA}
+        onCloseB={onCloseB}
+        stackedB
+      />
+    )
+    const hostA = () => screen.getAllByTestId('native-sheet-inert-host')[0]
+
+    const { rerender } = render(harness(false))
+    await act(async () => {})
+    expect(hostA().props.pointerEvents).toBe('auto')
+
+    await act(async () => {
+      rerender(harness(true))
+    })
+    expect(onCloseA).not.toHaveBeenCalled()
+    // Covered: still shown, but B takes the touches.
+    expect(hostA().props.pointerEvents).toBe('none')
+    expect(hostA().props.accessibilityElementsHidden).toBe(false)
+
+    await act(async () => {
+      rerender(harness(false))
+    })
+    expect(onCloseA).not.toHaveBeenCalled()
+    expect(hostA().props.pointerEvents).toBe('auto')
+  })
+
+  it('fires onOpened once the sheet settles open, and again on the next open', async () => {
+    Object.defineProperty(Platform, 'OS', {
+      configurable: true,
+      enumerable: true,
+      value: 'ios',
+    })
+
+    const onOpened = jest.fn()
+    function Harness({ isOpen }: { isOpen: boolean }) {
+      return (
+        <SheetProvider>
+          <NativeSheet isOpen={isOpen} onClose={() => {}} onOpened={onOpened}>
+            <Text>Sheet content</Text>
+          </NativeSheet>
+        </SheetProvider>
+      )
+    }
+
+    const { rerender } = render(<Harness isOpen={false} />)
+    await act(async () => {})
+    expect(onOpened).not.toHaveBeenCalled()
+
+    await act(async () => {
+      rerender(<Harness isOpen={true} />)
+    })
+    expect(onOpened).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      rerender(<Harness isOpen={false} />)
+    })
+    await act(async () => {
+      rerender(<Harness isOpen={true} />)
+    })
+    expect(onOpened).toHaveBeenCalledTimes(2)
   })
 
   it('does not call onClose when the parent itself closes the sheet', async () => {

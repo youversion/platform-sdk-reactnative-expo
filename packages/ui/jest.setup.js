@@ -91,6 +91,29 @@ jest.mock('react-native-reanimated', () => ({
   useReducedMotion: () => false,
 }))
 jest.mock('@gorhom/bottom-sheet', () => require('./jest.gorhom-mock').createGorhomMock())
+
+/**
+ * Gesture handler's detector reaches React Native renderer internals Jest does
+ * not ship. Gestures cannot be driven in Jest anyway, so the detector renders
+ * its child and each gesture builder chains to itself.
+ */
+jest.mock('react-native-gesture-handler', () => {
+  const chain = () =>
+    new Proxy(
+      {},
+      {
+        get(target, prop, receiver) {
+          return () => receiver
+        },
+      },
+    )
+  return {
+    Gesture: { Pan: chain, Tap: chain, LongPress: chain, Native: chain },
+    GestureDetector: ({ children }) => children,
+    GestureHandlerRootView: ({ children }) => children,
+    ScrollView: require('react-native').ScrollView,
+  }
+})
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
   __esModule: true,
   default: require('./jest.window-dimensions-mock').mockUseWindowDimensions,

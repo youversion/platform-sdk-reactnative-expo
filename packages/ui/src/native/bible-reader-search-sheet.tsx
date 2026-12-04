@@ -6,7 +6,6 @@ import {
   useCallback,
   useEffect,
   useRef,
-  useState,
   type ReactElement,
   type ReactNode,
   type RefObject,
@@ -14,14 +13,12 @@ import {
 import {
   ActivityIndicator,
   FlatList,
-  Keyboard,
   Pressable,
   ScrollView,
   StyleSheet,
   TextInput,
   useWindowDimensions,
   View,
-  type KeyboardEvent,
   type ViewToken,
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -41,13 +38,11 @@ import {
   type TitledVerse,
 } from '../lib/bible-reader-search'
 import type { ResultsFooter, SearchView } from '../lib/bible-reader-search-view'
-import {
-  searchListKeyboardPadding,
-  type KeyboardFrame,
-} from '../lib/search-list-keyboard-padding'
+import { searchListKeyboardPadding } from '../lib/search-list-keyboard-padding'
 import type { Theme } from '../lib/resolve-theme'
 import type { Tokens } from '../theme'
 import { sansFace } from '../theme/fonts'
+import { useKeyboardFrame } from './hooks/use-keyboard-frame'
 import type { BibleReaderFocusTarget } from './bible-reader-navigation'
 import { getImpl, registerDefault } from './component-impls'
 import { RecentIcon, SearchIcon, TrendingIcon } from './icons'
@@ -126,7 +121,8 @@ function BibleReaderSearchSheetContent({
   })
 
   const sheetBodyHeight = Math.max(0, height - top - bottom - SHEET_HANDLE_HEIGHT)
-  const keyboardPadding = useSearchListKeyboardPadding(isOpen, height, bottom)
+  const keyboard = useKeyboardFrame(isOpen)
+  const keyboardPadding = searchListKeyboardPadding(height, bottom, keyboard)
   const showClear = search.query.length > 0
   const { view } = search
 
@@ -560,47 +556,6 @@ export function BibleReaderSearchSheet(props: BibleReaderSearchSheetProps): Reac
 
 function listContentStyle(keyboardPadding: number) {
   return [styles.listContent, { paddingBottom: LIST_END_PADDING + keyboardPadding }]
-}
-
-function useSearchListKeyboardPadding(
-  isOpen: boolean,
-  windowHeight: number,
-  bottomInset: number,
-): number {
-  const [keyboard, setKeyboard] = useState<KeyboardFrame | null>(null)
-
-  useEffect(() => {
-    if (!isOpen) {
-      setKeyboard(null)
-      return
-    }
-
-    const onShow = (event: KeyboardEvent) => {
-      const { screenY, height } = event.endCoordinates
-      setKeyboard((current) => {
-        if (current?.screenY === screenY && current.height === height) {
-          return current
-        }
-        return { screenY, height }
-      })
-    }
-    const onHide = () => {
-      setKeyboard(null)
-    }
-    const subscriptions = [
-      Keyboard.addListener('keyboardWillShow', onShow),
-      Keyboard.addListener('keyboardDidShow', onShow),
-      Keyboard.addListener('keyboardWillHide', onHide),
-      Keyboard.addListener('keyboardDidHide', onHide),
-    ]
-    return () => {
-      for (const subscription of subscriptions) {
-        subscription.remove()
-      }
-    }
-  }, [isOpen])
-
-  return searchListKeyboardPadding(windowHeight, bottomInset, keyboard)
 }
 
 const styles = StyleSheet.create({
