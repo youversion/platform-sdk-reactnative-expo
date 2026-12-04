@@ -542,7 +542,13 @@ describe('NativeSheet', () => {
         stackedB
       />
     )
-    const hostA = () => screen.getAllByTestId('native-sheet-inert-host')[0]
+    const hostA = () => {
+      const [host] = screen.getAllByTestId('native-sheet-inert-host')
+      if (host === undefined) {
+        throw new Error('sheet A has no host')
+      }
+      return host
+    }
 
     const { rerender } = render(harness(false))
     await act(async () => {})
