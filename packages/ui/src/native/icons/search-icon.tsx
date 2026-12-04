@@ -2,7 +2,8 @@ import type { ReactNode } from 'react'
 import Svg, { Path, type SvgProps } from 'react-native-svg'
 
 /**
- * Magnifying glass for the native Reader Search control.
+ * Magnifying glass for the native Reader Search control. Path matches Swift's
+ * `magnifying-glass` asset (2pt ring and handle).
  *
  * Decorative: the button around it carries the localized label.
  */
@@ -22,9 +23,7 @@ export function SearchIcon({
       {...props}
     >
       <Path
-        fillRule="evenodd"
-        clipRule="evenodd"
-        d="M10.5 3.75a6.75 6.75 0 100 13.5 6.75 6.75 0 000-13.5zM2.25 10.5a8.25 8.25 0 1114.59 5.28l4.69 4.69a.75.75 0 11-1.06 1.06l-4.69-4.69A8.25 8.25 0 012.25 10.5z"
+        d="M10.5 2.5C14.9183 2.5 18.5 6.08172 18.5 10.5C18.5 12.3486 17.8703 14.0487 16.8174 15.4033L20.957 19.543C21.3476 19.9335 21.3476 20.5665 20.957 20.957C20.5665 21.3476 19.9335 21.3476 19.543 20.957L15.4033 16.8174C14.0487 17.8703 12.3486 18.5 10.5 18.5C6.08172 18.5 2.5 14.9183 2.5 10.5C2.5 6.08172 6.08172 2.5 10.5 2.5ZM10.5 4.5C7.18629 4.5 4.5 7.18629 4.5 10.5C4.5 13.8137 7.18629 16.5 10.5 16.5C13.8137 16.5 16.5 13.8137 16.5 10.5C16.5 7.18629 13.8137 4.5 10.5 4.5Z"
         fill={color}
       />
     </Svg>
