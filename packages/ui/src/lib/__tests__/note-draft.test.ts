@@ -221,6 +221,29 @@ describe('note flow', () => {
     expect(stale.flow).toEqual(saving.flow)
   })
 
+  it('asks to sign in when a marker draft save hits an auth failure', () => {
+    const opened = step({ status: 'idle' }, {
+      type: 'start',
+      draft: draft({ text: 'Keep me', writeOnSave: true }),
+      gate: 'ready',
+      hasWriteNotes: true,
+      account: ada,
+    })
+    const saving = step(opened.flow, { type: 'save-started' })
+    const parked = step(saving.flow, { type: 'save-auth-failed', requestId: 'req-1' })
+    const settled = step(parked.flow, {
+      type: 'auth-settled',
+      gate: 'ready',
+      hasWriteNotes: false,
+      account: ada,
+    })
+    expect(settled.flow).toMatchObject({
+      status: 'needs-auth',
+      attemptId: '',
+      draft: { text: 'Keep me' },
+    })
+  })
+
   it('parks the draft for re-auth when save hits an auth failure', () => {
     const opened = step({ status: 'idle' }, {
       type: 'start',

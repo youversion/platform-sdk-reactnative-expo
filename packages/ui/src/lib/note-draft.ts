@@ -264,6 +264,8 @@ export function noteFlowReducer(
     case 'save-auth-failed': {
       // Keep the draft; drop saving so a fresh sign-in can reopen the composer.
       // A late failure from an earlier save must not park the current draft.
+      // Clearing writeOnSave stops the scope reset from reopening a marker draft
+      // without asking to sign in.
       if (
         flow.status !== 'composing' ||
         !flow.saving ||
@@ -271,7 +273,11 @@ export function noteFlowReducer(
       ) {
         return keep(flow)
       }
-      return keep({ status: 'needs-auth', draft: flow.draft, attemptId: '' })
+      return keep({
+        status: 'needs-auth',
+        draft: { ...flow.draft, writeOnSave: false },
+        attemptId: '',
+      })
     }
     case 'save-succeeded': {
       if (flow.status !== 'composing' || !flow.saving || flow.draft.requestId !== event.requestId) {
