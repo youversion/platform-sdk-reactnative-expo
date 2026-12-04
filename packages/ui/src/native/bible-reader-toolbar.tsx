@@ -1,5 +1,12 @@
 import { useState, type ReactNode } from 'react'
-import { ActivityIndicator, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native'
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+} from 'react-native'
 import type { BoxShadowValue, LayoutChangeEvent, TextStyle, ViewStyle } from 'react-native'
 
 import { Button } from '../components/ui/button'

@@ -3,10 +3,7 @@ import type { ReactNode } from 'react'
 import { Platform, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 
-import {
-  latestBottomSheetProps,
-  resetLatestBottomSheetProps,
-} from '../../../jest.gorhom-mock'
+import { latestBottomSheetProps, resetLatestBottomSheetProps } from '../../../jest.gorhom-mock'
 import {
   mockWindowDimensions,
   resetMockWindowDimensions,
@@ -310,9 +307,9 @@ describe('NativeSheet', () => {
 
     const expectAccessibilityState = (hidden: boolean) => {
       const options = { includeHiddenElements: true }
-      expect(getByTestId('native-sheet-inert-host', options).props.accessibilityElementsHidden).toBe(
-        hidden,
-      )
+      expect(
+        getByTestId('native-sheet-inert-host', options).props.accessibilityElementsHidden,
+      ).toBe(hidden)
       expect(latestBottomSheetProps.accessibilityElementsHidden).toBe(hidden)
       expect(getByTestId('bottom-sheet-view', options).props.accessibilityElementsHidden).toBe(
         hidden,
@@ -803,8 +800,7 @@ describe('NativeSheet', () => {
       })
     })
 
-    const flattenedSheetStyle = () =>
-      StyleSheet.flatten(latestBottomSheetProps.style)
+    const flattenedSheetStyle = () => StyleSheet.flatten(latestBottomSheetProps.style)
 
     it('does not add horizontal margins on phone-width windows', () => {
       mockWindowWidth = 390
