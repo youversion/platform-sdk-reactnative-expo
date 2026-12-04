@@ -1,7 +1,10 @@
-import type { Highlight } from '@youversion/platform-react-native-expo-core'
+import type { AuthContextValue, Highlight } from '@youversion/platform-react-native-expo-core'
 import { renderHook } from '@testing-library/react-native'
+import type { ReactNode } from 'react'
 
 import { INTER_FONT, UNTITLED_SERIF_FONT } from '../../../lib/reader-fonts'
+import { YouVersionProvider } from '../../youversion-provider'
+import { defaultHookOverrides, signedOutAuth } from '../../../test-utils/default-hook-overrides'
 import { youVersionProviderWrapper } from '../../../test-utils/youversion-provider-wrapper'
 import { usePassageStyle } from '../passage-style'
 import { chapterRef, passageKey, type LoadedPassage } from '../use-passage'
@@ -18,6 +21,27 @@ function samplePassage(chapter: string): LoadedPassage {
     versionId: VERSION_ID,
     parsed: { blocks: [], verses: new Map(), rtl: false },
     reference: `John ${chapter}`,
+  }
+}
+
+function authWrapper(initial: AuthContextValue) {
+  let current = initial
+  function Wrapper({ children }: { children: ReactNode }) {
+    return (
+      <YouVersionProvider
+        appKey="test-key"
+        theme="light"
+        hookOverrides={{ ...defaultHookOverrides, useYVAuth: current }}
+      >
+        {children}
+      </YouVersionProvider>
+    )
+  }
+  return {
+    Wrapper,
+    setAuth(next: AuthContextValue) {
+      current = next
+    },
   }
 }
 
@@ -240,5 +264,197 @@ describe('usePassageStyle highlight retention', () => {
 
     expect(after).toBeDefined()
     expect(after?.background).not.toBe(before?.background)
+  })
+
+  it('clears retained paint when the user signs out while a passage is dimmed', () => {
+    const auth = authWrapper(
+      signedOutAuth({
+        isAuthenticated: true,
+        accessToken: 'token-1',
+        userInfo: { id: 'user-1' },
+      }),
+    )
+
+    const { result, rerender } = renderHook(
+      (props: { isCurrent: boolean; highlights: readonly Highlight[] }) =>
+        usePassageStyle({
+          passage: CHAPTER_THREE,
+          highlights: props.highlights,
+          fontSize: 16,
+          lineMultiple: 1.5,
+          fontFamily: undefined,
+          isCurrent: props.isCurrent,
+        }),
+      { wrapper: auth.Wrapper, initialProps: { isCurrent: true, highlights: [...JOHN_3_16] } },
+    )
+
+    expect(result.current.paint.get(16)?.background).toBe('#fffe00')
+
+    rerender({ isCurrent: false, highlights: [] })
+    expect(result.current.paint.get(16)?.background).toBe('#fffe00')
+
+    auth.setAuth(signedOutAuth())
+    rerender({ isCurrent: false, highlights: [] })
+
+    expect(result.current.paint.size).toBe(0)
+  })
+
+  it('clears retained paint when the signed-in user switches while a passage is dimmed', () => {
+    const auth = authWrapper(
+      signedOutAuth({
+        isAuthenticated: true,
+        accessToken: 'token-1',
+        userInfo: { id: 'user-1' },
+      }),
+    )
+
+    const { result, rerender } = renderHook(
+      (props: { isCurrent: boolean; highlights: readonly Highlight[] }) =>
+        usePassageStyle({
+          passage: CHAPTER_THREE,
+          highlights: props.highlights,
+          fontSize: 16,
+          lineMultiple: 1.5,
+          fontFamily: undefined,
+          isCurrent: props.isCurrent,
+        }),
+      { wrapper: auth.Wrapper, initialProps: { isCurrent: true, highlights: [...JOHN_3_16] } },
+    )
+
+    rerender({ isCurrent: false, highlights: [] })
+    expect(result.current.paint.get(16)?.background).toBe('#fffe00')
+
+    auth.setAuth(
+      signedOutAuth({
+        isAuthenticated: true,
+        accessToken: 'token-2',
+        userInfo: { id: 'user-2' },
+      }),
+    )
+    rerender({ isCurrent: false, highlights: [] })
+
+    expect(result.current.paint.size).toBe(0)
+  })
+
+  it('clears retained paint on sign-out even when userInfo.id is absent', () => {
+    const auth = authWrapper(
+      signedOutAuth({
+        isAuthenticated: true,
+        accessToken: 'token-1',
+        userInfo: null,
+      }),
+    )
+
+    const { result, rerender } = renderHook(
+      (props: { isCurrent: boolean; highlights: readonly Highlight[] }) =>
+        usePassageStyle({
+          passage: CHAPTER_THREE,
+          highlights: props.highlights,
+          fontSize: 16,
+          lineMultiple: 1.5,
+          fontFamily: undefined,
+          isCurrent: props.isCurrent,
+        }),
+      { wrapper: auth.Wrapper, initialProps: { isCurrent: true, highlights: [...JOHN_3_16] } },
+    )
+
+    rerender({ isCurrent: false, highlights: [] })
+    expect(result.current.paint.get(16)?.background).toBe('#fffe00')
+
+    auth.setAuth(signedOutAuth())
+    rerender({ isCurrent: false, highlights: [] })
+
+    expect(result.current.paint.size).toBe(0)
+  })
+
+  it('does not resurrect retained paint if the same user signs back in while dimmed', () => {
+    const signedIn = signedOutAuth({
+      isAuthenticated: true,
+      accessToken: 'token-1',
+      userInfo: { id: 'user-1' },
+    })
+    const auth = authWrapper(signedIn)
+
+    const { result, rerender } = renderHook(
+      (props: { isCurrent: boolean; highlights: readonly Highlight[] }) =>
+        usePassageStyle({
+          passage: CHAPTER_THREE,
+          highlights: props.highlights,
+          fontSize: 16,
+          lineMultiple: 1.5,
+          fontFamily: undefined,
+          isCurrent: props.isCurrent,
+        }),
+      { wrapper: auth.Wrapper, initialProps: { isCurrent: true, highlights: [...JOHN_3_16] } },
+    )
+
+    rerender({ isCurrent: false, highlights: [] })
+    expect(result.current.paint.get(16)?.background).toBe('#fffe00')
+
+    auth.setAuth(signedOutAuth())
+    rerender({ isCurrent: false, highlights: [] })
+    expect(result.current.paint.size).toBe(0)
+
+    auth.setAuth(signedIn)
+    rerender({ isCurrent: false, highlights: [] })
+    expect(result.current.paint.size).toBe(0)
+  })
+
+  it('clears dimmed cold-start cached paint on bootstrap teardown and keeps it when tokens settle', () => {
+    const coldStart = signedOutAuth({
+      isAuthenticated: false,
+      isLoading: true,
+      userInfo: { id: 'user-1' },
+    })
+
+    const teardownAuth = authWrapper(coldStart)
+    const teardown = renderHook(
+      (props: { isCurrent: boolean; highlights: readonly Highlight[] }) =>
+        usePassageStyle({
+          passage: CHAPTER_THREE,
+          highlights: props.highlights,
+          fontSize: 16,
+          lineMultiple: 1.5,
+          fontFamily: undefined,
+          isCurrent: props.isCurrent,
+        }),
+      {
+        wrapper: teardownAuth.Wrapper,
+        initialProps: { isCurrent: true, highlights: [...JOHN_3_16] },
+      },
+    )
+    teardown.rerender({ isCurrent: false, highlights: [] })
+    expect(teardown.result.current.paint.get(16)?.background).toBe('#fffe00')
+    teardownAuth.setAuth(signedOutAuth())
+    teardown.rerender({ isCurrent: false, highlights: [] })
+    expect(teardown.result.current.paint.size).toBe(0)
+
+    const settleAuth = authWrapper(coldStart)
+    const settle = renderHook(
+      (props: { isCurrent: boolean; highlights: readonly Highlight[] }) =>
+        usePassageStyle({
+          passage: CHAPTER_THREE,
+          highlights: props.highlights,
+          fontSize: 16,
+          lineMultiple: 1.5,
+          fontFamily: undefined,
+          isCurrent: props.isCurrent,
+        }),
+      {
+        wrapper: settleAuth.Wrapper,
+        initialProps: { isCurrent: true, highlights: [...JOHN_3_16] },
+      },
+    )
+    settle.rerender({ isCurrent: false, highlights: [] })
+    settleAuth.setAuth(
+      signedOutAuth({
+        isAuthenticated: true,
+        isLoading: false,
+        accessToken: 'token-1',
+        userInfo: { id: 'user-1' },
+      }),
+    )
+    settle.rerender({ isCurrent: false, highlights: [] })
+    expect(settle.result.current.paint.get(16)?.background).toBe('#fffe00')
   })
 })

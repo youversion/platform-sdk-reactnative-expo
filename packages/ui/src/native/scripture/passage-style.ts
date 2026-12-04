@@ -1,5 +1,6 @@
 import {
   deriveServerColors,
+  useYVAuthOptional,
   type Highlight,
   type ServerColors,
 } from '@youversion/platform-react-native-expo-core'
@@ -154,6 +155,17 @@ export function usePassageStyle({
     [fontSize, lineMultiple, rtl, isSans, hostFamily, tokens, serifFaceFor, ink, background],
   )
 
+  const auth = useYVAuthOptional()
+  const userId = auth?.userInfo?.id ?? null
+  const authKey =
+    auth === null
+      ? ''
+      : userId !== null
+        ? `user:${userId}`
+        : auth.isAuthenticated
+          ? 'auth-anonymous'
+          : 'signed-out'
+
   const liveColors = useMemo((): ServerColors | null => {
     if (passage === null || !isCurrent) {
       return null
@@ -165,13 +177,22 @@ export function usePassageStyle({
     })
   }, [highlights, isCurrent, passage])
 
-  const [retained, setRetained] = useState<{ key: string; colors: ServerColors } | null>(null)
+  const [retained, setRetained] = useState<{
+    key: string
+    authKey: string
+    colors: ServerColors
+  } | null>(null)
   const retainedMatchesPassage =
-    passage !== null && retained !== null && retained.key === passage.key
+    passage !== null &&
+    retained !== null &&
+    retained.key === passage.key &&
+    retained.authKey === authKey
   const retainedMatchesLive =
     retainedMatchesPassage && liveColors !== null && sameColors(retained.colors, liveColors)
   if (passage !== null && liveColors !== null && !retainedMatchesLive) {
-    setRetained({ key: passage.key, colors: liveColors })
+    setRetained({ key: passage.key, authKey, colors: liveColors })
+  } else if (retained !== null && retained.authKey !== authKey) {
+    setRetained(null)
   }
 
   const colors =
