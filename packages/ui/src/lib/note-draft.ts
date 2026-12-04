@@ -22,6 +22,8 @@ export type NoteDraft = {
   requestId: string
   /** Null until sign-in binds it. A bound draft dies when this account leaves. */
   account: NoteAccount | null
+  /** Opened from a note marker: opens with read access, and Save asks for `write_notes`. */
+  writeOnSave: boolean
 }
 
 export type NoteAuthGate = 'unconfigured' | 'settling' | 'signed-out' | 'ready'
@@ -64,6 +66,7 @@ export type NoteFlowEvent =
   | { type: 'set-visibility'; visibility: NoteVisibility }
   | { type: 'set-color'; color: string | null }
   | { type: 'save-started' }
+  | { type: 'save-needs-write' }
   | { type: 'save-failed'; requestId: string }
   | { type: 'save-auth-failed'; requestId: string }
   | { type: 'save-succeeded'; requestId: string }
@@ -150,7 +153,7 @@ function openOrPark(
   if (gate === 'settling') {
     return keep({ status: 'waiting', draft: parked })
   }
-  if (gate === 'ready' && hasWriteNotes) {
+  if (gate === 'ready' && (hasWriteNotes || (parked.writeOnSave && parked.account !== null))) {
     return keep(composing(parked))
   }
   return keep({ status: 'needs-auth', draft: parked, attemptId: '' })
@@ -245,6 +248,13 @@ export function noteFlowReducer(
       }
       return keep({ ...flow, saving: true, saveError: false })
     }
+    case 'save-needs-write': {
+      // Park the draft while sign-in asks for write access.
+      if (flow.status !== 'composing' || flow.saving) {
+        return keep(flow)
+      }
+      return keep({ status: 'needs-auth', draft: flow.draft, attemptId: '' })
+    }
     case 'save-failed': {
       if (flow.status !== 'composing' || !flow.saving || flow.draft.requestId !== event.requestId) {
         return keep(flow)
@@ -254,6 +264,8 @@ export function noteFlowReducer(
     case 'save-auth-failed': {
       // Keep the draft; drop saving so a fresh sign-in can reopen the composer.
       // A late failure from an earlier save must not park the current draft.
+      // Clearing writeOnSave stops the scope reset from reopening a marker draft
+      // without asking to sign in.
       if (
         flow.status !== 'composing' ||
         !flow.saving ||
@@ -261,7 +273,11 @@ export function noteFlowReducer(
       ) {
         return keep(flow)
       }
-      return keep({ status: 'needs-auth', draft: flow.draft, attemptId: '' })
+      return keep({
+        status: 'needs-auth',
+        draft: { ...flow.draft, writeOnSave: false },
+        attemptId: '',
+      })
     }
     case 'save-succeeded': {
       if (flow.status !== 'composing' || !flow.saving || flow.draft.requestId !== event.requestId) {

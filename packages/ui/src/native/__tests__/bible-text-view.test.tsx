@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native'
-import type { UseHighlightsOptions } from '@youversion/platform-react-native-expo-core'
+import type { Note, UseHighlightsOptions } from '@youversion/platform-react-native-expo-core'
 import type { FootnoteData } from '../../types/bible-ui-types'
 import type { ReactNode } from 'react'
 import { Platform, StyleSheet, Text, View, type TextStyle } from 'react-native'
@@ -9,7 +9,11 @@ import { highlightEndRoom } from '../scripture/passage'
 import { INTER_FONT } from '../../lib/reader-fonts'
 import { READER_LINE_SPACING } from '../../stores/types/reader-line-spacing'
 import { getTokens } from '../../theme'
-import { defaultHookOverrides, emptyHighlights } from '../../test-utils/default-hook-overrides'
+import {
+  defaultHookOverrides,
+  emptyHighlights,
+  signedOutAuth,
+} from '../../test-utils/default-hook-overrides'
 import { resetImpls, setImpl } from '../../test-utils/install-test-impls'
 import { nearestStyle } from '../../test-utils/nearest-style'
 import { fetchUrl, stubFetch } from '../../test-utils/stub-fetch'
@@ -623,6 +627,96 @@ describe('BibleTextView', () => {
     expect(verseIndicatorStyle).toHaveBeenCalledWith(target)
     expect(onVerseIndicatorPress).toHaveBeenCalledWith(target)
     expect(onVerseSelect).not.toHaveBeenCalled()
+  })
+
+  it('marks verses with saved notes and reports every note on a tapped verse', async () => {
+    serveOnly(
+      'JHN.3.16-18',
+      passageHtml(
+        `${verseBlock(16, `${JOHN} `)}${verseBlock(17, `${GAVE} `)}${verseBlock(18, 'whoever')}`,
+      ),
+      'John 3:16-18',
+    )
+    const older: Note = {
+      id: 'older',
+      content: 'one',
+      status: 'private',
+      passage: { version_id: 3034, passage_id: 'JHN.3.16' },
+      created_dt: '2026-01-01T00:00:00Z',
+    }
+    const newer: Note = {
+      id: 'newer',
+      content: 'two',
+      status: 'private',
+      passage: { version_id: 3034, passage_id: 'JHN.3.16+JHN.3.18' },
+      created_dt: '2026-02-01T00:00:00Z',
+    }
+    const list = jest.fn(async () => ({ data: [older, newer], next_page_token: null }))
+    const onNoteIndicatorPress = jest.fn()
+    render(
+      <BibleTextView
+        reference="JHN.3.16-18"
+        versionId={3034}
+        onNoteIndicatorPress={onNoteIndicatorPress}
+      />,
+      {
+        wrapper: youVersionProviderWrapper('light', undefined, {
+          useYVAuth: signedOutAuth({
+            isAuthenticated: true,
+            userInfo: { id: 'user-1' },
+            grantedScopes: ['read_notes'],
+            getAccessToken: async () => ({ status: 'ok', token: 'token', userId: 'user-1' }),
+          }),
+          useNotes: () => ({
+            list,
+            get: jest.fn(),
+            create: jest.fn(),
+            update: jest.fn(),
+            delete: jest.fn(),
+          }),
+        }),
+      },
+    )
+
+    fireEvent.press(await screen.findByTestId('verse-indicator-16'))
+    expect(screen.getByTestId('verse-indicator-18')).toBeTruthy()
+    expect(screen.queryByTestId('verse-indicator-17')).toBeNull()
+    expect(list).toHaveBeenCalledWith(
+      'token',
+      expect.objectContaining({ version_id: 3034, passage_id: 'JHN.3' }),
+    )
+    expect(onNoteIndicatorPress).toHaveBeenCalledWith(
+      { versionId: 3034, book: 'JHN', chapter: '3', verse: 16, passageId: 'JHN.3.16' },
+      [newer, older],
+    )
+  })
+
+  it('does not load notes without read_notes', async () => {
+    serveOnly('JHN.3.16', passageHtml(verseBlock(16, JOHN)), 'John 3:16')
+    const list = jest.fn(async () => ({ data: [], next_page_token: null }))
+    render(
+      <BibleTextView reference="JHN.3.16" versionId={3034} onNoteIndicatorPress={jest.fn()} />,
+      {
+        wrapper: youVersionProviderWrapper('light', undefined, {
+          useYVAuth: signedOutAuth({
+            isAuthenticated: true,
+            userInfo: { id: 'user-1' },
+            grantedScopes: [],
+          }),
+          useNotes: () => ({
+            list,
+            get: jest.fn(),
+            create: jest.fn(),
+            update: jest.fn(),
+            delete: jest.fn(),
+          }),
+        }),
+      },
+    )
+
+    await screen.findByText(JOHN)
+    expect(list).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('verse-indicator-16')).toBeNull()
   })
 
   it('draws no marker when verse numbers are hidden', async () => {

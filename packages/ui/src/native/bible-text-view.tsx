@@ -1,4 +1,4 @@
-import { useYouVersion } from '@youversion/platform-react-native-expo-core'
+import { useYouVersion, type Note } from '@youversion/platform-react-native-expo-core'
 import type { DOMProps } from 'expo/dom'
 import { useState, type ReactNode } from 'react'
 import { Platform } from 'react-native'
@@ -42,6 +42,11 @@ export type BibleTextViewProps = {
   verseIndicatorStyle?: VerseIndicatorStyleResolver
   /** A marker's tap. Wins over `onVerseSelect` where the two overlap. */
   onVerseIndicatorPress?: (target: VerseIndicatorTarget) => void
+  /**
+   * Marks verses that carry the signed-in user's notes (needs `read_notes`) and reports a
+   * marker's tap with every note on that verse, newest first. Replaces `verseIndicatorStyle`.
+   */
+  onNoteIndicatorPress?: (target: VerseIndicatorTarget, notes: readonly Note[]) => void
   /**
    * @deprecated Ignored. The signed-in user's cached highlights paint the passage.
    * This was already true under Expo DOM, where cached highlights won.

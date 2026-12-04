@@ -32,6 +32,7 @@ function draft(overrides: Partial<NoteDraft> = {}): NoteDraft {
     color: null,
     requestId: 'req-1',
     account: null,
+    writeOnSave: false,
     ...overrides,
   }
 }
@@ -112,6 +113,52 @@ describe('note flow', () => {
     expect(opened.flow).toMatchObject({ status: 'composing', draft: { account: ada } })
   })
 
+  it('opens a marker draft with read access alone and asks for write on Save', () => {
+    const opened = step({ status: 'idle' }, {
+      type: 'start',
+      draft: draft({ writeOnSave: true }),
+      gate: 'ready',
+      hasWriteNotes: false,
+      account: ada,
+    })
+    expect(opened.flow).toMatchObject({ status: 'composing', draft: { account: ada } })
+
+    const typed = step(opened.flow, { type: 'set-text', text: 'Keep me' })
+    const parked = step(typed.flow, { type: 'save-needs-write' })
+    expect(parked.flow).toMatchObject({ status: 'needs-auth', attemptId: '', draft: { text: 'Keep me' } })
+
+    const begun = step(parked.flow, { type: 'begin-sign-in', attemptId: 'attempt-a' })
+    const granted = step(begun.flow, {
+      type: 'sign-in-finished',
+      attemptId: 'attempt-a',
+      grantedWriteNotes: true,
+      account: ada,
+    })
+    expect(granted.flow).toMatchObject({ status: 'composing', draft: { text: 'Keep me' } })
+  })
+
+  it('still needs write access to open a draft from a selection', () => {
+    const parked = step({ status: 'idle' }, {
+      type: 'start',
+      draft: draft(),
+      gate: 'ready',
+      hasWriteNotes: false,
+      account: ada,
+    })
+    expect(parked.flow).toMatchObject({ status: 'needs-auth', attemptId: '' })
+  })
+
+  it('does not open a marker draft for a signed-out reader', () => {
+    const parked = step({ status: 'idle' }, {
+      type: 'start',
+      draft: draft({ writeOnSave: true }),
+      gate: 'signed-out',
+      hasWriteNotes: false,
+      account: null,
+    })
+    expect(parked.flow).toMatchObject({ status: 'needs-auth' })
+  })
+
   it('ignores a sign-in result from an older attempt', () => {
     const parked = step({ status: 'idle' }, {
       type: 'start',
@@ -172,6 +219,29 @@ describe('note flow', () => {
     const saving = step(opened.flow, { type: 'save-started' })
     const stale = step(saving.flow, { type: 'save-auth-failed', requestId: 'req-old' })
     expect(stale.flow).toEqual(saving.flow)
+  })
+
+  it('asks to sign in when a marker draft save hits an auth failure', () => {
+    const opened = step({ status: 'idle' }, {
+      type: 'start',
+      draft: draft({ text: 'Keep me', writeOnSave: true }),
+      gate: 'ready',
+      hasWriteNotes: true,
+      account: ada,
+    })
+    const saving = step(opened.flow, { type: 'save-started' })
+    const parked = step(saving.flow, { type: 'save-auth-failed', requestId: 'req-1' })
+    const settled = step(parked.flow, {
+      type: 'auth-settled',
+      gate: 'ready',
+      hasWriteNotes: false,
+      account: ada,
+    })
+    expect(settled.flow).toMatchObject({
+      status: 'needs-auth',
+      attemptId: '',
+      draft: { text: 'Keep me' },
+    })
   })
 
   it('parks the draft for re-auth when save hits an auth failure', () => {

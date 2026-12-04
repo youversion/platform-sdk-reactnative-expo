@@ -3,10 +3,12 @@ import {
   type CreateNote,
   type GetNotesOptions,
   type Note,
+  type NotePassage,
   type UpdateNote,
 } from '@youversion/platform-core'
 
 import { createApiClient } from '../api-client'
+import { notifyNotesChanged } from './changes'
 import type { NotePage } from './types'
 
 export type CreateNotesApiConfig = {
@@ -22,13 +24,13 @@ export type NotesApi = {
   get: (accessToken: string, noteId: string) => Promise<Note>
   create: (accessToken: string, data: CreateNote) => Promise<Note>
   update: (accessToken: string, noteId: string, data: UpdateNote) => Promise<Note>
-  delete: (accessToken: string, noteId: string) => Promise<void>
+  /** Pass the note's `passage` so highlights refresh only its verses. */
+  delete: (accessToken: string, noteId: string, passage?: NotePassage) => Promise<void>
 }
 
 export function createNotesApi(config: CreateNotesApiConfig): NotesApi {
   const client = new NotesClient(createApiClient(config))
-
-  return {
+  return withNotesChanges({
     list(accessToken, options) {
       return client.getNotes(options, accessToken)
     },
@@ -43,6 +45,28 @@ export function createNotesApi(config: CreateNotesApiConfig): NotesApi {
     },
     delete(accessToken, noteId) {
       return client.deleteNote(noteId, accessToken)
+    },
+  })
+}
+
+/** Wraps the mutations so each success raises {@link notifyNotesChanged}. */
+export function withNotesChanges(api: NotesApi): NotesApi {
+  return {
+    list: api.list,
+    get: api.get,
+    async create(accessToken, data) {
+      const note = await api.create(accessToken, data)
+      notifyNotesChanged({ type: 'create', noteId: note.id, passage: note.passage ?? null })
+      return note
+    },
+    async update(accessToken, noteId, data) {
+      const note = await api.update(accessToken, noteId, data)
+      notifyNotesChanged({ type: 'update', noteId, passage: note.passage ?? null })
+      return note
+    },
+    async delete(accessToken, noteId, passage) {
+      await api.delete(accessToken, noteId, passage)
+      notifyNotesChanged({ type: 'delete', noteId, passage: passage ?? null })
     },
   }
 }

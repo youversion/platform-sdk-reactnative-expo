@@ -28,6 +28,7 @@ type StartInput = {
   ranges: readonly BibleReaderVerseRange[]
   title: string
   verses: readonly number[]
+  writeOnSave?: boolean
 }
 
 function accountFrom(
@@ -67,9 +68,8 @@ type NoteDraftController = {
 export function useNoteDraft(options: {
   gate: NoteAuthGate
   scope: HighlightScope
-  refreshHighlights: () => Promise<void>
 }): NoteDraftController {
-  const { gate, scope, refreshHighlights } = options
+  const { gate, scope } = options
   const auth = useYVAuthOptional()
   const { appKey, apiHost } = useYouVersion()
   const notes = useNotes()
@@ -102,7 +102,12 @@ export function useNoteDraft(options: {
     const result = noteFlowReducer(previous, event, newNoteRequestId)
     flowRef.current = result.flow
     setFlow(result.flow)
-    if (result.restoreVerses !== null && previous.status !== 'idle') {
+    // A marker draft had no selection to put back.
+    if (
+      result.restoreVerses !== null &&
+      result.restoreVerses.length > 0 &&
+      previous.status !== 'idle'
+    ) {
       const range = previous.draft.ranges[0]
       restoreSeq.current += 1
       setRestore({
@@ -247,6 +252,7 @@ export function useNoteDraft(options: {
           color: null,
           requestId: newNoteRequestId(),
           account: null,
+          writeOnSave: input.writeOnSave === true,
         },
       })
       return result.flow.status !== 'idle'
@@ -257,6 +263,10 @@ export function useNoteDraft(options: {
   const save = useCallback(async () => {
     const current = flowRef.current
     if (current.status !== 'composing' || current.saving) {
+      return
+    }
+    if (authRef.current?.grantedScopes?.includes('write_notes') !== true) {
+      send({ type: 'save-needs-write' })
       return
     }
     const { draft } = current
@@ -289,11 +299,9 @@ export function useNoteDraft(options: {
       if (draft.color !== null) {
         body.color = draft.color
       }
+      // Raises notes-changed, which refreshes highlights and indicators.
       await notes.create(token.token, body)
-      const settled = send({ type: 'save-succeeded', requestId: draft.requestId })
-      if (settled.flow.status === 'idle') {
-        void refreshHighlights()
-      }
+      send({ type: 'save-succeeded', requestId: draft.requestId })
     } catch (error) {
       const status = getHttpStatus(error)
       if (status === 401 || status === 403) {
@@ -310,7 +318,7 @@ export function useNoteDraft(options: {
       }
       send({ type: 'save-failed', requestId: draft.requestId })
     }
-  }, [notes, refreshHighlights, send])
+  }, [notes, send])
 
   const draft: NoteDraft | null = flow.status === 'idle' ? null : flow.draft
   const signInPromptOpen =

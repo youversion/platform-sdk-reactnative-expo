@@ -2,6 +2,7 @@
  * Public types stay the same shape as the Web SDK types they used to alias.
  * This file is the only place tests import those types on purpose.
  */
+import type { Note } from '@youversion/platform-react-native-expo-core'
 import type { DOMProps } from 'expo/dom'
 import type { Ref } from 'react'
 import type {
@@ -80,6 +81,7 @@ type ExpectedBibleTextViewProps = Pick<
   passageState?: BibleTextViewPassageState
   verseIndicatorStyle?: VerseIndicatorStyleResolver
   onVerseIndicatorPress?: (target: VerseIndicatorTarget) => void
+  onNoteIndicatorPress?: (target: VerseIndicatorTarget, notes: readonly Note[]) => void
   highlightedVerses?: Record<number, string>
   dom?: DOMProps
 }

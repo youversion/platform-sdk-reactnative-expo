@@ -1,4 +1,4 @@
-import type { Collection, Highlight } from '@youversion/platform-core'
+import type { Collection, Highlight, NotePassage } from '@youversion/platform-core'
 import { act, render, renderHook } from '@testing-library/react-native'
 import { AppState, Text, type AppStateStatus } from 'react-native'
 import type { ReactNode } from 'react'
@@ -11,6 +11,7 @@ import type { Result } from '../../result'
 import * as api from '../api'
 import type { HighlightsApiError } from '../api'
 import * as drainSignals from '../drain-signals'
+import { notifyNotesChanged } from '../../notes/changes'
 import { hasQueuedHighlightWrites } from '../queue'
 import { highlightsCacheKey, type HighlightScope } from '../constants'
 import {
@@ -38,6 +39,10 @@ const userId = 'user-1'
 
 function highlight(passageId: string, color: string, versionId = scope.versionId): Highlight {
   return { version_id: versionId, passage_id: passageId, color }
+}
+
+function notePassage(passageId: string, versionId = scope.versionId): NotePassage {
+  return { version_id: versionId, passage_id: passageId }
 }
 
 function collection(data: Highlight[]): Result<Collection<Highlight>, HighlightsApiError> {
@@ -579,6 +584,187 @@ describe('fetching server truth', () => {
   })
 })
 
+describe('Highlights Refresh after a note change', () => {
+  async function settledReader(initial: Highlight[]) {
+    mockGetHighlights.mockResolvedValueOnce(collection(initial))
+    const view = renderUseHighlights()
+    await act(async () => {
+      await Promise.resolve()
+    })
+    mockGetHighlights.mockClear()
+    return view
+  }
+
+  it('re-fetches past a GET that started before the note write', async () => {
+    const { result } = await settledReader([highlight('JHN.3.16', YELLOW)])
+    const stale = deferred<Result<Collection<Highlight>, HighlightsApiError>>()
+    const fresh = deferred<Result<Collection<Highlight>, HighlightsApiError>>()
+    mockGetHighlights.mockReturnValueOnce(stale.promise).mockReturnValueOnce(fresh.promise)
+
+    act(() => {
+      void result.current.refresh()
+    })
+    act(() =>
+      notifyNotesChanged({ type: 'create', noteId: 'note-1', passage: notePassage('JHN.3.16') }),
+    )
+    expect(mockGetHighlights).toHaveBeenCalledTimes(2)
+    // Paint stays until an answer lands.
+    expect(colorsOf(result.current)).toEqual({ 'JHN.3.16': YELLOW })
+
+    await act(async () => {
+      fresh.resolve(collection([highlight('JHN.3.16', GREEN)]))
+      await fresh.promise
+    })
+    await act(async () => {
+      stale.resolve(collection([highlight('JHN.3.16', YELLOW)]))
+      await stale.promise
+    })
+    expect(colorsOf(result.current)).toEqual({ 'JHN.3.16': GREEN })
+    expect(result.current.isRefreshing).toBe(false)
+  })
+
+  it.each([
+    ['create with a color', 'create', [highlight('JHN.3.16', BLUE)], { 'JHN.3.16': BLUE }],
+    ['edit that recolors', 'update', [highlight('JHN.3.16', GREEN)], { 'JHN.3.16': GREEN }],
+    ['edit that clears the color', 'update', [], {}],
+    ['delete of a colored note', 'delete', [], {}],
+  ] as const)('applies the server colors after a %s', async (_name, type, server, expected) => {
+    const { result } = await settledReader([highlight('JHN.3.16', YELLOW)])
+    mockGetHighlights.mockResolvedValueOnce(collection([...server]))
+    await act(async () => {
+      notifyNotesChanged({ type, noteId: 'note-1', passage: notePassage('JHN.3.16') })
+      await Promise.resolve()
+    })
+    expect(mockGetHighlights).toHaveBeenCalledTimes(1)
+    expect(colorsOf(result.current)).toEqual(expected)
+  })
+
+  it('keeps highlights when the re-fetch fails or matches', async () => {
+    const { result } = await settledReader([highlight('JHN.3.16', YELLOW)])
+    mockGetHighlights
+      .mockResolvedValueOnce(transient(500))
+      .mockResolvedValueOnce(collection([highlight('JHN.3.16', YELLOW)]))
+    await act(async () => {
+      notifyNotesChanged({ type: 'create', noteId: 'note-1', passage: notePassage('JHN.3.16') })
+      await Promise.resolve()
+    })
+    expect(colorsOf(result.current)).toEqual({ 'JHN.3.16': YELLOW })
+    const before = result.current.highlights
+    await act(async () => {
+      notifyNotesChanged({ type: 'update', noteId: 'note-1', passage: notePassage('JHN.3.16') })
+      await Promise.resolve()
+    })
+    expect(colorsOf(result.current)).toEqual({ 'JHN.3.16': YELLOW })
+    expect(result.current.highlights).toEqual(before)
+  })
+
+  // A confirmed highlight write waits for a GET that echoes its color. A note
+  // can recolor that verse first, so the echo never comes.
+  async function yellowWriteWithFollowUpGet(
+    followUp: Promise<Result<Collection<Highlight>, HighlightsApiError>>,
+  ) {
+    const { result } = await settledReader([])
+    mockGetHighlights.mockReturnValueOnce(followUp)
+    await act(async () => {
+      await result.current.apply(YELLOW, [16])
+    })
+    return result
+  }
+
+  it("shows a note's color when the highlight's follow-up GET is still pending", async () => {
+    const followUp = deferred<Result<Collection<Highlight>, HighlightsApiError>>()
+    const result = await yellowWriteWithFollowUpGet(followUp.promise)
+    mockGetHighlights.mockResolvedValue(collection([highlight('JHN.3.16', GREEN)]))
+
+    await act(async () => {
+      notifyNotesChanged({ type: 'create', noteId: 'note-1', passage: notePassage('JHN.3.16') })
+      await Promise.resolve()
+    })
+    await act(async () => {
+      followUp.resolve(collection([highlight('JHN.3.16', YELLOW)]))
+      await followUp.promise
+    })
+    expect(colorsOf(result.current)).toEqual({ 'JHN.3.16': GREEN })
+  })
+
+  it("shows a note's color when the highlight's follow-up GET failed", async () => {
+    const result = await yellowWriteWithFollowUpGet(Promise.resolve(transient(500)))
+    mockGetHighlights.mockResolvedValue(collection([highlight('JHN.3.16', GREEN)]))
+
+    await act(async () => {
+      notifyNotesChanged({ type: 'create', noteId: 'note-1', passage: notePassage('JHN.3.16') })
+      await Promise.resolve()
+    })
+    expect(colorsOf(result.current)).toEqual({ 'JHN.3.16': GREEN })
+  })
+
+  it('keeps a queued highlight write painted over the re-fetch', async () => {
+    const { result } = await settledReader([])
+    mockCreateHighlight.mockResolvedValueOnce(transient(503))
+    await act(async () => {
+      await result.current.apply(BLUE, [17])
+    })
+    mockGetHighlights.mockResolvedValue(collection([highlight('JHN.3.16', GREEN)]))
+
+    await act(async () => {
+      notifyNotesChanged({ type: 'create', noteId: 'note-1', passage: notePassage('JHN.3.16') })
+      await Promise.resolve()
+    })
+    expect(colorsOf(result.current)).toEqual({ 'JHN.3.16': GREEN, 'JHN.3.17': BLUE })
+  })
+
+  it.each([
+    ['a gapped passage that includes it', notePassage('JHN.3.14+JHN.3.16')],
+    ['a range that includes it', notePassage('jhn.3.15-17')],
+    ['a cross-chapter range', notePassage('JHN.2.25-JHN.3.20')],
+    ['a range into the next chapter', notePassage('JHN.3.10-JHN.4.2')],
+    ['a delete that names no passage', null],
+  ] as const)("shows a note's color on a pending verse for %s", async (_name, passage) => {
+    const followUp = deferred<Result<Collection<Highlight>, HighlightsApiError>>()
+    const result = await yellowWriteWithFollowUpGet(followUp.promise)
+    mockGetHighlights.mockResolvedValue(collection([highlight('JHN.3.16', GREEN)]))
+
+    await act(async () => {
+      notifyNotesChanged({
+        type: passage === null ? 'delete' : 'update',
+        noteId: 'note-1',
+        passage,
+      })
+      await Promise.resolve()
+    })
+    expect(colorsOf(result.current)).toEqual({ 'JHN.3.16': GREEN })
+  })
+
+  it.each([
+    ['another verse', notePassage('JHN.3.17')],
+    ['another chapter', notePassage('JHN.4.16')],
+    ['another version', notePassage('JHN.3.16', 222)],
+    ['a cross-chapter range that ends before it', notePassage('JHN.2.25-JHN.3.2')],
+    ['a cross-chapter range that starts after it', notePassage('JHN.3.20-JHN.4.2')],
+  ] as const)(
+    'keeps a confirmed write painted over a stale GET after a note on %s',
+    async (_name, passage) => {
+      const followUp = deferred<Result<Collection<Highlight>, HighlightsApiError>>()
+      const result = await yellowWriteWithFollowUpGet(followUp.promise)
+      // The replica has not caught up with the yellow write yet.
+      mockGetHighlights.mockResolvedValue(collection([]))
+
+      await act(async () => {
+        notifyNotesChanged({ type: 'create', noteId: 'note-1', passage })
+        await Promise.resolve()
+      })
+      expect(colorsOf(result.current)).toEqual({ 'JHN.3.16': YELLOW })
+    },
+  )
+
+  it('does not re-fetch after it unmounts', async () => {
+    const { unmount } = await settledReader([])
+    unmount()
+    notifyNotesChanged({ type: 'delete', noteId: 'note-1', passage: notePassage('JHN.3.16') })
+    expect(mockGetHighlights).not.toHaveBeenCalled()
+  })
+})
+
 describe('Highlights Refresh on AppState', () => {
   it('runs a Highlights Refresh when the app returns to active, and not on the way out', async () => {
     renderUseHighlights()
@@ -995,6 +1181,27 @@ describe('reconciling against a stale replica', () => {
     })
 
     expect(mockDeleteHighlight).toHaveBeenCalledWith('token-1', 'JHN.3.16', { version_id: 111 })
+    expect(result.current.highlights).toEqual([])
+  })
+
+  it('keeps a removed highlight gone when a note on another verse re-fetches a stale replica', async () => {
+    seedServer([highlight('JHN.3.16', YELLOW)])
+
+    const { result } = renderUseHighlights()
+    await act(async () => {
+      await Promise.resolve()
+    })
+    mockGetHighlights.mockResolvedValue(collection([highlight('JHN.3.16', YELLOW)]))
+    await act(async () => {
+      await result.current.remove(YELLOW, [16])
+      await Promise.resolve()
+    })
+    expect(result.current.highlights).toEqual([])
+
+    await act(async () => {
+      notifyNotesChanged({ type: 'create', noteId: 'note-on-17', passage: notePassage('JHN.3.17') })
+      await Promise.resolve()
+    })
     expect(result.current.highlights).toEqual([])
   })
 
