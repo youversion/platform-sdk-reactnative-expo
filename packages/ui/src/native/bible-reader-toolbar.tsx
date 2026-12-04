@@ -22,6 +22,7 @@ import { SearchIcon } from './icons/search-icon'
 // semibold face, so bold is the closest registered weight.
 const LABEL_FONT_SIZE = 15
 const LABEL_LINE_HEIGHT = 20
+const LABEL_INSET = 2
 
 function boldLabelStyle(tokens: Tokens): TextStyle {
   return {
@@ -29,6 +30,8 @@ function boldLabelStyle(tokens: Tokens): TextStyle {
     fontSize: LABEL_FONT_SIZE,
     lineHeight: LABEL_LINE_HEIGHT,
     textAlign: 'center',
+    // Android fits ellipsized text edge to edge and clips bold glyph overhang.
+    paddingHorizontal: LABEL_INSET,
   }
 }
 
