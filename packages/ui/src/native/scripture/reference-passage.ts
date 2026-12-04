@@ -91,7 +91,7 @@ export function blocksInSpan(
       return
     }
     if (isSpacer(block)) {
-      if (rendering && kept.some((entry) => !entry.heading)) {
+      if (kept.some((entry) => !entry.heading)) {
         kept.push(block)
       }
       return
