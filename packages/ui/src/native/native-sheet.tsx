@@ -23,13 +23,17 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native'
+import Animated, { useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { create } from 'zustand'
 import { sheetHorizontalMargin } from '../lib/native-sheet-max-width'
+import { keyboardCoveredHeight } from '../lib/search-list-keyboard-padding'
+import { coveredSheetLift, stackedSheetMinHeight } from '../lib/stacked-sheet-height'
 import { SHEET_HANDLE, SHEET_SURFACE, SHEET_TOP_SHADOW } from '../lib/native-sheet-theme'
 import { useSdkTranslation } from '../i18n/use-sdk-translation'
 import type { Theme } from '../lib/resolve-theme'
 import { getImpl, registerDefault } from './component-impls'
+import { useKeyboardFrame } from './hooks/use-keyboard-frame'
 
 const HOST_NAME = 'native-sheet-host'
 /** Horizontal padding the sheet puts around its content. */
@@ -39,15 +43,23 @@ let nextSheetId = 0
 type SheetState = {
   /** Open sheets, bottom to top. The top one is active; the rest are covered by stacked sheets. */
   stack: readonly number[]
+  /** Each open sheet's settled top, from the container top, so a stacked sheet can rise to it. */
+  tops: Readonly<Record<number, number>>
+  /** Each mounted sheet's live top (Gorhom's animatedPosition), so a covered sheet can follow the one above. */
+  positions: Readonly<Record<number, SharedValue<number>>>
 }
 
 const useSheetStore = create<SheetState>(() => ({
   stack: [],
+  tops: {},
+  positions: {},
 }))
 
 function withoutSheet(state: SheetState, sheetId: number): SheetState {
   const stack = state.stack.filter((id) => id !== sheetId)
-  return stack.length === state.stack.length ? state : { stack }
+  if (stack.length === state.stack.length && !(sheetId in state.tops)) return state
+  const { [sheetId]: _closed, ...tops } = state.tops
+  return { ...state, stack, tops }
 }
 
 export type NativeSheetProps = {
@@ -136,6 +148,17 @@ function NativeSheetImpl({
 
   const isActive = useSheetStore((s) => s.stack.at(-1) === sheetId)
   const isCovered = useSheetStore((s) => s.stack.includes(sheetId) && s.stack.at(-1) !== sheetId)
+  // The top of the sheet this one covers, once both are open.
+  const coveredTop = useSheetStore((s) => {
+    const below = s.stack[s.stack.indexOf(sheetId) - 1]
+    return stacked && below !== undefined ? s.tops[below] : undefined
+  })
+  // The live top of the sheet stacked on this one.
+  const abovePosition = useSheetStore((s) => {
+    const index = s.stack.indexOf(sheetId)
+    const above = index === -1 ? undefined : s.stack[index + 1]
+    return above === undefined ? undefined : s.positions[above]
+  })
 
   useEffect(() => {
     if (Platform.OS === 'web') return
@@ -143,7 +166,7 @@ function NativeSheetImpl({
       if (!isOpen) return withoutSheet(state, sheetId)
       if (state.stack.includes(sheetId)) return state
       // A plain open displaces every open sheet; a stacked one covers them.
-      return { stack: stacked ? [...state.stack, sheetId] : [sheetId] }
+      return { ...state, stack: stacked ? [...state.stack, sheetId] : [sheetId] }
     })
   }, [isOpen, sheetId, stacked])
 
@@ -159,6 +182,9 @@ function NativeSheetImpl({
   return (
     <Portal name={`native-sheet-${sheetId}`} hostName={HOST_NAME}>
       <SheetHost
+        sheetId={sheetId}
+        coveredTop={coveredTop}
+        abovePosition={abovePosition}
         isActive={isActive}
         isCovered={isCovered}
         isOpen={isOpen}
@@ -186,6 +212,9 @@ function NativeSheetImpl({
 }
 
 function SheetHost({
+  sheetId,
+  coveredTop,
+  abovePosition,
   isActive,
   isCovered,
   isOpen,
@@ -207,6 +236,9 @@ function SheetHost({
   showHeader,
   headerTitle,
 }: {
+  sheetId: number
+  coveredTop: number | undefined
+  abovePosition: SharedValue<number> | undefined
   isActive: boolean
   isCovered: boolean
   isOpen: boolean
@@ -229,7 +261,30 @@ function SheetHost({
   headerTitle?: string
 }) {
   const { bottom } = useSafeAreaInsets()
-  const { width: windowWidth } = useWindowDimensions()
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions()
+  const [containerHeight, setContainerHeight] = useState(0)
+  const keyboard = useKeyboardFrame(coveredTop !== undefined)
+  const position = useSharedValue(windowHeight)
+
+  useEffect(() => {
+    useSheetStore.setState((state) => ({ positions: { ...state.positions, [sheetId]: position } }))
+    return () => {
+      useSheetStore.setState((state) => {
+        const { [sheetId]: _unmounted, ...positions } = state.positions
+        return { positions }
+      })
+    }
+  }, [position, sheetId])
+
+  // A covered sheet rises with the sheet above it, so its edge always shows above that sheet.
+  const liftStyle = useAnimatedStyle(() => ({
+    transform: [
+      {
+        translateY:
+          abovePosition === undefined ? 0 : coveredSheetLift(abovePosition.value, position.value),
+      },
+    ],
+  }))
   const { t } = useSdkTranslation()
   const sheetRef = useRef<BottomSheet>(null)
   const wasActiveRef = useRef(false)
@@ -240,9 +295,23 @@ function SheetHost({
   // Safe-area spacing is rendered as a dedicated footer inset (below) rather
   // than paddingBottom here, so it can carry its own color (bottomInsetColor)
   // independent of the sheet surface.
+  // A stacked sheet grows to just under the sheet it covers, like an iOS sheet stack.
+  const stackedMinHeight =
+    coveredTop === undefined || containerHeight === 0
+      ? undefined
+      : stackedSheetMinHeight({
+          containerHeight,
+          coveredTop,
+          keyboardCovered: keyboardCoveredHeight(windowHeight, keyboard),
+        })
   const bottomSheetContentStyle = useMemo(
-    () => StyleSheet.flatten([styles.content, contentStyle]),
-    [contentStyle],
+    () =>
+      StyleSheet.flatten([
+        styles.content,
+        contentStyle,
+        stackedMinHeight === undefined ? undefined : { minHeight: stackedMinHeight },
+      ]),
+    [contentStyle, stackedMinHeight],
   )
 
   // Cap and center the sheet surface on wide screens (iPad, landscape). The
@@ -301,9 +370,12 @@ function SheetHost({
   }, [isActive, isCovered, isOpen, openKey, onClose])
 
   const handleSheetChange = useCallback(
-    (index: number) => {
+    (index: number, position: number) => {
       if (index !== -1) {
         closingRef.current = false
+        useSheetStore.setState((state) =>
+          state.tops[sheetId] === position ? state : { tops: { ...state.tops, [sheetId]: position } },
+        )
         if (!openedRef.current) {
           openedRef.current = true
           onOpened?.()
@@ -317,7 +389,7 @@ function SheetHost({
       // after `onChange(-1)`.
       if (!closingRef.current && wasActiveRef.current) onClose()
     },
-    [onClose, onOpened],
+    [onClose, onOpened, sheetId],
   )
 
   // Gorhom's `onClose` runs whenever a close animation finishes at -1, including
@@ -350,17 +422,19 @@ function SheetHost({
   )
 
   return (
-    <View
+    <Animated.View
       testID="native-sheet-inert-host"
       pointerEvents={outerPointerEvents}
       accessibilityElementsHidden={suppressInactiveSheet}
       importantForAccessibility={suppressInactiveSheet ? 'no-hide-descendants' : 'auto'}
       collapsable={false}
-      style={StyleSheet.absoluteFill}
+      style={[StyleSheet.absoluteFill, liftStyle]}
+      onLayout={(event) => setContainerHeight(event.nativeEvent.layout.height)}
     >
       <BottomSheet
         ref={sheetRef}
         index={-1}
+        animatedPosition={position}
         animateOnMount={!suppressInactiveSheet}
         detached={suppressInactiveSheet && bottom > 0}
         bottomInset={suppressInactiveSheet ? bottom : 0}
@@ -436,7 +510,7 @@ function SheetHost({
           ) : null}
         </BottomSheetView>
       </BottomSheet>
-    </View>
+    </Animated.View>
   )
 }
 
