@@ -1,5 +1,16 @@
 # @youversion/platform-react-native-expo-ui
 
+## 2.5.1
+
+### Patch Changes
+
+- ce161c2: Reader toolbar truncates book and version labels in the middle so the chapter number stays visible, uses Swift's label size, spacing, version capsule width, and search icon weight, with white capsules and a softer shadow from the Figma design.
+- 36a3601: Sync localization from platform-localization (9f544c8): update 2 keys in en.
+- e375137: Sync localization from platform-localization (a8d473b): update 1 keys in en.
+- 1a43812: Align native scripture `imt4`, `io4`, and blank `b` stanza breaks with Phase 3 typography (YPE-6341).
+- 14fa8b4: Keep highlight fills on the dimmed outgoing passage while the next chapter or reference loads (YPE-6539).
+  - @youversion/platform-react-native-expo-core@2.5.1
+
 ## 2.5.0
 
 ### Minor Changes
