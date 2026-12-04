@@ -44,18 +44,19 @@ import {
   type HighlightWriteError,
 } from '../lib/report-highlight-write-error'
 import { buildVerseActionSwatches, type VerseActionSwatch } from '../lib/verse-action-swatches'
-import {
-  DEFAULT_VERSE_ACTIONS,
-  mergeVerseRanges,
-  resolveVerseActions,
-} from '../lib/verse-actions'
+import { DEFAULT_VERSE_ACTIONS, mergeVerseRanges, resolveVerseActions } from '../lib/verse-actions'
 import type { NoteDraft } from '../lib/note-draft'
 import { BibleNoteComposer, type SavedNoteItem } from './bible-note-composer'
 import { useNoteDraft } from './hooks/use-note-draft'
 import { useNoteEditor } from './hooks/use-note-editor'
 import { useChapterNotes } from './hooks/use-chapter-notes'
 import { buildVerseReference } from './scripture/selection'
-import { formatNotePassage, noteCoversVerse, notesForVerse } from '../lib/note-passages'
+import {
+  countNotesOnVerses,
+  formatNotePassage,
+  noteCoversVerse,
+  notesForVerse,
+} from '../lib/note-passages'
 import type {
   BibleReaderCustomVerseAction,
   BibleReaderVerseAction,
@@ -688,7 +689,8 @@ export function BibleReader({
     if (chapterNotes.length === 0) {
       return undefined
     }
-    return (verse: number) => chapterNotes.some((note) => noteCoversVerse(note, currentScope, verse))
+    return (verse: number) =>
+      chapterNotes.some((note) => noteCoversVerse(note, currentScope, verse))
   }, [chapterNotes, currentScope])
   // The verse whose marker opened the drawer. Null when Save on a selection opened it.
   const [savedVerse, setSavedVerse] = useState<number | null>(null)
@@ -989,6 +991,13 @@ export function BibleReader({
       }))
   }, [savedVerse, notes.draft, chapterNotes, currentScope, bookLabel, deletedNoteIds])
 
+  // Save's badge: saved notes on any selected verse, each counted once.
+  const selectionNoteCount = useMemo(
+    () =>
+      countNotesOnVerses(chapterNotes, currentScope, verseSelection?.verses ?? [], deletedNoteIds),
+    [chapterNotes, currentScope, verseSelection, deletedNoteIds],
+  )
+
   const handleEditSaved = (item: SavedNoteItem) => {
     if (editor.deletingId === null) {
       editor.start(item.note, item.passage)
@@ -1163,6 +1172,7 @@ export function BibleReader({
           onActionPress={handleActionPress}
           onClose={closeVerseActions}
           onClosed={handleVerseSheetClosed}
+          saveNoteCount={selectionNoteCount}
           theme={resolvedTheme}
         />
       )}

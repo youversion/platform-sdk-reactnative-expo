@@ -696,6 +696,38 @@ describe('BibleReader saved notes', () => {
     expect(screen.getByText('You added a note on John 1:1-3')).toBeTruthy()
   })
 
+  it('badges Save with the notes on the selected verses, each counted once', async () => {
+    signedInWithNotes()
+    serve([single, range, gapped])
+    render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
+    await screen.findByTestId('note-marker-1')
+
+    // Verses 1, 2, and 4: the range and the gapped note each cover two of them.
+    mockNextVerseSelection = GAPPED
+    await user.press(screen.getByTestId('trigger-verse-select'))
+    expect(
+      screen.getByTestId('bible-verse-action-save-badge', { includeHiddenElements: true }),
+    ).toHaveTextContent('3')
+    expect(screen.getByTestId('bible-verse-action-save').props.accessibilityLabel).toBe(
+      'Save, 3 notes',
+    )
+  })
+
+  it('shows no badge on Save when the selected verses have no notes', async () => {
+    signedInWithNotes()
+    // Verse 5 is outside the selection of verses 1, 2, and 4.
+    serve([{ ...single, passage: { version_id: VERSION_ID, passage_id: 'JHN.1.5' } }])
+    render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
+    await screen.findByTestId('note-marker-5')
+
+    await user.press(screen.getByTestId('trigger-verse-select'))
+    expect(screen.getByTestId('bible-verse-action-save')).toBeTruthy()
+    expect(
+      screen.queryByTestId('bible-verse-action-save-badge', { includeHiddenElements: true }),
+    ).toBeNull()
+    expect(screen.getByTestId('bible-verse-action-save').props.accessibilityLabel).toBe('Save')
+  })
+
   it('opens saved notes with read access alone and asks for write access on Save', async () => {
     const auth = signedInWithNotes()
     auth.grantedScopes = ['read_notes']
@@ -711,7 +743,9 @@ describe('BibleReader saved notes', () => {
 
     await user.type(screen.getByTestId('bible-note-text'), 'Keep me')
     await user.press(screen.getByTestId('bible-note-save'))
-    await waitFor(() => expect(signIn).toHaveBeenCalledWith({ scopes: ['read_notes', 'write_notes'] }))
+    await waitFor(() =>
+      expect(signIn).toHaveBeenCalledWith({ scopes: ['read_notes', 'write_notes'] }),
+    )
     expect(createNote).not.toHaveBeenCalled()
     // Sign-in came back without write access, so the typed note is still there to retry.
     expect(await screen.findByDisplayValue('Keep me')).toBeTruthy()
@@ -964,7 +998,9 @@ describe('BibleReader edit and delete saved notes', () => {
 
     const save = () => editorView().getByTestId('bible-note-save')
     // The saved color is uppercase; the swatch still shows it selected.
-    expect(editorView().getByTestId('bible-note-color-ffec5b').props.accessibilityState).toMatchObject({
+    expect(
+      editorView().getByTestId('bible-note-color-ffec5b').props.accessibilityState,
+    ).toMatchObject({
       selected: true,
     })
     expect(save()).toBeDisabled()
