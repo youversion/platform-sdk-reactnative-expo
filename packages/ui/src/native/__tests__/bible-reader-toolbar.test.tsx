@@ -483,7 +483,9 @@ describe('BibleReader native toolbar', () => {
     })
 
     // 402 - 132 for padding and actions = 270; less 112 = 158; 35% = 55.3, plus 16 padding.
-    const versionButton = StyleSheet.flatten(screen.getByTestId('reader-toolbar-version').props.style)
+    const versionButton = StyleSheet.flatten(
+      screen.getByTestId('reader-toolbar-version').props.style,
+    )
     expect(versionButton.width).toBeCloseTo(71.3, 1)
   })
 
@@ -1102,6 +1104,9 @@ describe('BibleReader native toolbar', () => {
     )
 
     expect(screen.getByText('John 1')).toBeTruthy()
+    expect(screen.getByTestId('reader-toolbar-chapter').props.accessibilityValue).toEqual({
+      text: 'John 1',
+    })
 
     expect(
       screen.getByTestId('reader-toolbar-previous-chapter').props.accessibilityState,
@@ -1116,6 +1121,9 @@ describe('BibleReader native toolbar', () => {
     expect(latestDomProps.book).toBe('JHN')
     expect(latestDomProps.chapter).toBe('2')
     expect(screen.getByText('John 2')).toBeTruthy()
+    expect(screen.getByTestId('reader-toolbar-chapter').props.accessibilityValue).toEqual({
+      text: 'John 2',
+    })
 
     await act(async () => {
       fireEvent.press(screen.getByTestId('reader-toolbar-next-chapter'))
@@ -1124,6 +1132,9 @@ describe('BibleReader native toolbar', () => {
     expect(latestDomProps.chapter).toBe('1')
     expect(useReaderLocationStore.getState()).toMatchObject({ book: 'ACT', chapter: '1' })
     expect(screen.getByText('Acts 1')).toBeTruthy()
+    expect(screen.getByTestId('reader-toolbar-chapter').props.accessibilityValue).toEqual({
+      text: 'Acts 1',
+    })
     expect(
       screen.getByTestId('reader-toolbar-next-chapter').props.accessibilityState,
     ).toMatchObject({ disabled: true })
@@ -1134,6 +1145,9 @@ describe('BibleReader native toolbar', () => {
     expect(latestDomProps.book).toBe('JHN')
     expect(latestDomProps.chapter).toBe('2')
     expect(screen.getByText('John 2')).toBeTruthy()
+    expect(screen.getByTestId('reader-toolbar-chapter').props.accessibilityValue).toEqual({
+      text: 'John 2',
+    })
   })
 
   it('saves book and chapter together when next opens the next book', async () => {
