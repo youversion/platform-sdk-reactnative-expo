@@ -236,6 +236,7 @@ export function useNoteDraft(options: {
           requestId: newNoteRequestId(),
           account: null,
           writeOnSave: input.writeOnSave === true,
+          authRetried: false,
         },
       })
       return result.flow.status !== 'idle'
@@ -289,10 +290,12 @@ export function useNoteDraft(options: {
       const status = getHttpStatus(error)
       if (status === 401 || status === 403) {
         const active = flowRef.current
+        // A second refusal is terminal (ADR 0016), so it keeps the grant and asks nothing.
         if (
           active.status === 'composing' &&
           active.saving &&
-          active.draft.requestId === draft.requestId
+          active.draft.requestId === draft.requestId &&
+          !active.draft.authRetried
         ) {
           authRef.current?.invalidateGrantedScopes()
         }

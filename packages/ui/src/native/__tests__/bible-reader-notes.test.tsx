@@ -1156,6 +1156,56 @@ describe('BibleReader edit and delete saved notes', () => {
     expect(screen.getByTestId('saved-note-colored')).toBeTruthy()
   })
 
+  it('shows an error instead of asking again when the re-granted edit save is refused too', async () => {
+    const auth = signedInWithNotes()
+    const signIn = jest.fn(async () => undefined)
+    auth.signIn = signIn
+    auth.invalidateGrantedScopes = jest.fn()
+    const unauthorized = Object.assign(new Error('unauthorized'), { status: 401 })
+    updateNote.mockRejectedValueOnce(unauthorized).mockRejectedValueOnce(unauthorized)
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
+    render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
+    await openEditor('colored')
+
+    fireEvent.changeText(editorView().getByTestId('bible-note-text'), 'Keep me')
+    await user.press(editorView().getByTestId('bible-note-save'))
+    await waitFor(() => expect(signIn).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(editorView().getByTestId('bible-note-save')).toBeEnabled())
+
+    await user.press(editorView().getByTestId('bible-note-save'))
+    await waitFor(() =>
+      expect(alert).toHaveBeenCalledWith('Error', expect.any(String), expect.any(Array)),
+    )
+    expect(signIn).toHaveBeenCalledTimes(1)
+    expect(screen.getByDisplayValue('Keep me')).toBeTruthy()
+  })
+
+  it('shows an error instead of asking again when a re-granted delete is refused too', async () => {
+    const auth = signedInWithNotes()
+    const signIn = jest.fn(async () => undefined)
+    auth.signIn = signIn
+    auth.invalidateGrantedScopes = jest.fn()
+    const forbidden = Object.assign(new Error('forbidden'), { status: 403 })
+    deleteNote.mockRejectedValueOnce(forbidden).mockRejectedValueOnce(forbidden)
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
+    render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
+    await user.press(await screen.findByTestId('note-marker-2'))
+    await screen.findByTestId('bible-note-composer')
+
+    await user.press(screen.getByTestId('saved-note-swipe-colored-delete', HIDDEN))
+    await pressAlertButton(alert, 'Delete saved note?', 'Delete')
+    await waitFor(() => expect(signIn).toHaveBeenCalledTimes(1))
+
+    alert.mockClear()
+    await user.press(screen.getByTestId('saved-note-swipe-colored-delete', HIDDEN))
+    await pressAlertButton(alert, 'Delete saved note?', 'Delete')
+    await waitFor(() =>
+      expect(alert).toHaveBeenCalledWith('Error', expect.any(String), expect.any(Array)),
+    )
+    expect(signIn).toHaveBeenCalledTimes(1)
+    expect(screen.getByTestId('saved-note-colored')).toBeTruthy()
+  })
+
   it('closes the editor when the account changes mid-edit', async () => {
     const auth = signedInWithNotes()
     const view = render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })

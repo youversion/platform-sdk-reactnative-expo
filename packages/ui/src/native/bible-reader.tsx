@@ -129,6 +129,7 @@ const IDLE_NOTE_DRAFT: NoteDraft = {
   requestId: '',
   account: null,
   writeOnSave: false,
+  authRetried: false,
 }
 
 const NO_DELETED: ReadonlySet<string> = new Set()

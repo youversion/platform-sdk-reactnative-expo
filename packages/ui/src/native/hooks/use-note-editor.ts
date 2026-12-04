@@ -30,6 +30,8 @@ export type NoteEditSession = {
   saving: boolean
   /** The account the note was opened under. Another account closes the editor. */
   userId: string
+  /** Save already re-prompted after an auth failure; a second one shows an error (ADR 0016). */
+  authRetried: boolean
 }
 
 type NoteEditorController = {
@@ -62,6 +64,8 @@ export function useNoteEditor(options: { scope: HighlightScope }): NoteEditorCon
   const sessionRef = useRef(session)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const deletingRef = useRef<string | null>(null)
+  // Notes whose delete already re-prompted after an auth failure.
+  const deleteAuthRetried = useRef(new Set<string>())
   const authRef = useRef(auth)
   authRef.current = auth
   const notesRef = useRef(notes)
@@ -148,6 +152,7 @@ export function useNoteEditor(options: { scope: HighlightScope }): NoteEditorCon
         fields: noteEditFields(note),
         saving: false,
         userId,
+        authRetried: false,
       })
       return true
     },
@@ -204,7 +209,9 @@ export function useNoteEditor(options: { scope: HighlightScope }): NoteEditorCon
       }
       stopSaving()
       const status = getHttpStatus(error)
-      if (status === 401 || status === 403) {
+      const active = sessionRef.current
+      if ((status === 401 || status === 403) && active !== null && !active.authRetried) {
+        setSession({ ...active, authRetried: true })
         void reauthorize()
         return
       }
@@ -261,10 +268,12 @@ export function useNoteEditor(options: { scope: HighlightScope }): NoteEditorCon
         }
         // The passage scopes the highlights refresh to the note's verses.
         await notesRef.current.delete(token, note.id, note.passage ?? undefined)
+        deleteAuthRetried.current.delete(note.id)
         return true
       } catch (error) {
         const status = getHttpStatus(error)
-        if (status === 401 || status === 403) {
+        if ((status === 401 || status === 403) && !deleteAuthRetried.current.has(note.id)) {
+          deleteAuthRetried.current.add(note.id)
           void reauthorize()
         } else {
           showError()

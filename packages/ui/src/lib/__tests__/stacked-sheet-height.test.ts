@@ -1,8 +1,4 @@
-import {
-  STACKED_SHEET_GAP,
-  coveredSheetLift,
-  stackedSheetMinHeight,
-} from '../stacked-sheet-height'
+import { STACKED_SHEET_GAP, coveredSheetLift, stackedSheetMinHeight } from '../stacked-sheet-height'
 
 describe('stackedSheetMinHeight', () => {
   it('reaches to just under the covered sheet, leaving room for the handle', () => {

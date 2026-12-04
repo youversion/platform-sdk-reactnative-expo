@@ -24,6 +24,8 @@ export type NoteDraft = {
   account: NoteAccount | null
   /** Opened from a note marker: opens with read access, and Save asks for `write_notes`. */
   writeOnSave: boolean
+  /** Save already re-prompted after an auth failure. A second one is an error, not another prompt (ADR 0016). */
+  authRetried: boolean
 }
 
 export type NoteAuthGate = 'unconfigured' | 'settling' | 'signed-out' | 'ready'
@@ -273,9 +275,12 @@ export function noteFlowReducer(
       ) {
         return keep(flow)
       }
+      if (flow.draft.authRetried) {
+        return keep({ ...flow, saving: false, saveError: true })
+      }
       return keep({
         status: 'needs-auth',
-        draft: { ...flow.draft, writeOnSave: false },
+        draft: { ...flow.draft, writeOnSave: false, authRetried: true },
         attemptId: '',
       })
     }
