@@ -1,6 +1,7 @@
 import type { Note } from '@youversion/platform-react-native-expo-core'
 
 import {
+  countNotesOnVerses,
   formatNotePassage,
   noteSpansInChapter,
   notesForVerse,
@@ -78,6 +79,32 @@ describe('notesForVerse', () => {
     expect(noteTouchesChapter(note('a', 'JHN.3.4'), scope)).toBe(true)
     expect(noteTouchesChapter(note('b', 'JHN.4.4'), scope)).toBe(false)
     expect(noteTouchesChapter(note('c', null), scope)).toBe(false)
+  })
+})
+
+describe('countNotesOnVerses', () => {
+  const notes = [
+    note('single', 'JHN.3.4'),
+    note('range', 'JHN.3.3-5'),
+    note('gap', 'JHN.3.1-2+JHN.3.4'),
+    note('other-version', 'JHN.3.4', { passage: { version_id: 1, passage_id: 'JHN.3.4' } }),
+    note('other-chapter', 'JHN.4.4'),
+    note('none', null),
+  ]
+
+  it('counts notes on one verse', () => {
+    expect(countNotesOnVerses(notes, scope, [4])).toBe(3)
+    expect(countNotesOnVerses(notes, scope, [6])).toBe(0)
+  })
+
+  it('counts a note across several selected verses once', () => {
+    expect(countNotesOnVerses(notes, scope, [1, 3, 4, 5])).toBe(3)
+    expect(countNotesOnVerses(notes, scope, [1, 3])).toBe(2)
+  })
+
+  it('leaves out excluded notes and counts nothing for no verses', () => {
+    expect(countNotesOnVerses(notes, scope, [4], new Set(['range']))).toBe(2)
+    expect(countNotesOnVerses(notes, scope, [])).toBe(0)
   })
 })
 

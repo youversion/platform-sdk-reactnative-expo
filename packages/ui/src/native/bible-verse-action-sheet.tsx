@@ -6,6 +6,7 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 import { useSdkTranslation } from '../i18n/use-sdk-translation'
 import {
   SHEET_FOREGROUND,
+  SHEET_INVERSE_FOREGROUND,
   SHEET_MUTED_BACKGROUND,
   SHEET_STROKE,
   SHEET_SURFACE,
@@ -73,6 +74,16 @@ const SWATCH_GAP = 8
  */
 const PAN_ACTIVE_OFFSET_Y: [number, number] = [-10, 10]
 
+/** Save's note-count badge. A circle until the count needs two digits, then a pill. */
+const BADGE_SIZE = 16
+/** Highest count shown as a number; past it the badge reads `99+`. */
+const BADGE_MAX = 99
+
+// TODO: Replace with shared localization keys once platform-localization adds them.
+function noteCountLabel(count: number): string {
+  return count === 1 ? '1 note' : `${count} notes`
+}
+
 /** Stored hex mixed against {@link SHEET_SURFACE}. Input is 6-char hex, no `#`. */
 function swatchFillHex(stored: string, theme: Theme): string {
   try {
@@ -97,6 +108,11 @@ export type BibleVerseActionSheetProps = {
   onClose: () => void
   /** After the native sheet finishes dismissing. Custom actions wait here. */
   onClosed?: () => void
+  /**
+   * Saved notes on the selected verses. Above zero, Save carries a badge with
+   * the count. The reader counts a note across several selected verses once.
+   */
+  saveNoteCount?: number
   theme: Theme
 }
 
@@ -120,6 +136,7 @@ function BibleVerseActionSheetImpl({
   onActionPress,
   onClose,
   onClosed,
+  saveNoteCount = 0,
   theme,
 }: BibleVerseActionSheetProps) {
   const { t } = useSdkTranslation()
@@ -180,6 +197,7 @@ function BibleVerseActionSheetImpl({
     let key: string
     let testID: string
     let label: string
+    let accessibilityLabel: string | undefined
     let icon: ReactNode
     if (item.kind === 'custom') {
       const Icon = item.action.icon
@@ -192,6 +210,15 @@ function BibleVerseActionSheetImpl({
       testID = 'bible-verse-action-save'
       label = t('notesSave')
       icon = <BookmarkIcon color={foreground} size={ACTION_ICON_SIZE} />
+      if (saveNoteCount > 0) {
+        accessibilityLabel = `${label}, ${noteCountLabel(saveNoteCount)}`
+        icon = (
+          <View>
+            {icon}
+            <NoteCountBadge count={saveNoteCount} theme={theme} />
+          </View>
+        )
+      }
     } else if (item.kind === 'copy') {
       key = 'copy'
       testID = 'bible-verse-action-copy'
@@ -208,7 +235,7 @@ function BibleVerseActionSheetImpl({
         key={key}
         testID={testID}
         accessibilityRole="button"
-        accessibilityLabel={label}
+        accessibilityLabel={accessibilityLabel ?? label}
         onPress={() => onActionPress(item)}
         style={tileStyle}
       >
@@ -323,6 +350,37 @@ export function BibleVerseActionSheet(props: BibleVerseActionSheetProps): ReactN
 }
 
 /**
+ * The count on Save's bookmark, pinned to the icon's top-trailing corner. It
+ * takes the solid-button pair (foreground fill, surface label) and a ring in the
+ * tile's own fill, so it reads apart from the icon it overlaps.
+ */
+function NoteCountBadge({ count, theme }: { count: number; theme: Theme }) {
+  return (
+    <View
+      testID="bible-verse-action-save-badge"
+      // Save's label already speaks the count.
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      pointerEvents="none"
+      style={[
+        styles.badge,
+        {
+          backgroundColor: SHEET_FOREGROUND[theme],
+          borderColor: SHEET_MUTED_BACKGROUND[theme],
+        },
+      ]}
+    >
+      <Text
+        allowFontScaling={false}
+        style={[styles.badgeLabel, { color: SHEET_INVERSE_FOREGROUND[theme] }]}
+      >
+        {count > BADGE_MAX ? `${BADGE_MAX}+` : count}
+      </Text>
+    </View>
+  )
+}
+
+/**
  * One end of the action row, fading the scrolling strip into the sheet surface.
  * It is opaque at the sheet's outer edge and transparent where the items are
  * legible.
@@ -346,16 +404,8 @@ function RowFade({ edge, theme }: { edge: 'leading' | 'trailing'; theme: Theme }
       <Svg width="100%" height="100%">
         <Defs>
           <LinearGradient id={gradientId} x1="0" y1="0" x2="1" y2="0">
-            <Stop
-              offset="0"
-              stopColor={SHEET_SURFACE[theme]}
-              stopOpacity={isLeading ? 1 : 0}
-            />
-            <Stop
-              offset="1"
-              stopColor={SHEET_SURFACE[theme]}
-              stopOpacity={isLeading ? 0 : 1}
-            />
+            <Stop offset="0" stopColor={SHEET_SURFACE[theme]} stopOpacity={isLeading ? 1 : 0} />
+            <Stop offset="1" stopColor={SHEET_SURFACE[theme]} stopOpacity={isLeading ? 0 : 1} />
           </LinearGradient>
         </Defs>
         <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${gradientId})`} />
@@ -436,6 +486,25 @@ const styles = StyleSheet.create({
   /** Tiles share the slack when the tray is omitted. */
   actionFill: {
     flexGrow: 1,
+  },
+  /** Hangs off the icon's top-trailing corner, so the tile keeps its size. */
+  badge: {
+    alignItems: 'center',
+    borderRadius: 999,
+    borderWidth: 2,
+    end: -BADGE_SIZE / 2 - 2,
+    height: BADGE_SIZE + 4,
+    justifyContent: 'center',
+    minWidth: BADGE_SIZE + 4,
+    paddingHorizontal: 3,
+    position: 'absolute',
+    top: -BADGE_SIZE / 2,
+  },
+  badgeLabel: {
+    fontSize: 11,
+    fontVariant: ['tabular-nums'],
+    fontWeight: '700',
+    lineHeight: 13,
   },
   actionLabel: {
     fontSize: 13,
