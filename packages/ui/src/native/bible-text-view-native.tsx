@@ -96,18 +96,23 @@ export function BibleTextViewNative({
       ? { content: hostHtml.content, reference: hostHtml.reference }
       : null
   const load = usePassage(fetchBibleContent, versionId, address, supplied)
+  // Supplied mode never paints a retained fetch: the host owns passage, loading, and error.
+  const passage = suppliedMode && (hostHtml === null || address === null) ? null : load.passage
+  const currentKey = address === null ? null : passageKey(versionId, address)
+  const isCurrent = passage !== null && currentKey !== null && passage.key === currentKey
   // Intros load as passages but have no numeric chapter for paint.
   const highlights = useHighlightPaint(highlightScopeFor(reference, versionId))
   const multiple = resolvedLineMultiple(lineHeight)
   // By the rendered passage's version: dimmed old text keeps its direction while the next loads.
-  const versionDirection = load.passage ? versionDirections?.get(load.passage.versionId) : undefined
+  const versionDirection = passage ? versionDirections?.get(passage.versionId) : undefined
   const { look, paint } = usePassageStyle({
-    passage: load.passage,
+    passage,
     highlights,
     fontSize,
     lineMultiple: multiple,
     fontFamily,
     direction: scriptureDirection ?? versionDirection,
+    isCurrent,
   })
   const selected = useMemo(() => new Set(selectedVerses ?? []), [selectedVerses])
   const drawNotes = renderNotes && onFootnotePress !== undefined
@@ -142,11 +147,7 @@ export function BibleTextViewNative({
     Promise.resolve(now.onFootnotePress(footnoteFor(now.passage, verse, html))).catch(console.error)
   }, [])
 
-  // Supplied mode never paints a retained fetch: the host owns passage, loading, and error.
-  const passage = suppliedMode && (hostHtml === null || address === null) ? null : load.passage
   const hostLoading = suppliedMode && (passageState?.loading ?? false)
-  const currentKey = address === null ? null : passageKey(versionId, address)
-  const isCurrent = passage !== null && currentKey !== null && passage.key === currentKey
   let message: string | null = null
   let onRetry: (() => void) | null = null
   if (suppliedMode) {
