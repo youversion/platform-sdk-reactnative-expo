@@ -133,7 +133,18 @@ describe('resolveBlock', () => {
     expect(resolveBlock(['io1'], F).headIndent).toBe(16)
     expect(resolveBlock(['io2'], F).headIndent).toBe(24)
     expect(resolveBlock(['io3'], F).headIndent).toBe(32)
-    expect(resolveBlock(['io4'], F).headIndent).toBe(32)
+    expect(resolveBlock(['io4'], F).headIndent).toBe(40)
+  })
+
+  it('centers a level-4 intro title in body-size italic with tight margins', () => {
+    expect(resolveBlock(['imt4'], F)).toMatchObject({
+      size: F,
+      weight: 400,
+      italic: true,
+      align: 'center',
+      top: 0.15,
+      bottom: 0.15,
+    })
   })
 
   it('indents an intro paragraph and quotes it in italic', () => {

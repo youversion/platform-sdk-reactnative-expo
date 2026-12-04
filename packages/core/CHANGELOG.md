@@ -1,5 +1,24 @@
 # @youversion/platform-react-native-expo-core
 
+## 2.5.0
+
+### Minor Changes
+
+- e77bcf0: Update `@youversion/platform-core` and `@youversion/platform-react-ui` to 3.1.0, and `zod` to 4.6.7. Apps now bundle one copy of each, and scanners no longer flag zod 4.1.12. Video, playlist, and video search requests now go through platform-core's `VideosClient` and `SearchClient`. The public hooks do not change.
+- e77bcf0: Add video detail, organization playlists, dedicated video search, and ID-only video hits on unified search. Call `useVideos().get` for a video, `usePlaylists()` for a collection or one playlist, and `useSearch().videos` for video search. Unified search results now include a `videos` array of opaque ids. A typed `UseSearchResult` stub now needs a `videos` key.
+
+### Patch Changes
+
+- 0755daf: The Bible content cache no longer stores an empty response body. Before, one empty `200` for a version's books or index was served from disk for up to a day, and the chapter picker showed an error that Retry could not clear. Entries that an earlier version already stored empty are treated as missing and refetched.
+- 171e2d3: Abort an auth token request that does not finish within 10 seconds, so a stalled network cannot leave auth loading forever.
+
+## 2.4.0
+
+### Patch Changes
+
+- e77516a: Shrink the native bundle by importing only used Google Font faces and aligning zod with the Web SDK.
+- 8712c43: Use the default API host when the provider receives an empty `apiHost`. Add internal `api-client` and `default-api-host` subpaths and consolidate duplicate request and helper plumbing.
+
 ## 2.3.0
 
 ### Minor Changes

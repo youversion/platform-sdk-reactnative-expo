@@ -10,6 +10,68 @@ it affected.
 Generated from the per-package changelogs by `scripts/build-root-changelog.mjs`. Edit those,
 or the changeset, rather than this file.
 
+## 2.5.0
+
+### Minor Changes
+
+- _(all packages)_ e77bcf0: Update `@youversion/platform-core` and `@youversion/platform-react-ui` to 3.1.0, and `zod` to 4.6.7. Apps now bundle one copy of each, and scanners no longer flag zod 4.1.12. Video, playlist, and video search requests now go through platform-core's `VideosClient` and `SearchClient`. The public hooks do not change.
+
+- _(@youversion/platform-react-native-expo-core)_ e77bcf0: Add video detail, organization playlists, dedicated video search, and ID-only video hits on unified search. Call `useVideos().get` for a video, `usePlaylists()` for a collection or one playlist, and `useSearch().videos` for video search. Unified search results now include a `videos` array of opaque ids. A typed `UseSearchResult` stub now needs a `videos` key.
+
+- _(@youversion/platform-react-native-expo-ui)_ 4a3c97b: Native reader code no longer imports Web SDK runtime values. Font size, line spacing, and settings handlers live in this package, and the public component types keep the same shape. Dropping the `@youversion/platform-react-ui` dependency itself remains YPE-6583.
+
+### Patch Changes
+
+- _(@youversion/platform-react-native-expo-core)_ 0755daf: The Bible content cache no longer stores an empty response body. Before, one empty `200` for a version's books or index was served from disk for up to a day, and the chapter picker showed an error that Retry could not clear. Entries that an earlier version already stored empty are treated as missing and refetched.
+
+- _(@youversion/platform-react-native-expo-core)_ 171e2d3: Abort an auth token request that does not finish within 10 seconds, so a stalled network cannot leave auth loading forever.
+
+- _(@youversion/platform-react-native-expo-ui)_ b154ed9: BibleCard and BibleReader use the version’s trimmed `promotional_content` for attribution when its `copyright` is blank or missing. A nonblank `copyright` still takes precedence.
+
+- _(@youversion/platform-react-native-expo-ui)_ 6c20854: The verse action sheet now names each highlight swatch's color for screen readers, such as "Add yellow highlight" or "Remove yellow highlight". A saved highlight in a color outside the palette keeps the generic "Clear highlight" label.
+
+- _(@youversion/platform-react-native-expo-ui)_ 770ef97: Sync localization from platform-localization (3b7e5a8): update 8 keys in en.
+
+- _(@youversion/platform-react-native-expo-ui)_ 6529d97: Sync localization from platform-localization (4bb808c): update 60 keys in af, ar, cy, en, es, ig, ko, no, pt, sr, vi.
+
+- _(@youversion/platform-react-native-expo-ui)_ 8fff297: Sync localization from platform-localization (843ca3e): update 61 keys in es, ig.
+
+## 2.4.0
+
+### Minor Changes
+
+- _(@youversion/platform-react-native-expo-ui)_ 801fdf0: `BibleTextView` and `BibleReader` draw scripture with native text. `dom` on both remains accepted but is deprecated and ignored — it will be removed in the next major. The view always sizes to its text, so `dom.matchContents: false` fill no longer applies. `highlightedVerses` is deprecated and ignored; cached highlights paint the passage. `BibleCard` and `VerseOfTheDay` draw native text too.
+
+  Omitted `fontSize` on `BibleTextView` now defaults to 16 (reader/card parity), not 20 — hosts that omit it will see smaller text. CSS `fontFamily` values (stacks, `var()`, generic keywords) map to an SDK face instead of reaching React Native verbatim: `sans-serif` and `system-ui` (and stacks that end in them) draw Inter; the rest draw the SDK serif. `reference` must be a chapter, a verse, or a range within one chapter. Cross-chapter ranges and comma lists show the unavailable message.
+
+  Footnote markers on `BibleTextView` open the SDK footnote sheet unless you pass `onFootnotePress`. On web, with no handler, the markers are not drawn.
+
+- _(@youversion/platform-react-native-expo-ui)_ 5c91782: Footnote sheets render on native text. Marker taps still open the same sheet, with bold locators, verse superscripts, and right-to-left scripture direction (YPE-5832 / RNV2-5).
+
+  `BibleReader` draws its chapter with native text. Its USFM styles follow the Swift reader: centred titles and intro headings, fixed 8pt block indents, and 0.75em first-line indents.
+
+- _(@youversion/platform-react-native-expo-ui)_ 4c761db: BibleCard and Verse of the Day draw scripture with native text, on the same passage path as BibleReader and BibleTextView (YPE-6224). Verse numbers now show on both cards. Footnotes and verse numbers match the reader. A missing passage, a failed request, and a lost connection use the reader messages. Failed and offline requests can be retried. `dom` on both remains accepted but is deprecated and ignored — it will be removed in the next major.
+
+### Patch Changes
+
+- _(all packages)_ e77516a: Shrink the native bundle by importing only used Google Font faces and aligning zod with the Web SDK.
+
+- _(all packages)_ 8712c43: Use the default API host when the provider receives an empty `apiHost`. Add internal `api-client` and `default-api-host` subpaths and consolidate duplicate request and helper plumbing.
+
+- _(@youversion/platform-react-native-expo-ui)_ 6429f24: `BibleCard` and `VerseOfTheDay` load the whole chapter and show only the requested verses, as the Swift SDK does. They now share the content cache with `BibleReader`. A Psalm title (for example "A psalm of David.") stays in a card that starts at verse 1, and in the shared and copied text of the verse beside it. `BibleCard` keeps a section heading when the next verse after it is in the range. `VerseOfTheDay` shows no section headings.
+
+- _(@youversion/platform-react-native-expo-ui)_ 5d315c3: Right-to-left scripture in `BibleReader`, `BibleTextView`, and their footnote sheets starts at the right edge, on iOS and Android. A Selah pause sits at the end of its line. On Android, a paragraph that opens in the other direction's script now keeps the version's direction. The footnote heading in `BibleReader` reads the book title and chapter from the version. On Android, a verse underline no longer runs past a final footnote marker.
+
+  Direction comes from the version's `text_direction`, so `BibleReader` and `BibleTextView` request `/v1/bibles/{id}/index` once per client and version (shared across mounts), about 198 KB gzipped and cached for its `max-age`. A host `scriptureDirection` skips that request. Until the index arrives, or if the request fails, the letters in the text decide.
+
+- _(@youversion/platform-react-native-expo-ui)_ ce7d8a9: Scripture tables (for example NIV Ezra 2) render as a native grid in `BibleReader`, `BibleTextView`, and `BibleCard`, laid out like the Swift SDK: no borders, short rows padded to the widest row, and the last column at the trailing edge. Cells keep verse numbers and footnotes. A cell with no verse number of its own, such as a count, belongs to the verse before it, so it highlights and selects with that verse.
+
+- _(@youversion/platform-react-native-expo-ui)_ 4df2500: Sync localization from platform-localization (2fa0cff): add Romanian (ro); update 319 keys in cs, it, ko, nl, sr, sv, tr.
+
+- _(@youversion/platform-react-native-expo-ui)_ 5c91782: A Selah pause (`qs`) draws in italic on its own line, at the end of the line. The line reads the pause, then a footnote marker, then trailing punctuation. Poetry before the pause stays put. A pause already inside `qr` is unchanged (YPE-6405).
+
+- _(@youversion/platform-react-native-expo-ui)_ c3db1b8: Keep the Bible version picker catalog in memory so choosing a language or opening the picker again does not download the full catalog.
+
 ## 2.3.0
 
 ### Minor Changes

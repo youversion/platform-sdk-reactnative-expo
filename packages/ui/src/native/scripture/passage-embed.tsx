@@ -1,5 +1,5 @@
 import { useYouVersion, type Highlight } from '@youversion/platform-react-native-expo-core'
-import type { FootnoteData } from '@youversion/platform-react-ui'
+import type { FootnoteData } from '../../types/bible-ui-types'
 import { useCallback, useMemo, type ReactNode } from 'react'
 import { ActivityIndicator, StyleSheet, View } from 'react-native'
 
@@ -9,16 +9,13 @@ import { useBibleVersionAbbreviation } from '../../hooks/use-bible-version-abbre
 import { useSdkTranslation } from '../../i18n/use-sdk-translation'
 import { INTER_FONT } from '../../lib/reader-fonts'
 import type { InternalVersionFilterProps } from '../../lib/version-filter-props'
-import {
-  isVersionIdDecidablyUnusable,
-  versionGate,
-} from '../../lib/version-usability'
+import { isVersionIdDecidablyUnusable, versionGate } from '../../lib/version-usability'
 import { READER_LINE_SPACING } from '../../stores/types/reader-line-spacing'
 import { highlightEndRoom, Passage } from './passage'
 import { usePassageStyle } from './passage-style'
 import { scripturePhase, verseSpanFromPassageId } from './reference-passage'
 import { lineMultiple } from './styles'
-import { footnoteFor, passageErrorKey, passageRefFor, usePassage } from './use-passage'
+import { chapterRef, footnoteFor, passageErrorKey, usePassage } from './use-passage'
 
 const EMPTY_SELECTION: ReadonlySet<number> = new Set()
 const NO_FOCUS = null
@@ -31,6 +28,8 @@ type PassageEmbedProps = {
   highlights: Highlight[]
   fontSize: number
   font: PassageFont
+  /** Section headings inside a verse range. */
+  headings: boolean
   direction?: 'ltr' | 'rtl'
   onFootnotePress?: (data: FootnoteData) => void | Promise<void>
 }
@@ -41,6 +40,7 @@ export function PassageEmbed({
   highlights,
   fontSize,
   font,
+  headings,
   direction,
   onFootnotePress,
 }: PassageEmbedProps): ReactNode {
@@ -60,9 +60,11 @@ export function PassageEmbed({
   const lookup = useBibleVersionAbbreviation(versionId, { enabled: needsLanguage })
   const gate = versionGate(versionId, filters, lookup)
   const enabled = span !== null && gate === 'open'
+  // The whole chapter, as Swift's BibleCard loads it: a range request drops the
+  // Psalm title (`d`) and shares no cache with the reader.
   const address = useMemo(
-    () => (enabled ? passageRefFor(reference) : null),
-    [enabled, reference],
+    () => (enabled && span !== null ? chapterRef(span.book, span.chapter) : null),
+    [enabled, span],
   )
   const load = usePassage(fetchBibleContent, versionId, address)
   const phase = scripturePhase({
@@ -74,6 +76,7 @@ export function PassageEmbed({
     passage: load.passage,
     loading: load.loading,
     error: load.error,
+    headings,
   })
 
   const background = tokens.card
@@ -124,10 +127,7 @@ export function PassageEmbed({
   }
 
   return (
-    <View
-      testID="scripture-passage"
-      style={{ marginHorizontal: -highlightEndRoom(fontSize) }}
-    >
+    <View testID="scripture-passage" style={{ marginHorizontal: -highlightEndRoom(fontSize) }}>
       <Passage
         blocks={phase.blocks}
         look={look}

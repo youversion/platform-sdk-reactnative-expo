@@ -10,6 +10,7 @@ import {
   coverRects,
   sampleTop,
   smallCaps,
+  tableColumnWidths,
   type LineWindow,
   type PassageLook,
 } from '../passage'
@@ -434,10 +435,19 @@ describe('paragraph alignment', () => {
 })
 
 describe('verse labels', () => {
-  /** Each text run's own children in reading order, with each footnote button as `[note]`. */
+  /**
+   * Each text run's own children in reading order, with each footnote button as `[note]`.
+   * A paragraph's leading anchor is also a word joiner; it reads as `[anchor]`.
+   */
   function readingOrder(): unknown[] {
+    const insideText = (node: ReactTestInstance): boolean =>
+      node.parent !== null && (node.parent.type === Text || insideText(node.parent))
     const ownText = (node: ReactTestInstance): unknown[] =>
-      Children.toArray(node.props.children).filter((child) => !isValidElement(child))
+      Children.toArray(node.props.children).flatMap((child, i) =>
+        isValidElement(child)
+          ? []
+          : [i === 0 && child === '⁠' && !insideText(node) ? '[anchor]' : child],
+      )
     const labelled = (node: ReactTestInstance | null): boolean =>
       node?.props.testID?.startsWith('scripture-footnote-') === true
     // The outermost marker node, so the button and the view it renders count once.
@@ -503,6 +513,30 @@ describe('verse labels', () => {
       ['14', 'to Jesarelah,'],
       ['to Jesarelah,', '[note]'],
     ])
+  })
+})
+
+describe('tableColumnWidths', () => {
+  it('waits until every later column is measured', () => {
+    expect(tableColumnWidths(300, [undefined, 120], 3, 15)).toBeNull()
+  })
+
+  it('keeps natural widths that fit', () => {
+    expect(tableColumnWidths(300, [undefined, 100, 50], 3, 15)).toEqual([100, 50])
+  })
+
+  it('caps a wide middle column at an even share so column 0 keeps the rest', () => {
+    // 330 - 2 gaps - 60 = 240 left; the middle column and column 0 split it.
+    expect(tableColumnWidths(330, [undefined, 400, 60], 3, 15)).toEqual([120, 60])
+  })
+
+  it('serves the narrowest middle column first and passes its slack on', () => {
+    // 370 - 3 gaps - 25 = 300: the 40 column takes 40, the wide one 130, column 0 130.
+    expect(tableColumnWidths(370, [undefined, 500, 40, 25], 4, 15)).toEqual([130, 40, 25])
+  })
+
+  it('gives a two-column table its trailing width', () => {
+    expect(tableColumnWidths(300, [undefined, 80], 2, 15)).toEqual([80])
   })
 })
 
@@ -649,5 +683,40 @@ describe('table columns', () => {
       .map((node) => StyleSheet.flatten(node.props.style).width)
     expect(ghostWidths.length).toBeGreaterThan(0)
     expect(new Set(ghostWidths)).toEqual(new Set([44.87]))
+  })
+
+  it('leaves blank b stanza breaks unpressable and unpainted when the preceding verse is selected and highlighted', () => {
+    const onVersePress = jest.fn()
+    const { blocks } = parsePassage(
+      '<div><div class="q1"><span class="yv-v" v="1"></span><span class="yv-vlbl">1</span>First line</div>' +
+        '<div class="b"></div>' +
+        '<div class="b"> \n </div>' +
+        '<div class="q1"><span class="yv-v" v="2"></span><span class="yv-vlbl">2</span>Second line</div></div>',
+    )
+    render(
+      <LocaleProvider locale="en">
+        <Passage
+          blocks={blocks}
+          look={LOOK}
+          selected={new Set([1])}
+          paint={new Map([[1, { background: '#ffff00', text: null }]])}
+          focus={null}
+          onVersePress={onVersePress}
+          onNotePress={() => undefined}
+        />
+      </LocaleProvider>,
+    )
+    const spacerNodes = screen.getAllByText(' ')
+    expect(spacerNodes).toHaveLength(2)
+    for (const node of spacerNodes) {
+      let current: ReactTestInstance | null = node
+      while (current !== null && StyleSheet.flatten(current.props.style)?.textAlign === undefined) {
+        expect(current.props.onPress).toBeUndefined()
+        expect(StyleSheet.flatten(current.props.style)?.backgroundColor).toBeUndefined()
+        current = current.parent
+      }
+      fireEvent.press(node)
+    }
+    expect(onVersePress).not.toHaveBeenCalled()
   })
 })
