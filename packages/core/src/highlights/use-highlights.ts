@@ -9,7 +9,6 @@ import { useYouVersion } from '../use-youversion'
 import { createHighlightsApi, type HighlightsApi, type HighlightsApiError } from './api'
 import {
   deriveServerColors,
-  expandPassageId,
   getCachedHighlights,
   mergeCachedHighlights,
   setCachedHighlights,
@@ -18,6 +17,7 @@ import { claimWrites } from './claims'
 import { isHighlightColor, NOT_SIGNED_IN_MESSAGE, type HighlightScope } from './constants'
 import { isValidHighlightHex } from './paint-projection'
 import { onNotesChanged } from '../notes/changes'
+import { passageSpansInChapter } from '../notes/passage-spans'
 import { notifyDrain } from './drain-signals'
 import {
   applyQueuedWrites,
@@ -274,32 +274,27 @@ function revertInCache(
 type AuthSettleOutcome = 'settled' | 'aborted'
 
 /**
- * The verses of `scope` a note's passage covers. `'all'` when the passage is unknown
- * or has a shape these verses cannot be read from, such as a cross-chapter range.
+ * The pending verses of `scope` a note's passage covers. `'all'` when the passage
+ * is unknown or a part in this book cannot be read.
  */
-function noteVersesInScope(passage: NotePassage | null, scope: HighlightScope): number[] | 'all' {
+function noteVersesInScope(
+  passage: NotePassage | null,
+  scope: HighlightScope,
+  pending: Iterable<number>,
+): number[] | 'all' {
   if (passage === null) {
     return 'all'
   }
   if (passage.version_id !== scope.versionId) {
     return []
   }
-  const book = scope.book.toUpperCase()
-  const verses: number[] = []
-  for (const part of passage.passage_id.split('+')) {
-    const id = part.trim()
-    const unit = expandPassageId(id)
-    if (unit === null) {
-      if (id.toUpperCase().startsWith(`${book}.`)) {
-        return 'all'
-      }
-      continue
-    }
-    if (unit.book.toUpperCase() === book && unit.chapter === scope.chapter) {
-      verses.push(...unit.verses)
-    }
+  const spans = passageSpansInChapter(passage.passage_id, scope.book, Number(scope.chapter))
+  if (spans === null) {
+    return 'all'
   }
-  return verses
+  return [...pending].filter((verse) =>
+    spans.some((span) => verse >= span.start && verse <= span.end),
+  )
 }
 
 /**
@@ -558,8 +553,9 @@ function useHighlightsImplementation(
     }
     return onNotesChanged(({ passage }) => {
       // The note may have recolored a verse a confirmed write still waits on.
-      const verses = noteVersesInScope(passage, scope)
-      setState((current) => forgetConfirmed(current, verses))
+      setState((current) =>
+        forgetConfirmed(current, noteVersesInScope(passage, scope, current.reconcile.keys())),
+      )
       void runFetch(true)
     })
   }, [live, runFetch, scope])

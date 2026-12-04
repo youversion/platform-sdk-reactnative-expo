@@ -717,6 +717,7 @@ describe('Highlights Refresh after a note change', () => {
     ['a gapped passage that includes it', notePassage('JHN.3.14+JHN.3.16')],
     ['a range that includes it', notePassage('jhn.3.15-17')],
     ['a cross-chapter range', notePassage('JHN.2.25-JHN.3.20')],
+    ['a range into the next chapter', notePassage('JHN.3.10-JHN.4.2')],
     ['a delete that names no passage', null],
   ] as const)("shows a note's color on a pending verse for %s", async (_name, passage) => {
     const followUp = deferred<Result<Collection<Highlight>, HighlightsApiError>>()
@@ -738,6 +739,8 @@ describe('Highlights Refresh after a note change', () => {
     ['another verse', notePassage('JHN.3.17')],
     ['another chapter', notePassage('JHN.4.16')],
     ['another version', notePassage('JHN.3.16', 222)],
+    ['a cross-chapter range that ends before it', notePassage('JHN.2.25-JHN.3.2')],
+    ['a cross-chapter range that starts after it', notePassage('JHN.3.20-JHN.4.2')],
   ] as const)(
     'keeps a confirmed write painted over a stale GET after a note on %s',
     async (_name, passage) => {
