@@ -107,8 +107,13 @@ export function BibleNoteComposer({
   }, [])
   // A refused pan-dismiss snaps the editor back open; focus only on the first open.
   const focusedRef = useRef(false)
+  // On iOS a reused field opened a long note at its minimum height. A new field
+  // after each close sizes to the next note's text, as the first open does.
+  const [fieldKey, setFieldKey] = useState(0)
   useEffect(() => {
-    if (!isOpen) focusedRef.current = false
+    if (isOpen) return
+    focusedRef.current = false
+    setFieldKey((key) => key + 1)
   }, [isOpen])
   const focusOnFirstOpen = useCallback(() => {
     if (focusedRef.current) return
@@ -209,6 +214,7 @@ export function BibleNoteComposer({
             </View>
 
             <BottomSheetTextInput
+              key={fieldKey}
               ref={inputRef}
               testID="bible-note-text"
               value={draft.text}
