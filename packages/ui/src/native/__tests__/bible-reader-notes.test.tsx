@@ -1115,6 +1115,72 @@ describe('BibleReader edit and delete saved notes', () => {
     expect(screen.getByTestId('saved-note-colored')).toBeTruthy()
   })
 
+  it('re-prompts for write access, keeping the edit, when an edit save returns 401', async () => {
+    const auth = signedInWithNotes()
+    const signIn = jest.fn(async () => undefined)
+    auth.signIn = signIn
+    auth.invalidateGrantedScopes = jest.fn()
+    updateNote.mockRejectedValueOnce(Object.assign(new Error('unauthorized'), { status: 401 }))
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
+    render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
+    await openEditor('colored')
+
+    fireEvent.changeText(editorView().getByTestId('bible-note-text'), 'Keep me')
+    await user.press(editorView().getByTestId('bible-note-save'))
+
+    await waitFor(() => expect(auth.invalidateGrantedScopes).toHaveBeenCalledTimes(1))
+    await waitFor(() =>
+      expect(signIn).toHaveBeenCalledWith({ scopes: ['read_notes', 'write_notes'] }),
+    )
+    expect(alert.mock.calls.some((call) => call[0] === 'Error')).toBe(false)
+    expect(screen.getByDisplayValue('Keep me')).toBeTruthy()
+  })
+
+  it('re-prompts for write access and keeps the note when a delete returns 403', async () => {
+    const auth = signedInWithNotes()
+    const signIn = jest.fn(async () => undefined)
+    auth.signIn = signIn
+    auth.invalidateGrantedScopes = jest.fn()
+    deleteNote.mockRejectedValueOnce(Object.assign(new Error('forbidden'), { status: 403 }))
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
+    render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
+    await user.press(await screen.findByTestId('note-marker-2'))
+    await screen.findByTestId('bible-note-composer')
+
+    await user.press(screen.getByTestId('saved-note-swipe-colored-delete', HIDDEN))
+    await pressAlertButton(alert, 'Delete saved note?', 'Delete')
+
+    await waitFor(() => expect(auth.invalidateGrantedScopes).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(signIn).toHaveBeenCalled())
+    expect(alert.mock.calls.some((call) => call[0] === 'Error')).toBe(false)
+    expect(screen.getByTestId('saved-note-colored')).toBeTruthy()
+  })
+
+  it('closes the editor when the account changes mid-edit', async () => {
+    const auth = signedInWithNotes()
+    const view = render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
+    await openEditor('colored')
+
+    auth.userInfo = { id: 'user-2' }
+    auth.getAccessToken = async () => ({ status: 'ok', token: 'token-2', userId: 'user-2' })
+    view.rerender(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />)
+    await waitFor(() => expect(screen.queryByTestId('bible-note-editor')).toBeNull())
+    expect(updateNote).not.toHaveBeenCalled()
+  })
+
+  it('will not delete a note from the covered list while an edit is open', async () => {
+    signedInWithNotes()
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
+    render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
+    await openEditor('colored')
+
+    // A screen reader cannot reach the covered list, but nothing else should delete from it either.
+    const card = screen.getByTestId('saved-note-colored', HIDDEN)
+    fireEvent(card, 'accessibilityAction', { nativeEvent: { actionName: 'delete' } })
+    expect(alert.mock.calls.some((call) => call[0] === 'Delete saved note?')).toBe(false)
+    expect(deleteNote).not.toHaveBeenCalled()
+  })
+
   it('offers Edit and Delete as accessibility actions on the card', async () => {
     signedInWithNotes()
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})

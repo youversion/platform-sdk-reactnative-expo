@@ -49,11 +49,11 @@ export function noteEditHasChanges(note: Note, fields: NoteEditFields): boolean 
   return Object.keys(noteEditChanges(note, fields)).length > 0
 }
 
-/** Save needs a change, and changed text cannot be empty: the API rejects empty content. */
+/** Save needs a change, and changed text cannot be blank: the API rejects empty content. */
 export function noteEditCanSave(note: Note, fields: NoteEditFields): boolean {
   const changes = noteEditChanges(note, fields)
   if (Object.keys(changes).length === 0) {
     return false
   }
-  return changes.content === undefined || changes.content.length > 0
+  return changes.content === undefined || changes.content.trim().length > 0
 }

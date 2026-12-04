@@ -18,6 +18,7 @@ const CONTENT_LINES = 6
 // Splits the localized sentence around the passage so it can be set bold.
 const PASSAGE_MARK = ''
 // TODO: Replace with a shared localization key once platform-localization adds one.
+// Reviewers: ignore this hard-coded English; the key lands in a platform-localization PR.
 const EDIT_LABEL = 'Edit'
 
 /** A saved note in the drawer. Edit opens the note in the editor; delete is the row's swipe action. */

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Keyboard, type KeyboardEvent } from 'react-native'
 
-import type { KeyboardFrame } from '../../lib/search-list-keyboard-padding'
+import type { KeyboardFrame } from '../../lib/keyboard-frame'
 
 /** The software keyboard's frame while `active`, or null when it is hidden. */
 export function useKeyboardFrame(active: boolean): KeyboardFrame | null {
@@ -11,6 +11,14 @@ export function useKeyboardFrame(active: boolean): KeyboardFrame | null {
     if (!active) {
       setKeyboard(null)
       return
+    }
+    // A keyboard already up fires no show event when focus moves between fields on Android.
+    const metrics = Keyboard.isVisible() ? Keyboard.metrics() : undefined
+    if (metrics !== undefined) {
+      const { screenY, height } = metrics
+      setKeyboard((current) =>
+        current?.screenY === screenY && current.height === height ? current : { screenY, height },
+      )
     }
 
     const onShow = (event: KeyboardEvent) => {

@@ -19,6 +19,7 @@ import {
   type NoteEditFields,
 } from '../../lib/note-edit'
 import type { NoteVisibility } from '../../lib/note-draft'
+import { useNextRender } from './use-next-render'
 
 export type NoteEditSession = {
   id: number
@@ -66,8 +67,7 @@ export function useNoteEditor(options: { scope: HighlightScope }): NoteEditorCon
   const notesRef = useRef(notes)
   notesRef.current = notes
   const nextId = useRef(0)
-  const renderWaiters = useRef<Array<() => void>>([])
-  const [, bumpRender] = useState(0)
+  const nextRender = useNextRender()
 
   const setSession = useCallback((next: NoteEditSession | null) => {
     sessionRef.current = next
@@ -77,23 +77,6 @@ export function useNoteEditor(options: { scope: HighlightScope }): NoteEditorCon
   const userId = auth?.isAuthenticated === true ? (auth.userInfo?.id ?? null) : null
   const accountKey = userId === null ? null : `${userId}|${appKey}|${apiHost}`
   const sessionAccount = useRef<string | null>(null)
-
-  useEffect(() => {
-    const waiters = renderWaiters.current
-    renderWaiters.current = []
-    for (const resolve of waiters) {
-      resolve()
-    }
-  })
-
-  const nextRender = useCallback(
-    () =>
-      new Promise<void>((resolve) => {
-        renderWaiters.current.push(resolve)
-        bumpRender((count) => count + 1)
-      }),
-    [],
-  )
 
   // Another account, or leaving the chapter, drops the edit without asking.
   useEffect(() => {
@@ -259,7 +242,9 @@ export function useNoteEditor(options: { scope: HighlightScope }): NoteEditorCon
 
   const runDelete = useCallback(
     async (note: Note): Promise<boolean> => {
-      const owner = userId
+      // Read the account at confirm time: it may have changed while the Alert was up.
+      const current = authRef.current
+      const owner = current?.isAuthenticated === true ? (current.userInfo?.id ?? null) : null
       if (owner === null || deletingRef.current !== null) {
         return false
       }
@@ -290,13 +275,14 @@ export function useNoteEditor(options: { scope: HighlightScope }): NoteEditorCon
         setDeletingId(null)
       }
     },
-    [ensureWrite, reauthorize, showError, tokenFor, userId],
+    [ensureWrite, reauthorize, showError, tokenFor],
   )
 
   const deleteNote = useCallback(
     (note: Note) =>
       new Promise<boolean>((resolve) => {
-        if (deletingRef.current !== null) {
+        // An open edit owns its note; a screen reader could otherwise delete it from the covered list.
+        if (deletingRef.current !== null || sessionRef.current !== null) {
           resolve(false)
           return
         }

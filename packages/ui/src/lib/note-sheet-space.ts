@@ -1,7 +1,7 @@
+import { SHEET_HANDLE_HEIGHT } from './native-sheet-theme'
+
 /** Kept clear under the status bar, so a tall sheet never reaches it. */
 const TOP_GAP = 16
-/** Gorhom's default handle row. */
-const SHEET_HANDLE_HEIGHT = 24
 
 export type NoteSheetSpace = { bodyMax: number; inputMax: number; listMax: number }
 

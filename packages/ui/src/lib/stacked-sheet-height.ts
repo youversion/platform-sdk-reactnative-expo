@@ -1,7 +1,7 @@
+import { SHEET_HANDLE_HEIGHT } from './native-sheet-theme'
+
 /** How far below the covered sheet's top a stacked sheet stops, so the covered edge shows. */
 export const STACKED_SHEET_GAP = 12
-/** Gorhom's default handle row. */
-const SHEET_HANDLE_HEIGHT = 24
 
 /**
  * Minimum content height that lifts a stacked sheet to just under the sheet it

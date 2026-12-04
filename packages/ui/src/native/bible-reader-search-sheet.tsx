@@ -38,6 +38,7 @@ import {
   type TitledVerse,
 } from '../lib/bible-reader-search'
 import type { ResultsFooter, SearchView } from '../lib/bible-reader-search-view'
+import { SHEET_HANDLE_HEIGHT } from '../lib/native-sheet-theme'
 import { searchListKeyboardPadding } from '../lib/search-list-keyboard-padding'
 import type { Theme } from '../lib/resolve-theme'
 import type { Tokens } from '../theme'
@@ -53,7 +54,6 @@ const CHIP_ICON_SIZE = 24
 const RESULT_VIEWABILITY = { itemVisiblePercentThreshold: 1 }
 // Gorhom's default handle. NativeSheet draws the bottom safe area under the
 // content, so this height plus both insets is the space the sheet cannot use.
-const SHEET_HANDLE_HEIGHT = 24
 const LIST_END_PADDING = 8
 
 export type BibleReaderSearchSheetProps = {

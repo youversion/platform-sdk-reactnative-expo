@@ -23,11 +23,17 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native'
-import Animated, { useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated'
+import Animated, {
+  runOnJS,
+  useAnimatedReaction,
+  useAnimatedStyle,
+  useSharedValue,
+  type SharedValue,
+} from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { create } from 'zustand'
 import { sheetHorizontalMargin } from '../lib/native-sheet-max-width'
-import { keyboardCoveredHeight } from '../lib/search-list-keyboard-padding'
+import { keyboardCoveredHeight } from '../lib/keyboard-frame'
 import { coveredSheetLift, stackedSheetMinHeight } from '../lib/stacked-sheet-height'
 import { SHEET_HANDLE, SHEET_SURFACE, SHEET_TOP_SHADOW } from '../lib/native-sheet-theme'
 import { useSdkTranslation } from '../i18n/use-sdk-translation'
@@ -43,7 +49,7 @@ let nextSheetId = 0
 type SheetState = {
   /** Open sheets, bottom to top. The top one is active; the rest are covered by stacked sheets. */
   stack: readonly number[]
-  /** Each open sheet's settled top, from the container top, so a stacked sheet can rise to it. */
+  /** Each covered sheet's live top, from the container top, so the sheet stacked on it can rise to it. */
   tops: Readonly<Record<number, number>>
   /** Each mounted sheet's live top (Gorhom's animatedPosition), so a covered sheet can follow the one above. */
   positions: Readonly<Record<number, SharedValue<number>>>
@@ -166,7 +172,15 @@ function NativeSheetImpl({
       if (!isOpen) return withoutSheet(state, sheetId)
       if (state.stack.includes(sheetId)) return state
       // A plain open displaces every open sheet; a stacked one covers them.
-      return { ...state, stack: stacked ? [...state.stack, sheetId] : [sheetId] }
+      if (!stacked) return { ...state, stack: [sheetId] }
+      // Seed the covered sheet's top now, so this sheet opens at its final height.
+      const below = state.stack.at(-1)
+      const belowPosition = below === undefined ? undefined : state.positions[below]
+      const tops =
+        below === undefined || belowPosition === undefined
+          ? state.tops
+          : { ...state.tops, [below]: Math.round(belowPosition.value) }
+      return { ...state, stack: [...state.stack, sheetId], tops }
     })
   }, [isOpen, sheetId, stacked])
 
@@ -276,12 +290,36 @@ function SheetHost({
     }
   }, [position, sheetId])
 
+  // Gorhom reports onChange only when the snap index changes, so a covered sheet whose
+  // height changes at the same index would leave a stale top. Track it live instead.
+  const recordTop = useCallback(
+    (top: number) => {
+      useSheetStore.setState((state) =>
+        state.tops[sheetId] === top ? state : { tops: { ...state.tops, [sheetId]: top } },
+      )
+    },
+    [sheetId],
+  )
+  useAnimatedReaction(
+    () => (isCovered ? Math.round(position.value) : null),
+    (top, previous) => {
+      if (top !== null && top !== previous) runOnJS(recordTop)(top)
+    },
+    [isCovered, recordTop],
+  )
+
+  // Keep following the sheet above after it leaves the stack, so a lifted covered
+  // sheet rides down with it as it closes instead of snapping back.
+  const [followed, setFollowed] = useState(abovePosition)
+  useEffect(() => {
+    if (abovePosition !== undefined) setFollowed(abovePosition)
+  }, [abovePosition])
+
   // A covered sheet rises with the sheet above it, so its edge always shows above that sheet.
   const liftStyle = useAnimatedStyle(() => ({
     transform: [
       {
-        translateY:
-          abovePosition === undefined ? 0 : coveredSheetLift(abovePosition.value, position.value),
+        translateY: followed === undefined ? 0 : coveredSheetLift(followed.value, position.value),
       },
     ],
   }))
@@ -344,6 +382,8 @@ function SheetHost({
   // Android 12 needs an inert closed host; on iOS it breaks pre-warmed WebView sizing.
   // A covered sheet stays on screen under the stacked one, so it is not suppressed.
   const suppressInactiveSheet = Platform.OS === 'android' && !isActive && !isCovered
+  // A covered sheet still shows, but screen readers must not reach past the sheet on top of it.
+  const hiddenFromA11y = suppressInactiveSheet || isCovered
 
   // iOS uses box-none so the full-screen wrapper doesn't swallow taps; Android locks inactive sheets to none (ADR 0006).
   // A non-modal active sheet needs box-none on Android too. Without it the
@@ -370,12 +410,9 @@ function SheetHost({
   }, [isActive, isCovered, isOpen, openKey, onClose])
 
   const handleSheetChange = useCallback(
-    (index: number, position: number) => {
+    (index: number) => {
       if (index !== -1) {
         closingRef.current = false
-        useSheetStore.setState((state) =>
-          state.tops[sheetId] === position ? state : { tops: { ...state.tops, [sheetId]: position } },
-        )
         if (!openedRef.current) {
           openedRef.current = true
           onOpened?.()
@@ -389,7 +426,7 @@ function SheetHost({
       // after `onChange(-1)`.
       if (!closingRef.current && wasActiveRef.current) onClose()
     },
-    [onClose, onOpened, sheetId],
+    [onClose, onOpened],
   )
 
   // Gorhom's `onClose` runs whenever a close animation finishes at -1, including
@@ -425,8 +462,8 @@ function SheetHost({
     <Animated.View
       testID="native-sheet-inert-host"
       pointerEvents={outerPointerEvents}
-      accessibilityElementsHidden={suppressInactiveSheet}
-      importantForAccessibility={suppressInactiveSheet ? 'no-hide-descendants' : 'auto'}
+      accessibilityElementsHidden={hiddenFromA11y}
+      importantForAccessibility={hiddenFromA11y ? 'no-hide-descendants' : 'auto'}
       collapsable={false}
       style={[StyleSheet.absoluteFill, liftStyle]}
       onLayout={(event) => setContainerHeight(event.nativeEvent.layout.height)}
@@ -452,9 +489,9 @@ function SheetHost({
         backgroundComponent={suppressInactiveSheet ? null : undefined}
         backgroundStyle={backgroundStyle}
         handleComponent={suppressInactiveSheet ? null : undefined}
-        accessible={!suppressInactiveSheet}
-        accessibilityElementsHidden={suppressInactiveSheet}
-        importantForAccessibility={suppressInactiveSheet ? 'no-hide-descendants' : 'auto'}
+        accessible={!hiddenFromA11y}
+        accessibilityElementsHidden={hiddenFromA11y}
+        importantForAccessibility={hiddenFromA11y ? 'no-hide-descendants' : 'auto'}
         onChange={handleSheetChange}
         onClose={handleSheetClosed}
         onAnimate={handleSheetAnimate}
@@ -463,8 +500,8 @@ function SheetHost({
       >
         <BottomSheetView
           pointerEvents={suppressInactiveSheet ? 'none' : 'auto'}
-          accessibilityElementsHidden={suppressInactiveSheet}
-          importantForAccessibility={suppressInactiveSheet ? 'no-hide-descendants' : 'auto'}
+          accessibilityElementsHidden={hiddenFromA11y}
+          importantForAccessibility={hiddenFromA11y ? 'no-hide-descendants' : 'auto'}
           style={bottomSheetContentStyle}
         >
           {showHeader && (

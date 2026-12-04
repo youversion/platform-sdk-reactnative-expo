@@ -1,6 +1,6 @@
 import { BottomSheetTextInput } from '@gorhom/bottom-sheet'
 import { HIGHLIGHT_COLORS, type Note } from '@youversion/platform-react-native-expo-core'
-import { useCallback, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   ActivityIndicator,
   I18nManager,
@@ -25,7 +25,7 @@ import { noteSheetSpace } from '../lib/note-sheet-space'
 import { NOTE_SURFACE_TERTIARY, noteTertiaryFill, swatchFill } from '../lib/note-swatch'
 import type { NoteDraft } from '../lib/note-draft'
 import type { Theme } from '../lib/resolve-theme'
-import { keyboardCoveredHeight } from '../lib/search-list-keyboard-padding'
+import { keyboardCoveredHeight } from '../lib/keyboard-frame'
 import { sansFace } from '../theme/fonts'
 import { getTokens } from '../theme/tokens'
 import { BookmarkIcon } from './icons/bookmark-icon'
@@ -105,6 +105,16 @@ export function BibleNoteComposer({
   const inputRef = useCallback((node: TextInput | null | undefined) => {
     fieldRef.current = node ?? null
   }, [])
+  // A refused pan-dismiss snaps the editor back open; focus only on the first open.
+  const focusedRef = useRef(false)
+  useEffect(() => {
+    if (!isOpen) focusedRef.current = false
+  }, [isOpen])
+  const focusOnFirstOpen = useCallback(() => {
+    if (focusedRef.current) return
+    focusedRef.current = true
+    fieldRef.current?.focus()
+  }, [])
   const keyboard = useKeyboardFrame(isOpen && typing)
   const showSaved = mode === 'create' && savedNotes.length > 0 && draft.text.length === 0
   const [bodyHeight, setBodyHeight] = useState(0)
@@ -124,6 +134,11 @@ export function BibleNoteComposer({
     listMax: windowHeight * SAVED_LIST_SHARE,
   })
   const listBusy = deletingId !== null
+  // The row being swiped; '' after a scroll. Every other row closes, as in an iOS list.
+  const [swipedId, setSwipedId] = useState<string | null>(null)
+  useEffect(() => {
+    if (!showSaved) setSwipedId(null)
+  }, [showSaved])
   // The swiped card leaves toward the side it was swiped to.
   const cardExit = (I18nManager.isRTL ? SlideOutRight : SlideOutLeft).duration(LIST_MOTION_MS)
   const listLayout = LinearTransition.duration(LIST_MOTION_MS)
@@ -139,7 +154,7 @@ export function BibleNoteComposer({
       openKey={openKey}
       onClose={onDismiss}
       // Edit opens to type. The sheet stays mounted while closed, so autoFocus would not run on each open.
-      onOpened={mode === 'edit' ? () => fieldRef.current?.focus() : undefined}
+      onOpened={mode === 'edit' ? focusOnFirstOpen : undefined}
       // The editor opens over the composer, which stays open underneath.
       stacked={mode === 'edit'}
       onDismissKeyboardStart={() => {
@@ -279,6 +294,7 @@ export function BibleNoteComposer({
                   nestedScrollEnabled
                   style={[styles.savedScroll, { maxHeight: space.listMax }]}
                   onLayout={(event) => setListHeight(layoutHeight(event))}
+                  onScrollBeginDrag={() => setSwipedId('')}
                   contentContainerStyle={styles.savedList}
                 >
                   {savedNotes.map((item) => {
@@ -310,6 +326,8 @@ export function BibleNoteComposer({
                             label={t('notesDelete')}
                             edgeInset={EDGE_INSET}
                             disabled={listBusy}
+                            keepOpen={swipedId === null || swipedId === note.id}
+                            onSwipeStart={() => setSwipedId(note.id)}
                             onDelete={() => onDeleteSaved(item)}
                           >
                             {card}

@@ -52,8 +52,9 @@ describe('note edit', () => {
     expect(noteEditChanges(note, { ...noteEditFields(note), color: null })).toEqual({ color: null })
   })
 
-  it('refuses to save changed text that is empty', () => {
+  it('refuses to save changed text that is empty or blank', () => {
     expect(noteEditCanSave(note, { ...noteEditFields(note), text: '' })).toBe(false)
+    expect(noteEditCanSave(note, { ...noteEditFields(note), text: '  \n ' })).toBe(false)
   })
 
   it('saves a color change on a note that never had text', () => {

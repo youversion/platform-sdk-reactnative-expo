@@ -1,6 +1,7 @@
 import { act, render, screen, userEvent } from '@testing-library/react-native'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Platform, StyleSheet, Text, View } from 'react-native'
+import * as Reanimated from 'react-native-reanimated'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 
 import {
@@ -542,8 +543,11 @@ describe('NativeSheet', () => {
         stackedB
       />
     )
+    // A covered host is hidden from accessibility, so default queries skip it.
     const hostA = () => {
-      const [host] = screen.getAllByTestId('native-sheet-inert-host')
+      const [host] = screen.getAllByTestId('native-sheet-inert-host', {
+        includeHiddenElements: true,
+      })
       if (host === undefined) {
         throw new Error('sheet A has no host')
       }
@@ -558,15 +562,79 @@ describe('NativeSheet', () => {
       rerender(harness(true))
     })
     expect(onCloseA).not.toHaveBeenCalled()
-    // Covered: still shown, but B takes the touches.
+    // Covered: still shown, but B takes the touches and screen readers stay on B.
     expect(hostA().props.pointerEvents).toBe('none')
-    expect(hostA().props.accessibilityElementsHidden).toBe(false)
+    expect(hostA().props.accessibilityElementsHidden).toBe(true)
+    expect(hostA().props.importantForAccessibility).toBe('no-hide-descendants')
 
     await act(async () => {
       rerender(harness(false))
     })
     expect(onCloseA).not.toHaveBeenCalled()
     expect(hostA().props.pointerEvents).toBe('auto')
+    expect(hostA().props.accessibilityElementsHidden).toBe(false)
+  })
+
+  it("sizes a stacked sheet from the covered sheet's live top, not its first settled one", async () => {
+    Object.defineProperty(Platform, 'OS', {
+      configurable: true,
+      enumerable: true,
+      value: 'ios',
+    })
+
+    function Harness({ withB, isOpenB }: { withB: boolean; isOpenB: boolean }) {
+      return (
+        <SheetProvider>
+          <NativeSheet isOpen onClose={() => {}}>
+            <Text>A</Text>
+          </NativeSheet>
+          {withB ? (
+            <NativeSheet isOpen={isOpenB} onClose={() => {}} stacked>
+              <Text>B</Text>
+            </NativeSheet>
+          ) : null}
+        </SheetProvider>
+      )
+    }
+
+    // The Reanimated mock makes a new shared value each render; keep one per sheet, as the runtime does.
+    // SAFETY: NativeSheet reads and writes only `.value`, which this stand-in carries.
+    const sharedValue = jest
+      .spyOn(Reanimated, 'useSharedValue')
+      .mockImplementation((init) => useState(() => ({ value: init }))[0] as never)
+
+    const { rerender } = render(<Harness withB={false} isOpenB={false} />)
+    await act(async () => {})
+    // A settled open at one height, then got shorter at the same snap index.
+    const positionA = latestBottomSheetProps.animatedPosition
+    if (positionA === undefined) {
+      throw new Error('sheet A has no animated position')
+    }
+    positionA.value = 400
+
+    await act(async () => {
+      rerender(<Harness withB isOpenB={false} />)
+    })
+    const hostB = () => {
+      const host = screen.getAllByTestId('native-sheet-inert-host', {
+        includeHiddenElements: true,
+      })[1]
+      if (host === undefined) {
+        throw new Error('sheet B has no host')
+      }
+      return host
+    }
+    await act(async () => {
+      hostB().props.onLayout({ nativeEvent: { layout: { height: 844 } } })
+    })
+    await act(async () => {
+      rerender(<Harness withB isOpenB />)
+    })
+
+    const viewB = screen.getAllByTestId('bottom-sheet-view', { includeHiddenElements: true })[1]
+    // 844 container - 400 covered top - 12 gap - 24 handle.
+    expect(StyleSheet.flatten(viewB?.props.style).minHeight).toBe(408)
+    sharedValue.mockRestore()
   })
 
   it('fires onOpened once the sheet settles open, and again on the next open', async () => {
@@ -945,8 +1013,7 @@ describe('NativeSheet', () => {
       })
     })
 
-    const flattenedSheetStyle = () =>
-      StyleSheet.flatten(latestBottomSheetProps.style)
+    const flattenedSheetStyle = () => StyleSheet.flatten(latestBottomSheetProps.style)
 
     it('does not add horizontal margins on phone-width windows', () => {
       mockWindowWidth = 390

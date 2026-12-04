@@ -1,7 +1,12 @@
-import { useCallback, useMemo, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { I18nManager, Pressable, StyleSheet, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated'
+import Animated, {
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from 'react-native-reanimated'
 
 import { Text } from '../components/ui'
 import { useTokens } from '../hooks/use-tokens'
@@ -24,13 +29,17 @@ const BUTTON_SPRING = { mass: 1, stiffness: 400, damping: 28 }
 /**
  * Swipe the row toward its start to reveal a round Delete button, as iOS list
  * swipe actions do. `edgeInset` is the space between the row and the sheet edge;
- * the button centers in the revealed space, measured from that edge.
+ * the button centers in the revealed space, measured from that edge. Like iOS,
+ * only one row stays open: `onSwipeStart` reports a new swipe, and the list sets
+ * `keepOpen` false on every other row to close it.
  */
 export function SwipeToDelete({
   label,
   disabled = false,
   onDelete,
   edgeInset = 0,
+  keepOpen = true,
+  onSwipeStart,
   testID,
   children,
 }: {
@@ -38,6 +47,8 @@ export function SwipeToDelete({
   disabled?: boolean
   onDelete: () => Promise<boolean>
   edgeInset?: number
+  keepOpen?: boolean
+  onSwipeStart?: () => void
   testID?: string
   children: ReactNode
 }): ReactNode {
@@ -46,6 +57,12 @@ export function SwipeToDelete({
   const direction: -1 | 1 = I18nManager.isRTL ? 1 : -1
   const offset = useSharedValue(0)
   const startOffset = useSharedValue(0)
+  // Read through a ref so a new callback each render does not rebuild a live gesture.
+  const onSwipeStartRef = useRef(onSwipeStart)
+  useEffect(() => {
+    onSwipeStartRef.current = onSwipeStart
+  }, [onSwipeStart])
+  const notifySwipeStart = useCallback(() => onSwipeStartRef.current?.(), [])
 
   const pan = useMemo(
     () =>
@@ -57,6 +74,7 @@ export function SwipeToDelete({
         .onStart(() => {
           'worklet'
           startOffset.value = offset.value
+          runOnJS(notifySwipeStart)()
         })
         .onUpdate((event) => {
           'worklet'
@@ -69,7 +87,7 @@ export function SwipeToDelete({
             velocity: event.velocityX,
           })
         }),
-    [direction, disabled, offset, startOffset],
+    [direction, disabled, notifySwipeStart, offset, startOffset],
   )
 
   const rowStyle = useAnimatedStyle(() => ({ transform: [{ translateX: offset.value }] }))
@@ -89,15 +107,21 @@ export function SwipeToDelete({
     offset.value = withSpring(0, ROW_SPRING)
   }, [offset])
 
+  useEffect(() => {
+    if (!keepOpen) close()
+  }, [close, keepOpen])
+
   return (
     <View testID={testID}>
-      <View style={[styles.slot, { end: -edgeInset }]}>
+      {/* Screen readers delete through the row's own accessibility action. */}
+      <View
+        style={[styles.slot, { end: -edgeInset }]}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
         <Animated.View style={[styles.button, buttonStyle]}>
           <Pressable
             testID={testID === undefined ? undefined : `${testID}-delete`}
-            // Screen readers delete through the row's own accessibility action.
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
             disabled={disabled}
             onPress={() => {
               void onDelete().then((deleted) => {
