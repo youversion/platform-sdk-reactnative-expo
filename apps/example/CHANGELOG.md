@@ -1,5 +1,17 @@
 # example
 
+## 1.0.16
+
+### Patch Changes
+
+- Updated dependencies [ce161c2]
+- Updated dependencies [36a3601]
+- Updated dependencies [e375137]
+- Updated dependencies [1a43812]
+- Updated dependencies [14fa8b4]
+  - @youversion/platform-react-native-expo-ui@2.5.1
+  - @youversion/platform-react-native-expo-core@2.5.1
+
 ## 1.0.15
 
 ### Patch Changes
