@@ -136,7 +136,7 @@ export function BibleNoteComposer({
     inputMax: NOTE_INPUT_MAX_HEIGHT,
     listMax: windowHeight * SAVED_LIST_SHARE,
   })
-  const listBusy = deletingId !== null
+  const listBusy = deletingId !== null || saving
   // The row being swiped; '' after a scroll. Every other row closes, as in an iOS list.
   const [swipedId, setSwipedId] = useState<string | null>(null)
   useEffect(() => {
