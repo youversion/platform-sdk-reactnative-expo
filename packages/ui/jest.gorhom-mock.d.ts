@@ -25,7 +25,6 @@ export type CapturedBottomSheetProps = {
   backgroundStyle?: ViewStyle
   handleIndicatorStyle?: ViewStyle | ViewStyle[]
   activeOffsetY?: [number, number]
-  animatedPosition?: { value: number }
 }
 
 export const latestBottomSheetProps: CapturedBottomSheetProps & {

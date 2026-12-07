@@ -695,9 +695,15 @@ export function BibleReader({
   // The verse whose marker opened the drawer. Null when Save on a selection opened it.
   const [savedVerse, setSavedVerse] = useState<number | null>(null)
 
-  // Edit opens a second sheet stacked on the composer, which stays open underneath.
+  // A tapped saved note loads into the composer; Cancel returns it to the new note.
   const editor = useNoteEditor({ scope: currentScope })
-  const [editOpenKey, setEditOpenKey] = useState(0)
+  const composerOpen = notes.composing && notes.draft !== null
+  const editing = composerOpen ? editor.session : null
+  // An edit never outlives the composer it was opened in.
+  const cancelEdit = editor.cancel
+  useEffect(() => {
+    if (!composerOpen) cancelEdit()
+  }, [composerOpen, cancelEdit])
   // Deleted notes leave the list at once instead of waiting for the reload.
   const [deletedNoteIds, setDeletedNoteIds] = useState<ReadonlySet<string>>(NO_DELETED)
 
@@ -998,6 +1004,12 @@ export function BibleReader({
     [chapterNotes, currentScope, verseSelection, deletedNoteIds],
   )
 
+  const dismissComposer = () => {
+    if (notes.requestDismiss()) {
+      setComposerOpenKey((key) => key + 1)
+    }
+  }
+
   const handleEditSaved = (item: SavedNoteItem) => {
     if (editor.deletingId === null) {
       editor.start(item.note, item.passage)
@@ -1180,59 +1192,50 @@ export function BibleReader({
         <BibleNoteComposer
           // Stay mounted like the verse action sheet. Mounting already-open races
           // Gorhom after the action sheet closes and the composer never appears.
-          isOpen={notes.composing && notes.draft !== null}
-          draft={notes.draft ?? IDLE_NOTE_DRAFT}
-          saving={notes.saving}
+          isOpen={composerOpen}
+          mode={editing === null ? 'create' : 'edit'}
+          draft={
+            editing === null
+              ? (notes.draft ?? IDLE_NOTE_DRAFT)
+              : { title: editing.passage, ...editing.fields }
+          }
+          saving={editing === null ? notes.saving : editing.saving}
+          canSave={editing === null ? undefined : editor.canSave}
           theme={resolvedTheme}
-          onChangeText={notes.setText}
+          onChangeText={editing === null ? notes.setText : editor.setText}
           onToggleVisibility={() => {
-            const next = notes.draft?.visibility === 'public' ? 'private' : 'public'
-            notes.setVisibility(next)
-          }}
-          onSelectColor={notes.setColor}
-          openKey={composerOpenKey}
-          onDismiss={() => {
-            if (notes.requestDismiss()) {
-              setComposerOpenKey((key) => key + 1)
+            const current = editing === null ? notes.draft?.visibility : editing.fields.visibility
+            const next = current === 'public' ? 'private' : 'public'
+            if (editing === null) {
+              notes.setVisibility(next)
+            } else {
+              editor.setVisibility(next)
             }
           }}
+          onSelectColor={editing === null ? notes.setColor : editor.setColor}
+          openKey={composerOpenKey}
+          onCancel={() => {
+            if (editing === null) {
+              dismissComposer()
+            } else {
+              editor.requestDismiss()
+            }
+          }}
+          onDismiss={() => {
+            // A swipe while editing closes the sheet once the edit lets go.
+            if (editing !== null && editor.requestDismiss()) {
+              setComposerOpenKey((key) => key + 1)
+              return
+            }
+            dismissComposer()
+          }}
           onSave={() => {
-            void notes.save()
+            void (editing === null ? notes.save() : editor.save())
           }}
           savedNotes={savedNotes}
           onEditSaved={handleEditSaved}
           onDeleteSaved={handleDeleteSaved}
           deletingId={editor.deletingId}
-        />
-      )}
-      {Platform.OS !== 'web' && (
-        <BibleNoteComposer
-          mode="edit"
-          isOpen={editor.session !== null}
-          draft={
-            editor.session === null
-              ? IDLE_NOTE_DRAFT
-              : { title: editor.session.passage, ...editor.session.fields }
-          }
-          saving={editor.session?.saving ?? false}
-          canSave={editor.canSave}
-          theme={resolvedTheme}
-          onChangeText={editor.setText}
-          onToggleVisibility={() => {
-            editor.setVisibility(
-              editor.session?.fields.visibility === 'public' ? 'private' : 'public',
-            )
-          }}
-          onSelectColor={editor.setColor}
-          openKey={editOpenKey}
-          onDismiss={() => {
-            if (editor.requestDismiss()) {
-              setEditOpenKey((key) => key + 1)
-            }
-          }}
-          onSave={() => {
-            void editor.save()
-          }}
         />
       )}
       {Platform.OS !== 'web' && (

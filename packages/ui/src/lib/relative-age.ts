@@ -1,15 +1,62 @@
-const UNITS: ReadonlyArray<readonly [Intl.RelativeTimeFormatUnit, number]> = [
-  ['year', 365 * 86_400],
-  ['month', 30 * 86_400],
-  ['week', 7 * 86_400],
-  ['day', 86_400],
-  ['hour', 3_600],
-  ['minute', 60],
-]
+import { formatDistance } from 'date-fns/formatDistance'
+import { formatDistanceStrict } from 'date-fns/formatDistanceStrict'
+import { af } from 'date-fns/locale/af'
+import { ar } from 'date-fns/locale/ar'
+import { cs } from 'date-fns/locale/cs'
+import { cy } from 'date-fns/locale/cy'
+import { de } from 'date-fns/locale/de'
+import { enUS } from 'date-fns/locale/en-US'
+import { es } from 'date-fns/locale/es'
+import { fi } from 'date-fns/locale/fi'
+import { fr } from 'date-fns/locale/fr'
+import { hu } from 'date-fns/locale/hu'
+import { it } from 'date-fns/locale/it'
+import { ko } from 'date-fns/locale/ko'
+import { nb } from 'date-fns/locale/nb'
+import { nl } from 'date-fns/locale/nl'
+import { pt } from 'date-fns/locale/pt'
+import { ro } from 'date-fns/locale/ro'
+import { ru } from 'date-fns/locale/ru'
+import { sr } from 'date-fns/locale/sr'
+import { sv } from 'date-fns/locale/sv'
+import { tr } from 'date-fns/locale/tr'
+import { uk } from 'date-fns/locale/uk'
+import { vi } from 'date-fns/locale/vi'
+import { zhCN } from 'date-fns/locale/zh-CN'
+
+// One entry per SDK locale; date-fns has no Igbo, so `ig` falls back to English.
+// Subpath imports: Metro does not tree-shake the `date-fns/locale` barrel.
+const DATE_LOCALES = new Map(
+  Object.entries({
+    af,
+    ar,
+    cs,
+    cy,
+    de,
+    en: enUS,
+    es,
+    fi,
+    fr,
+    hu,
+    it,
+    ko,
+    nl,
+    no: nb,
+    pt,
+    ro,
+    ru,
+    sr,
+    sv,
+    tr,
+    uk,
+    vi,
+    zh: zhCN,
+  }),
+)
 
 /**
- * "3 hours ago" in the reader's locale, or null for a missing or bad stamp. Falls back to
- * a short "3h" where the engine has no `Intl.RelativeTimeFormat`.
+ * "3 hours ago" in the reader's locale, or null for a missing or bad stamp. date-fns, not
+ * `Intl.RelativeTimeFormat`: Hermes lacks it, and a polyfill would patch the host app's globals.
  */
 export function relativeAge(
   stamp: string | null | undefined,
@@ -20,12 +67,12 @@ export function relativeAge(
   if (Number.isNaN(time)) {
     return null
   }
-  const seconds = Math.max(0, Math.floor((now - time) / 1000))
-  const [unit, size] = UNITS.find(([, length]) => seconds >= length) ?? ['second', 1]
-  const value = unit === 'second' ? 0 : Math.floor(seconds / size)
-  try {
-    return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(-value, unit)
-  } catch {
-    return value === 0 ? 'now' : `${value}${unit === 'month' ? 'mo' : unit[0]}`
+  const then = Math.min(time, now)
+  const options = { addSuffix: true, locale: DATE_LOCALES.get(locale) ?? enUS }
+  // Strict says "30 seconds ago" and the loose form rounds 30s up to a minute;
+  // a zero distance in the loose form reads "less than a minute ago".
+  if (now - then < 60_000) {
+    return formatDistance(now, now, options)
   }
+  return formatDistanceStrict(then, now, { ...options, roundingMethod: 'floor' })
 }

@@ -30,14 +30,6 @@ A **Native Sheet** requirement: before a sheet-opening user action, an inactive 
 Implementation note: inactive Gorhom hosts may remain mounted for pre-warming, but their native host is pushed below the visible viewport, with sheet chrome, gestures, pointer events, and accessibility exposure disabled until active.
 _Avoid_: Treating a closed sheet host as harmless just because `index={-1}`
 
-**Stacked Sheet**:
-A **Native Sheet** opened with `stacked`. It opens on top of the active sheet instead of displacing it; a plain open still displaces every open sheet. The sheet underneath is the **Covered Sheet**. The stacked sheet grows to 12pt (`STACKED_SHEET_GAP`) under the covered sheet's live top, like an iOS sheet stack. Closing it makes the covered sheet active again without reopening it. Only the note editor uses it.
-_Avoid_: Stacking pickers; reading the covered sheet's top from Gorhom's `onChange` (it fires only when the snap index changes)
-
-**Covered Sheet**:
-An open **Native Sheet** with a **Stacked Sheet** on top of it. It stays visible, so it is not inert and is not pushed offscreen, but it is hidden from screen readers and takes no input. When the keyboard pushes the stacked sheet above it, the covered sheet rises with it so its edge still shows, and it follows the stacked sheet back down as that sheet closes.
-_Avoid_: Treating a covered sheet as inactive under **Inactive Sheet Inertness** (ADR 0006)
-
 **Sheet Surface Parity**:
 A **Native Sheet** requirement: when a sheet hosts scripture in a WebView, the sheet chrome (handle, rounded corners, header) and its footer must match the surfaces that WebView paints. The two are rendered by different engines but read as one continuous surface. The native color tokens therefore track the Web SDK's themed surfaces rather than being chosen independently.
 _Avoid_: Theming the sheet chrome on its own; treating the footer as the same color as the rest of the sheet
@@ -92,7 +84,7 @@ _Avoid_: Chapter zero, book introduction
 
 **Version Picker Sheet**:
 A **Native Wrapper** that hosts the **Native Bible Version Picker** inside one **Native Sheet**. The native side passes the current `versionId` in and receives a new `versionId` via `onSelect`. Both panels stay mounted in React Native. The sheet no longer accepts a `dom` prop.
-_Avoid_: Version modal, a **Stacked Sheet** for the picker, treating the language panel as **DOM-Owned Sheet UI State**
+_Avoid_: Version modal, stacked picker sheets, treating the language panel as **DOM-Owned Sheet UI State**
 
 **Version Filter**:
 Optional allowlists on core `YouVersionProvider` — `permittedVersionIds`, `excludedVersionIds`, `permittedLanguageTags` — that restrict which Bible versions and languages the SDK may use. Unset permit list = no restriction; `[]` = permit nothing; exclusion wins; language tags are BCP 47. Native stores the lists. `BibleTextView`, `BibleCard`, and `VerseOfTheDay` refuse a version in native code and do not request the passage. Native VOTD chrome and Share apply the same permit, exclude, and language rules to the share payload and header reference. It still does not export a native `isUsableVersion` helper.
@@ -187,8 +179,8 @@ A host-styled marker on a printed verse number in `BibleTextView`, with its own 
 _Avoid_: Note dot, badge (names a feature, not the hook); a `BibleReader` indicator prop (Notes owns reader markers); padding the marker only in the text layer (the ghost layers would break lines differently)
 
 **Note Indicator**:
-A **Verse Indicator** the SDK draws for the signed-in user's saved notes, in `BibleReader` and in `BibleTextView` when the host passes `onNoteIndicatorPress`. It needs `read_notes`. The SDK loads every page of the chapter's notes for the current version; single verses, ranges, and gapped (`+`) passages each mark the verses they cover. Blue on a plain verse, a translucent neutral over a highlight. A refresh keeps the last good list; a new chapter, version, or account starts empty, and lost read access clears it. A note write raises `onNotesChanged`, which reloads the markers and re-fetches highlights. In the reader a tap opens the note composer with that verse's saved notes, newest first. Each card can be edited in a **Stacked Sheet** or swiped to delete; both need `write_notes`.
-_Avoid_: Bookmark (a different feature); loading only the first page; editing a saved card in the composer itself (Swift does; this SDK opens a second sheet)
+A **Verse Indicator** the SDK draws for the signed-in user's saved notes, in `BibleReader` and in `BibleTextView` when the host passes `onNoteIndicatorPress`. It needs `read_notes`. The SDK loads every page of the chapter's notes for the current version; single verses, ranges, and gapped (`+`) passages each mark the verses they cover. Blue on a plain verse, a translucent neutral over a highlight. A refresh keeps the last good list; a new chapter, version, or account starts empty, and lost read access clears it. A note write raises `onNotesChanged`, which reloads the markers and re-fetches highlights. In the reader a tap opens the note composer with that verse's saved notes, newest first. Tapping a card loads that note into the composer to edit, as in Swift; Cancel returns the composer to a new note. Swiping a card deletes it. Both need `write_notes`.
+_Avoid_: Bookmark (a different feature); loading only the first page; a second sheet for editing (the composer edits in place)
 
 **Verse Action Swatches**:
 The highlight circles in a **Verse Action Sheet**. Absent when `auth` is unconfigured — the sheet still opens, with Copy and Share only. A pure function projects them from the current **Verse Selection** and its **Server Colors**. They render as one tile in the sheet's single horizontally scrolling action row alongside Copy, Share, and **Custom Verse Actions** — not in a separate scroll. Within that tile, _remove_ circles come first for every palette color present on **any** selected verse, then _apply_ circles for each palette color offered in the current state, left to right. The ANY rule is ported verbatim from the Web SDK popover, and it matches what Swift and Kotlin filter on. A color covering some but not all of the selection therefore appears as both remove and apply circles, which is intended: remove clears it, and apply extends it across the whole selection. Apply is palette-only; a valid non-palette hex already on the account still earns a remove circle.
