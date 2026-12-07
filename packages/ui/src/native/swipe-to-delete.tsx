@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { I18nManager, Pressable, StyleSheet, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, {
@@ -63,6 +63,8 @@ export function SwipeToDelete({
     onSwipeStartRef.current = onSwipeStart
   }, [onSwipeStart])
   const notifySwipeStart = useCallback(() => onSwipeStartRef.current?.(), [])
+  // While open, a tap on the row closes it instead of reaching the row, as in an iOS list.
+  const [open, setOpen] = useState(false)
 
   const pan = useMemo(
     () =>
@@ -82,10 +84,9 @@ export function SwipeToDelete({
         })
         .onEnd((event) => {
           'worklet'
-          offset.value = withSpring(swipeRestOffset(offset.value, event.velocityX, direction), {
-            ...ROW_SPRING,
-            velocity: event.velocityX,
-          })
+          const rest = swipeRestOffset(offset.value, event.velocityX, direction)
+          offset.value = withSpring(rest, { ...ROW_SPRING, velocity: event.velocityX })
+          runOnJS(setOpen)(rest !== 0)
         }),
     [direction, disabled, notifySwipeStart, offset, startOffset],
   )
@@ -105,6 +106,7 @@ export function SwipeToDelete({
 
   const close = useCallback(() => {
     offset.value = withSpring(0, ROW_SPRING)
+    setOpen(false)
   }, [offset])
 
   useEffect(() => {
@@ -140,7 +142,18 @@ export function SwipeToDelete({
         </Animated.View>
       </View>
       <GestureDetector gesture={pan}>
-        <Animated.View style={rowStyle}>{children}</Animated.View>
+        <Animated.View style={rowStyle}>
+          {children}
+          {open ? (
+            <Pressable
+              testID={testID === undefined ? undefined : `${testID}-close`}
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              onPress={close}
+              style={StyleSheet.absoluteFill}
+            />
+          ) : null}
+        </Animated.View>
       </GestureDetector>
     </View>
   )

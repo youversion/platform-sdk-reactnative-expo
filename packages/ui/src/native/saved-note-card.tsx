@@ -2,7 +2,7 @@ import type { Note } from '@youversion/platform-react-native-expo-core'
 import { useState, type ReactNode } from 'react'
 import { Pressable, StyleSheet, View, type ViewStyle } from 'react-native'
 
-import { Text } from '../components/ui'
+import { Button, Text } from '../components/ui'
 import { useTokens } from '../hooks/use-tokens'
 import { useSdkTranslation } from '../i18n/use-sdk-translation'
 import { withAlpha } from '../lib/color'
@@ -17,11 +17,7 @@ const DOT_SIZE = 8
 const CONTENT_LINES = 6
 // Splits the localized sentence around the passage so it can be set bold.
 const PASSAGE_MARK = ''
-// TODO: Replace with a shared localization key once platform-localization adds one.
-// Reviewers: ignore this hard-coded English; the key lands in a platform-localization PR.
-const EDIT_LABEL = 'Edit'
-
-/** A saved note in the drawer. Edit opens the note in the editor; delete is the row's swipe action. */
+/** A saved note in the drawer. A tap opens it in the composer to edit; delete is the row's swipe action. */
 export function SavedNoteCard({
   note,
   passage,
@@ -36,6 +32,7 @@ export function SavedNoteCard({
   now: number
   theme: Theme
   disabled?: boolean
+  /** Opens the note in the composer. */
   onEdit?: () => void
   /** Screen readers reach delete here, since they cannot swipe. */
   onDelete?: () => void
@@ -44,45 +41,29 @@ export function SavedNoteCard({
   const { t, i18n } = useSdkTranslation()
   const age = relativeAge(note.updated_dt ?? note.created_dt, now, i18n.language)
   const color = note.color == null || note.color.length === 0 ? null : note.color
-  const [before, after] = t('notesAddedNoteOnPassage', { passage: PASSAGE_MARK }).split(PASSAGE_MARK)
+  const [before, after] = t('notesAddedNoteOnPassage', { passage: PASSAGE_MARK }).split(
+    PASSAGE_MARK,
+  )
   const regular = sansFace(tokens.fontFamily.sans, 400)
   const [expanded, setExpanded] = useState(false)
   const [overflows, setOverflows] = useState(false)
   const hasContent = note.content.length > 0
-  const accessibilityActions = [
-    ...(onEdit === undefined ? [] : [{ name: 'edit', label: EDIT_LABEL }]),
-    ...(onDelete === undefined ? [] : [{ name: 'delete', label: t('notesDelete') }]),
-  ]
-  const editButton =
-    onEdit === undefined ? null : (
-      // Hidden from screen readers, which use the card's Edit action.
-      <Pressable
-        testID={`saved-note-edit-${note.id}`}
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        hitSlop={8}
-        disabled={disabled}
-        onPress={onEdit}
-      >
-        <Text style={[styles.toggle, sansFace(tokens.fontFamily.sans, 700)]}>{EDIT_LABEL}</Text>
-      </Pressable>
-    )
+  const accessibilityActions =
+    onDelete === undefined ? [] : [{ name: 'delete', label: t('notesDelete') }]
 
   return (
-    <View
+    <Pressable
       testID={`saved-note-${note.id}`}
       accessible
+      accessibilityRole={onEdit === undefined ? undefined : 'button'}
       accessibilityActions={accessibilityActions}
       onAccessibilityAction={(event) => {
-        if (disabled) {
-          return
-        }
-        if (event.nativeEvent.actionName === 'edit') {
-          onEdit?.()
-        } else if (event.nativeEvent.actionName === 'delete') {
+        if (!disabled && event.nativeEvent.actionName === 'delete') {
           onDelete?.()
         }
       }}
+      disabled={disabled || onEdit === undefined}
+      onPress={onEdit}
       style={[styles.card, surfaceStyle(tokens, theme)]}
     >
       <View style={styles.header}>
@@ -101,7 +82,10 @@ export function SavedNoteCard({
       </View>
       {hasContent ? (
         <View style={[styles.panel, { backgroundColor: noteTertiaryFill(theme, tokens) }]}>
-          <Text numberOfLines={expanded ? undefined : CONTENT_LINES} style={[styles.content, regular]}>
+          <Text
+            numberOfLines={expanded ? undefined : CONTENT_LINES}
+            style={[styles.content, regular]}
+          >
             {note.content}
           </Text>
           {/* An unclamped copy counts lines; Android's onTextLayout reports only visible ones. */}
@@ -117,35 +101,35 @@ export function SavedNoteCard({
           >
             {note.content}
           </Text>
-          {overflows || editButton !== null ? (
-            <View testID={`saved-note-links-${note.id}`} style={styles.links}>
-              {overflows ? (
-                // Hidden from screen readers, which already get the whole note.
-                <Pressable
-                  testID={`saved-note-toggle-${note.id}`}
-                  accessibilityElementsHidden
-                  importantForAccessibility="no-hide-descendants"
-                  hitSlop={8}
-                  onPress={() => {
-                    setExpanded((open) => !open)
-                  }}
-                >
-                  <Text style={[styles.toggle, sansFace(tokens.fontFamily.sans, 700)]}>
-                    {expanded ? t('showLess') : t('showMore')}
-                  </Text>
-                </Pressable>
-              ) : (
-                <View />
-              )}
-              {editButton}
-            </View>
+          {overflows ? (
+            // Hidden from screen readers, which already get the whole note.
+            <Button
+              testID={`saved-note-toggle-${note.id}`}
+              variant="link"
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              hitSlop={8}
+              onPress={() => {
+                setExpanded((open) => !open)
+              }}
+              style={styles.toggle}
+            >
+              {/* Link's primary is red in dark mode; the toggle reads as body text. */}
+              <Button.Text
+                style={[
+                  styles.toggleText,
+                  sansFace(tokens.fontFamily.sans, 700),
+                  { color: tokens.foreground },
+                ]}
+              >
+                {expanded ? t('showLess') : t('showMore')}
+              </Button.Text>
+            </Button>
           ) : null}
         </View>
       ) : null}
-      {color === null && age === null && (hasContent || editButton === null) ? null : (
+      {color === null && age === null ? null : (
         <View style={styles.footer}>
-          {/* A note with no text has no panel, so Edit sits in the footer. */}
-          {hasContent ? null : <View testID={`saved-note-footer-start-${note.id}`} style={styles.footerStart}>{editButton}</View>}
           {color === null ? null : (
             <View
               testID={`saved-note-color-${note.id}`}
@@ -159,7 +143,7 @@ export function SavedNoteCard({
           )}
         </View>
       )}
-    </View>
+    </Pressable>
   )
 }
 
@@ -169,7 +153,9 @@ function surfaceStyle(tokens: Tokens, theme: Theme): ViewStyle {
   }
   return {
     backgroundColor: tokens.background,
-    boxShadow: [{ offsetX: 0, offsetY: 2, blurRadius: 12, color: withAlpha(tokens.foreground, 0.1) }],
+    boxShadow: [
+      { offsetX: 0, offsetY: 2, blurRadius: 12, color: withAlpha(tokens.foreground, 0.1) },
+    ],
   }
 }
 
@@ -205,16 +191,13 @@ const styles = StyleSheet.create({
     right: 16,
     opacity: 0,
   },
-  links: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  footerStart: {
-    flex: 1,
-    alignItems: 'flex-start',
-  },
+  // Sized to its label, as the plain text link it replaces.
   toggle: {
+    alignSelf: 'flex-start',
+    height: 'auto',
+    paddingHorizontal: 0,
+  },
+  toggleText: {
     fontSize: 13,
     lineHeight: 18,
   },

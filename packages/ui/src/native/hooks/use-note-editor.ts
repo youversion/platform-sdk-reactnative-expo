@@ -42,8 +42,10 @@ type NoteEditorController = {
   setVisibility: (visibility: NoteVisibility) => void
   setColor: (color: string | null) => void
   save: () => Promise<void>
-  /** True while the editor stays open: a save is running or a discard confirmation is up. */
+  /** True while the edit stays: a save is running or a discard confirmation is up. */
   requestDismiss: () => boolean
+  /** Drops the edit without asking, as when the composer closes. */
+  cancel: () => void
   /** Confirms, then deletes. Resolves true once the server has deleted the note. */
   deleteNote: (note: Note) => Promise<boolean>
   deletingId: string | null
@@ -247,6 +249,12 @@ export function useNoteEditor(options: { scope: HighlightScope }): NoteEditorCon
     return true
   }, [setSession, t])
 
+  const cancel = useCallback(() => {
+    if (sessionRef.current !== null) {
+      setSession(null)
+    }
+  }, [setSession])
+
   const runDelete = useCallback(
     async (note: Note): Promise<boolean> => {
       // Read the account at confirm time: it may have changed while the Alert was up.
@@ -290,7 +298,7 @@ export function useNoteEditor(options: { scope: HighlightScope }): NoteEditorCon
   const deleteNote = useCallback(
     (note: Note) =>
       new Promise<boolean>((resolve) => {
-        // An open edit owns its note; a screen reader could otherwise delete it from the covered list.
+        // An open edit owns its note; the list is hidden meanwhile.
         if (deletingRef.current !== null || sessionRef.current !== null) {
           resolve(false)
           return
@@ -329,6 +337,7 @@ export function useNoteEditor(options: { scope: HighlightScope }): NoteEditorCon
     },
     save,
     requestDismiss,
+    cancel,
     deleteNote,
     deletingId,
   }

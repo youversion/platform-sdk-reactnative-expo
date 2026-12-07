@@ -5,7 +5,6 @@ import {
   ActivityIndicator,
   I18nManager,
   Keyboard,
-  Platform,
   Pressable,
   StyleSheet,
   type TextInput,
@@ -61,13 +60,16 @@ type BibleNoteComposerProps = {
   saving: boolean
   /** False keeps Save disabled, as for an edit with no changes. */
   canSave?: boolean
-  /** `edit` changes a saved note and shows no saved list. */
+  /** `edit` shows a saved note loaded from the list, and hides the list. */
   mode?: 'create' | 'edit'
   theme: Theme
   onChangeText: (text: string) => void
   onToggleVisibility: () => void
   onSelectColor: (color: string | null) => void
+  /** The sheet was swiped or tapped away. */
   onDismiss: () => void
+  /** The Cancel button; defaults to `onDismiss`. */
+  onCancel?: () => void
   onSave: () => void
   openKey: number
   /** Notes already on the tapped verse, newest first. Hidden while the user types. */
@@ -90,6 +92,7 @@ export function BibleNoteComposer({
   onToggleVisibility,
   onSelectColor,
   onDismiss,
+  onCancel = onDismiss,
   onSave,
   openKey,
   savedNotes = NO_SAVED,
@@ -100,29 +103,21 @@ export function BibleNoteComposer({
   const { t } = useSdkTranslation()
   const { height: windowHeight } = useWindowDimensions()
   const insets = useSafeAreaInsets()
-  // Only the sheet being typed in makes room; a covered composer keeps its list.
   const [typing, setTyping] = useState(false)
   const fieldRef = useRef<TextInput | null>(null)
   const inputRef = useCallback((node: TextInput | null | undefined) => {
     fieldRef.current = node ?? null
   }, [])
-  // A refused pan-dismiss snaps the editor back open; focus only on the first open.
-  const focusedRef = useRef(false)
-  // On iOS a reused field opened a long note at its minimum height, so a new field
-  // replaces it after each close. iOS only: on Android the swap left the keyboard up.
-  const [fieldKey, setFieldKey] = useState(0)
+  // A note loaded from the list opens to type; leaving it goes back to the list.
+  const wasEditing = useRef(false)
   useEffect(() => {
-    if (isOpen) return
-    focusedRef.current = false
-    if (Platform.OS === 'ios') {
-      setFieldKey((key) => key + 1)
+    if (mode === 'edit') {
+      fieldRef.current?.focus()
+    } else if (wasEditing.current) {
+      Keyboard.dismiss()
     }
-  }, [isOpen])
-  const focusOnFirstOpen = useCallback(() => {
-    if (focusedRef.current) return
-    focusedRef.current = true
-    fieldRef.current?.focus()
-  }, [])
+    wasEditing.current = mode === 'edit'
+  }, [mode])
   const keyboard = useKeyboardFrame(isOpen && typing)
   const showSaved = mode === 'create' && savedNotes.length > 0 && draft.text.length === 0
   const [bodyHeight, setBodyHeight] = useState(0)
@@ -161,10 +156,6 @@ export function BibleNoteComposer({
       isOpen={isOpen}
       openKey={openKey}
       onClose={onDismiss}
-      // Edit opens to type. The sheet stays mounted while closed, so autoFocus would not run on each open.
-      onOpened={mode === 'edit' ? focusOnFirstOpen : undefined}
-      // The editor opens over the composer, which stays open underneath.
-      stacked={mode === 'edit'}
       onDismissKeyboardStart={() => {
         Keyboard.dismiss()
       }}
@@ -217,7 +208,6 @@ export function BibleNoteComposer({
             </View>
 
             <BottomSheetTextInput
-              key={fieldKey}
               ref={inputRef}
               testID="bible-note-text"
               value={draft.text}
@@ -266,7 +256,7 @@ export function BibleNoteComposer({
                 testID="bible-note-cancel"
                 variant="ghost"
                 disabled={saving}
-                onPress={onDismiss}
+                onPress={onCancel}
               >
                 <Button.Text style={styles.cancel}>{t('cancel')}</Button.Text>
               </Button>
@@ -301,7 +291,7 @@ export function BibleNoteComposer({
                 </Text>
                 <ScrollView
                   nestedScrollEnabled
-                  // The outer setting does not reach a nested list; without this, Edit takes two taps.
+                  // The outer setting does not reach a nested list; without this, a card takes two taps.
                   keyboardShouldPersistTaps="handled"
                   style={[styles.savedScroll, { maxHeight: space.listMax }]}
                   onLayout={(event) => setListHeight(layoutHeight(event))}
