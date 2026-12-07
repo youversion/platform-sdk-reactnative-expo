@@ -59,16 +59,32 @@ describe('parsePassage', () => {
     expect(blocks.map((block) => block.classes)).toEqual([['q1']])
   })
 
-  it('keeps a blank b between stanzas as a no-break-space line', () => {
+  it('keeps empty and whitespace-only b blocks as unlinked no-break-space lines', () => {
     const html =
-      '<div><div class="q1"><span class="yv-v" v="1"></span><span class="yv-vlbl">1</span>Blessed is the one</div>' +
-      '<div class="b"> </div>' +
+      '<div><div class="b"></div>' +
+      '<div class="q1"><span class="yv-v" v="1"></span><span class="yv-vlbl">1</span>Blessed is the one</div>' +
+      '<div class="b"> \n </div>' +
       '<div class="q1"><span class="yv-v" v="2"></span><span class="yv-vlbl">2</span>but whose delight</div>' +
       '<div class="p"></div></div>'
-    const { blocks } = parsePassage(html)
-    expect(blocks.map((block) => block.classes)).toEqual([['q1'], ['b'], ['q1']])
-    expect(blocks[1] && lineTexts(blocks[1])).toEqual([' '])
-    expect(blocks[1]?.verses).toEqual([1])
+    const { blocks, verses } = parsePassage(html)
+    expect(blocks.map((block) => block.classes)).toEqual([['b'], ['q1'], ['b'], ['q1']])
+    for (const spacer of [blocks[0], blocks[2]]) {
+      expect(spacer && lineTexts(spacer)).toEqual([' '])
+      expect(spacer?.verses).toEqual([])
+      expect(spacer?.segments.every((segment) => segment.verse === null)).toBe(true)
+    }
+    expect(verses.get(1)?.html).toBe('Blessed is the one')
+  })
+
+  it('keeps the text of a b that carries words', () => {
+    const html =
+      '<div><div class="q1"><span class="yv-v" v="1"></span><span class="yv-vlbl">1</span>Blessed is the one</div>' +
+      '<div class="b"><span class="yv-v" v="2"></span><span class="yv-vlbl">2</span>but whose delight</div></div>'
+    const { blocks, verses } = parsePassage(html)
+    expect(blocks.map((block) => block.classes)).toEqual([['q1'], ['b']])
+    expect(blocks[1] && lineTexts(blocks[1])).toEqual(['but whose delight'])
+    expect(blocks[1]?.verses).toEqual([2])
+    expect(verses.get(2)?.text).toBe('but whose delight')
   })
 
   it('keeps an sr section reference out of the previous verse', () => {

@@ -323,7 +323,7 @@ describe('BibleTextView', () => {
 
     expect(await screen.findByText('For God')).toBeTruthy()
     expect(screen.getByText('so loved the world', { exact: false })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Footnote' })).toBeNull()
+    expect(screen.queryByTestId(/^scripture-footnote-/)).toBeNull()
   })
 
   it('opens the footnote sheet with the verse number', async () => {
@@ -337,7 +337,7 @@ describe('BibleTextView', () => {
       wrapper: youVersionProviderWrapper(),
     })
 
-    fireEvent.press(await screen.findByRole('button', { name: 'Footnote' }))
+    fireEvent.press(await screen.findByTestId(/^scripture-footnote-/))
     expect(screen.getByTestId('footnote-sheet')).toBeTruthy()
     expect(screen.getByTestId('footnote-verse').props.children).toBe('16')
   })
@@ -363,7 +363,7 @@ describe('BibleTextView', () => {
         expect(nearestStyle(HEBREW, 'writingDirection')?.writingDirection).toBe('rtl'),
       )
 
-      fireEvent.press(screen.getByRole('button', { name: 'Footnote' }))
+      fireEvent.press(screen.getByTestId(/^scripture-footnote-/))
       await waitFor(() =>
         expect(screen.getByTestId('footnote-direction').props.children).toBe('rtl'),
       )
@@ -391,7 +391,7 @@ describe('BibleTextView', () => {
       await screen.findByText(HEBREW)
       expect(nearestStyle(HEBREW, 'writingDirection')?.writingDirection).toBe('ltr')
 
-      fireEvent.press(screen.getByRole('button', { name: 'Footnote' }))
+      fireEvent.press(screen.getByTestId(/^scripture-footnote-/))
       expect(screen.getByTestId('footnote-direction').props.children).toBe('ltr')
       expect(indexRequests()).toHaveLength(0)
     } finally {
@@ -430,7 +430,7 @@ describe('BibleTextView', () => {
       await waitFor(() =>
         expect(nearestStyle(HEBREW, 'writingDirection')?.writingDirection).toBe('rtl'),
       )
-      fireEvent.press(screen.getByRole('button', { name: 'Footnote' }))
+      fireEvent.press(screen.getByTestId(/^scripture-footnote-/))
       await waitFor(() =>
         expect(screen.getByTestId('footnote-direction').props.children).toBe('rtl'),
       )
@@ -460,7 +460,7 @@ describe('BibleTextView', () => {
       },
     )
 
-    fireEvent.press(await screen.findByRole('button', { name: 'Footnote' }))
+    fireEvent.press(await screen.findByTestId(/^scripture-footnote-/))
     expect(onFootnotePress).toHaveBeenCalledWith(
       expect.objectContaining({ verseNum: '16', reference: 'John 3' }),
     )
@@ -481,7 +481,7 @@ describe('BibleTextView', () => {
 
     expect(await screen.findByText('For God')).toBeTruthy()
     expect(screen.getByText('so loved the world', { exact: false })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Footnote' })).toBeNull()
+    expect(screen.queryByTestId(/^scripture-footnote-/)).toBeNull()
     expect(screen.queryByTestId('footnote-sheet')).toBeNull()
   })
 
@@ -518,6 +518,52 @@ describe('BibleTextView', () => {
       })
       expect(painted).toBe(true)
     })
+  })
+
+  it('keeps highlight fills on the dimmed outgoing passage while the next reference loads', async () => {
+    useHighlightsMock.mockImplementation((options: UseHighlightsOptions) => ({
+      ...emptyHighlights(options),
+      highlights:
+        options.enabled !== false && options.book === 'JHN' && options.chapter === '3'
+          ? [{ version_id: 3034, passage_id: 'JHN.3.16', color: 'fffe00' }]
+          : [],
+    }))
+    let resolveNext!: (response: Response) => void
+    const pending = new Promise<Response>((resolve) => {
+      resolveNext = resolve
+    })
+    installFetch((requested) =>
+      requested === 'JHN.3.16'
+        ? jsonPassage(passageHtml(verseBlock(16, JOHN)), 'John 3:16')
+        : pending,
+    )
+    const view = render(<BibleTextView reference="JHN.3.16" versionId={3034} />, {
+      wrapper: highlightWrapper(),
+    })
+
+    await screen.findByText(JOHN)
+    paintHighlight(JOHN)
+    await waitFor(() => {
+      const painted = screen.UNSAFE_getAllByType(Text).some((node) => {
+        return StyleSheet.flatten(node.props.style)?.backgroundColor === '#fffe00'
+      })
+      expect(painted).toBe(true)
+    })
+
+    view.rerender(<BibleTextView reference="JHN.4.1" versionId={3034} />)
+
+    expect(screen.getByText(JOHN)).toBeTruthy()
+    const stillPainted = screen.UNSAFE_getAllByType(Text).some((node) => {
+      return StyleSheet.flatten(node.props.style)?.backgroundColor === '#fffe00'
+    })
+    expect(stillPainted).toBe(true)
+
+    resolveNext(jsonPassage(passageHtml(verseBlock(1, 'Now when Jesus learned')), 'John 4:1'))
+    await screen.findByText('Now when Jesus learned')
+    const oldPaintRemains = screen.UNSAFE_getAllByType(Text).some((node) => {
+      return StyleSheet.flatten(node.props.style)?.backgroundColor === '#fffe00'
+    })
+    expect(oldPaintRemains).toBe(false)
   })
 
   it('draws dark ink when theme is dark inside a light provider', async () => {
@@ -933,7 +979,7 @@ describe('BibleTextView', () => {
 
     expect(await screen.findByText('For God')).toBeTruthy()
     expect(styleValue('For God', 'fontSize')).toBe(16)
-    fireEvent.press(await screen.findByRole('button', { name: 'Footnote' }))
+    fireEvent.press(await screen.findByTestId(/^scripture-footnote-/))
     expect(screen.getByTestId('footnote-font-size').props.children).toBe('16')
   })
 

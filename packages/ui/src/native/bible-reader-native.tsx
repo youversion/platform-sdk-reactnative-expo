@@ -166,6 +166,7 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
     ink,
     label: muted,
     background,
+    isCurrent,
   })
 
   // Only the current chapter carries markers; the dimmed previous chapter is not the notes' scope.

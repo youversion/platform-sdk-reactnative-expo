@@ -23,6 +23,7 @@ import {
 } from '../../stores/reader-location-store'
 import { withAlpha } from '../../lib/color'
 import { getTokens } from '../../theme'
+import { palette } from '../../theme/palette'
 import { defaultHookOverrides, signedOutAuth } from '../../test-utils/default-hook-overrides'
 import {
   installBibleReaderTestImpls,
@@ -32,6 +33,7 @@ import {
 import { restoreViewMeasure, stubViewMeasure } from '../../test-utils/stub-view-measure'
 import { youVersionProviderWrapper } from '../../test-utils/youversion-provider-wrapper'
 import { BibleReader } from '../bible-reader'
+import { versionLabelWidth } from '../bible-reader-toolbar'
 import { YouVersionProvider } from '../youversion-provider'
 
 type LatestDomProps = {
@@ -136,6 +138,10 @@ const setupFetch = jest.mocked(global.fetch)
 const defaultFetchImpl = setupFetch.getMockImplementation()
 const darkTokens = getTokens('dark')
 const lightTokens = getTokens('light')
+const capsuleShadow = [
+  { offsetX: 0, offsetY: 0, blurRadius: 8, color: withAlpha(palette.gray50, 0.22) },
+  { offsetX: 0, offsetY: 0, blurRadius: 32, color: withAlpha(palette.gray50, 0.17) },
+]
 
 function touchEvent() {
   return {
@@ -345,23 +351,21 @@ describe('BibleReader native toolbar', () => {
     expect(row).toMatchObject({
       backgroundColor: darkTokens.background,
       paddingStart: 16,
-      paddingEnd: 8,
+      paddingEnd: 12,
       gap: 8,
     })
     expect(row.paddingHorizontal).toBeUndefined()
     expect(
       StyleSheet.flatten(screen.getByTestId('reader-toolbar-chapter-capsule').props.style),
     ).toMatchObject({
-      backgroundColor: darkTokens.muted,
+      backgroundColor: palette.gray40,
+      boxShadow: capsuleShadow,
     })
-    expect(
-      StyleSheet.flatten(screen.getByTestId('reader-toolbar-chapter-capsule').props.style)
-        .boxShadow,
-    ).toBeUndefined()
     expect(
       StyleSheet.flatten(screen.getByTestId('reader-toolbar-version-capsule').props.style),
     ).toMatchObject({
-      backgroundColor: darkTokens.muted,
+      backgroundColor: palette.gray40,
+      boxShadow: capsuleShadow,
     })
     const search = StyleSheet.flatten(screen.getByTestId('reader-toolbar-search').props.style)
     expect(search).toMatchObject({ width: 44, height: 44 })
@@ -369,21 +373,13 @@ describe('BibleReader native toolbar', () => {
     expect(search.boxShadow).toBeUndefined()
   })
 
-  it('fills chapter and version capsules with canvas white in light', async () => {
-    expect(lightTokens.background).not.toBe(darkTokens.muted)
+  it('fills chapter and version capsules white in light, with the Figma shadow', async () => {
     installToolbarFetches()
     await renderToolbar(<BibleReader book="JHN" chapter="1" versionId={3034} />, {
       wrapper: defaultWrapper,
     })
 
-    const softShadow = [
-      {
-        offsetX: 0,
-        offsetY: 0,
-        blurRadius: 8,
-        color: withAlpha(lightTokens.foreground, 0.19),
-      },
-    ]
+    const softShadow = capsuleShadow
     expect(
       StyleSheet.flatten(screen.getByTestId('reader-toolbar-chapter-capsule').props.style),
     ).toMatchObject({
@@ -454,6 +450,43 @@ describe('BibleReader native toolbar', () => {
     expect(screen.getByTestId('reader-toolbar-version').props.accessibilityLabel).toBe(
       en.changeBibleVersionAriaLabel,
     )
+  })
+
+  it('truncates long book names in the middle so the chapter stays visible', async () => {
+    installToolbarFetches({
+      books: [{ id: 'SNG', title: 'Song of Solomon', chapters: [{ id: '3' }] }],
+    })
+    await renderToolbar(<BibleReader book="SNG" chapter="3" versionId={3034} />, {
+      wrapper: defaultWrapper,
+    })
+
+    const chapterLabel = screen.getByText('Song of Solomon 3')
+    expect(chapterLabel.props.numberOfLines).toBe(1)
+    expect(chapterLabel.props.ellipsizeMode).toBe('middle')
+    expect(StyleSheet.flatten(chapterLabel.props.style)).toMatchObject({
+      fontSize: 15,
+      lineHeight: 20,
+    })
+    const versionLabel = screen.getByText('NIV')
+    expect(versionLabel.props.numberOfLines).toBe(1)
+    expect(versionLabel.props.ellipsizeMode).toBe('middle')
+  })
+
+  it('sizes the version capsule from the row width, as Swift does', async () => {
+    installToolbarFetches()
+    await renderToolbar(<BibleReader book="JHN" chapter="1" versionId={3034} />, {
+      wrapper: defaultWrapper,
+    })
+
+    fireEvent(screen.getByTestId('reader-toolbar'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 402, height: 60 } },
+    })
+
+    // 402 - 132 for padding and actions = 270; less 112 = 158; 35% = 55.3, plus 16 padding.
+    const versionButton = StyleSheet.flatten(
+      screen.getByTestId('reader-toolbar-version').props.style,
+    )
+    expect(versionButton.width).toBeCloseTo(71.3, 1)
   })
 
   it('shows the full book name on the chapter button', async () => {
@@ -719,10 +752,10 @@ describe('BibleReader native toolbar', () => {
     expect(
       StyleSheet.flatten(screen.getByTestId('reader-toolbar-version').props.style),
     ).toMatchObject({
-      maxWidth: 96,
-      flexShrink: 1,
-      minWidth: 44,
+      // Jest's 750-wide window caps the label at Swift's 80, plus 16 padding.
+      width: 96,
     })
+    expect(screen.getByText(en.selectVersion).props.ellipsizeMode).toBe('middle')
     expect(screen.getByTestId('reader-toolbar-version').props.accessibilityLabel).toBe(
       en.changeBibleVersionAriaLabel,
     )
@@ -1071,6 +1104,9 @@ describe('BibleReader native toolbar', () => {
     )
 
     expect(screen.getByText('John 1')).toBeTruthy()
+    expect(screen.getByTestId('reader-toolbar-chapter').props.accessibilityValue).toEqual({
+      text: 'John 1',
+    })
 
     expect(
       screen.getByTestId('reader-toolbar-previous-chapter').props.accessibilityState,
@@ -1085,6 +1121,9 @@ describe('BibleReader native toolbar', () => {
     expect(latestDomProps.book).toBe('JHN')
     expect(latestDomProps.chapter).toBe('2')
     expect(screen.getByText('John 2')).toBeTruthy()
+    expect(screen.getByTestId('reader-toolbar-chapter').props.accessibilityValue).toEqual({
+      text: 'John 2',
+    })
 
     await act(async () => {
       fireEvent.press(screen.getByTestId('reader-toolbar-next-chapter'))
@@ -1093,6 +1132,9 @@ describe('BibleReader native toolbar', () => {
     expect(latestDomProps.chapter).toBe('1')
     expect(useReaderLocationStore.getState()).toMatchObject({ book: 'ACT', chapter: '1' })
     expect(screen.getByText('Acts 1')).toBeTruthy()
+    expect(screen.getByTestId('reader-toolbar-chapter').props.accessibilityValue).toEqual({
+      text: 'Acts 1',
+    })
     expect(
       screen.getByTestId('reader-toolbar-next-chapter').props.accessibilityState,
     ).toMatchObject({ disabled: true })
@@ -1103,6 +1145,9 @@ describe('BibleReader native toolbar', () => {
     expect(latestDomProps.book).toBe('JHN')
     expect(latestDomProps.chapter).toBe('2')
     expect(screen.getByText('John 2')).toBeTruthy()
+    expect(screen.getByTestId('reader-toolbar-chapter').props.accessibilityValue).toEqual({
+      text: 'John 2',
+    })
   })
 
   it('saves book and chapter together when next opens the next book', async () => {
@@ -1449,5 +1494,20 @@ describe('BibleReader native toolbar', () => {
     expect(screen.getByTestId('reader-toolbar-previous-chapter')).toBeTruthy()
     expect(screen.getByTestId('reader-toolbar-next-chapter')).toBeTruthy()
     expect(screen.getByTestId('reader-toolbar-chapter')).toBeTruthy()
+  })
+})
+
+describe('versionLabelWidth', () => {
+  it('gives the label 35% of the space left after chevrons and padding', () => {
+    expect(versionLabelWidth(402)).toBeCloseTo(55.3, 1)
+  })
+
+  it('stays at least 44 on narrow rows', () => {
+    expect(versionLabelWidth(320)).toBe(44)
+    expect(versionLabelWidth(0)).toBe(44)
+  })
+
+  it('stops at 80 on wide rows', () => {
+    expect(versionLabelWidth(1024)).toBe(80)
   })
 })
