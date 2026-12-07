@@ -17,7 +17,9 @@ import { NativeSheet } from './native-sheet'
 import { HighlightsPaint } from './highlights-paint'
 import { highlightScopeFor } from './highlight-scope'
 import { ShareIcon, VotdIcon } from './icons'
+import { directionMark } from './scripture/direction-mark'
 import { PassageEmbed } from './scripture/passage-embed'
+import { useVersionCopyright } from './scripture/use-passage'
 import { useVerseOfTheDayPassageId } from './use-verse-of-the-day-passage-id'
 import { getDayOfYear } from './verse-of-the-day-api'
 import { useVerseOfTheDayShareSource } from './use-verse-of-the-day-share-source'
@@ -72,6 +74,7 @@ export function VerseOfTheDay({
   showShareButton = true,
   showBibleAppAttribution = true,
   size = 'default',
+  scriptureDirection,
 }: VerseOfTheDayProps): ReactNode {
   const { t } = useSdkTranslation()
   const resolvedTheme = useTheme(theme ?? background)
@@ -81,7 +84,8 @@ export function VerseOfTheDay({
   const dayOfYear = dayOfYearProp ?? sampledDayOfYear
   const { passageId, status, retry } = useVerseOfTheDayPassageId(dayOfYear)
   const { shareSource, loadShareSource } = useVerseOfTheDayShareSource(versionId, passageId)
-  const { permittedVersionIds, excludedVersionIds, permittedLanguageTags } = useYouVersion()
+  const { fetchBibleContent, permittedVersionIds, excludedVersionIds, permittedLanguageTags } =
+    useYouVersion()
   const versionLookup = useBibleVersionAbbreviation(versionId)
   const scope = highlightScopeFor(passageId, versionId)
   const fontSize = size === 'lg' ? LARGE_FONT_SIZE : DEFAULT_FONT_SIZE
@@ -94,6 +98,10 @@ export function VerseOfTheDay({
     excludedVersionIds,
     permittedLanguageTags,
   })
+  const versionCopyright = useVersionCopyright(fetchBibleContent, versionId, {
+    enabled: passageId != null && !versionRefused,
+  })
+  const copyrightText = versionCopyright.copyright
   // Omitted and [] must differ: [] refuses every language, omitted does not.
   const languageFilterKey =
     permittedLanguageTags === undefined ? undefined : permittedLanguageTags.join(',')
@@ -162,7 +170,14 @@ export function VerseOfTheDay({
                 fontSize={fontSize}
                 font={size === 'lg' ? 'serif' : 'sans'}
                 headings={false}
+                direction={scriptureDirection}
                 onFootnotePress={showFootnoteSheet ? handleFootnotePress : undefined}
+                onRetry={versionCopyright.retry}
+                footer={
+                  copyrightText === null
+                    ? undefined
+                    : ({ rtl }) => <VerseOfTheDayCopyright text={copyrightText} rtl={rtl} />
+                }
               />
             )
           }
@@ -202,11 +217,42 @@ export function VerseOfTheDay({
             data={footnoteData ?? EMPTY_FOOTNOTE}
             theme={resolvedTheme}
             versionAbbreviation={versionLookup.abbreviation ?? undefined}
+            scriptureDirection={scriptureDirection}
             fontSize={fontSize}
           />
         </NativeSheet>
       ) : null}
     </ThemeContext.Provider>
+  )
+}
+
+function VerseOfTheDayCopyright({ text, rtl }: { text: string; rtl: boolean }): ReactNode {
+  const tokens = useTokens()
+  const mark = directionMark(rtl)
+  const body = mark
+    ? text
+        .split('\n')
+        .map((line) => `${mark}${line}`)
+        .join('\n')
+    : text
+
+  return (
+    <Text
+      testID="verse-of-the-day-copyright"
+      style={[
+        styles.copyright,
+        {
+          color: tokens.mutedForeground,
+          // textAlign is start-relative under RTL; see ADR 0023.
+          direction: rtl ? 'rtl' : 'ltr',
+          textAlign: 'left',
+          writingDirection: rtl ? 'rtl' : 'ltr',
+        },
+        sansFace(tokens.fontFamily.sans, 500),
+      ]}
+    >
+      {body}
+    </Text>
   )
 }
 
@@ -287,5 +333,9 @@ const styles = StyleSheet.create({
   },
   footer: {
     justifyContent: 'flex-end',
+  },
+  copyright: {
+    fontSize: 10,
+    lineHeight: 12,
   },
 })

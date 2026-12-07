@@ -3,7 +3,7 @@ import {
   type FetchBibleContent,
 } from '@youversion/platform-react-native-expo-core'
 import type { FootnoteData } from '../../types/bible-ui-types'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { z } from 'zod'
 
 import { stripDirectionMarks } from './direction-mark'
@@ -268,18 +268,29 @@ export function passageErrorKey(error: PassageError): PassageMessageKey {
 export type VersionCopyright = {
   copyright: string | null
   publisherUrl: string | null
+  retry: () => void
 }
 
-const NO_COPYRIGHT: VersionCopyright = { copyright: null, publisherUrl: null }
+type VersionCopyrightValue = Omit<VersionCopyright, 'retry'>
+
+const NO_COPYRIGHT: VersionCopyrightValue = { copyright: null, publisherUrl: null }
 
 /** Copyright line and publisher link for the footer; a miss just hides the footer. */
 export function useVersionCopyright(
   fetchBibleContent: FetchBibleContent,
   versionId: number,
+  { enabled = true }: { enabled?: boolean } = {},
 ): VersionCopyright {
-  const [owned, setOwned] = useState<{ versionId: number; value: VersionCopyright } | null>(null)
+  const [owned, setOwned] = useState<{ versionId: number; value: VersionCopyrightValue } | null>(
+    null,
+  )
+  const [attempt, setAttempt] = useState(0)
+  const retry = useCallback(() => setAttempt((count) => count + 1), [])
 
   useEffect(() => {
+    if (!enabled) {
+      return
+    }
     let cancelled = false
     fetchBibleContent({ path: `/v1/bibles/${versionId}` })
       .then((response) => {
@@ -301,9 +312,11 @@ export function useVersionCopyright(
     return () => {
       cancelled = true
     }
-  }, [fetchBibleContent, versionId])
+  }, [attempt, enabled, fetchBibleContent, versionId])
 
-  return owned !== null && owned.versionId === versionId ? owned.value : NO_COPYRIGHT
+  const value =
+    enabled && owned !== null && owned.versionId === versionId ? owned.value : NO_COPYRIGHT
+  return useMemo(() => ({ ...value, retry }), [retry, value])
 }
 
 export function parseBody<T>(schema: z.ZodType<T>, body: string): T | null {

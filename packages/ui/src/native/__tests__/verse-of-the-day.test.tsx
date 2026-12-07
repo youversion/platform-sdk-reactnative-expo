@@ -16,6 +16,7 @@ import {
 } from '../../test-utils/stub-bible-content-fetch'
 import { youVersionProviderWrapper as wrapper } from '../../test-utils/youversion-provider-wrapper'
 import { getTokens } from '../../theme'
+import { sansFace } from '../../theme/fonts'
 import { VerseOfTheDay } from '../verse-of-the-day'
 import * as votdApi from '../verse-of-the-day-api'
 import * as votdShare from '../verse-of-the-day-share'
@@ -31,6 +32,26 @@ const sampleShareData: VerseOfTheDayShareData = {
 }
 
 let fetchStub: BibleContentFetchStub
+
+const COPYRIGHT = 'Scripture © Test Publisher.\nUsed by permission.'
+const PROMOTION = 'Learn more about this translation.'
+const HEBREW_HTML =
+  '<div><div class="p">' +
+  '<span class="yv-v" v="16"></span><span class="yv-vlbl">16</span>כי כן אהב האלהים את העולם' +
+  '</div></div>'
+
+function refusingWrapper({ children }: { children: ReactNode }) {
+  return (
+    <YouVersionProvider
+      appKey="test-key"
+      theme="light"
+      hookOverrides={defaultHookOverrides}
+      excludedVersionIds={[3034]}
+    >
+      {children}
+    </YouVersionProvider>
+  )
+}
 
 function fontSizeOf(node: ReactTestInstance): number | undefined {
   let current: ReactTestInstance | null = node
@@ -775,6 +796,262 @@ describe('VerseOfTheDay', () => {
 
     await waitFor(() => {
       expect(getByText(es['generic.requestErrorBody'])).toBeTruthy()
+    })
+  })
+
+  describe('copyright', () => {
+    it.each(['default', 'lg'] as const)(
+      'shows the version copyright on a %s card without the Bible App wordmark',
+      async (size) => {
+        fetchStub.copyright = COPYRIGHT
+        fetchStub.promotionalContent = PROMOTION
+        const { findByTestId, queryByTestId, queryByText } = await renderAndSettle(
+          <VerseOfTheDay versionId={3034} size={size} showBibleAppAttribution={false} />,
+          { wrapper: wrapper() },
+        )
+
+        const copyright = await findByTestId('verse-of-the-day-copyright')
+        expect(copyright).toHaveTextContent(COPYRIGHT)
+        expect(queryByText(PROMOTION)).toBeNull()
+        expect(queryByTestId('verse-of-the-day-attribution')).toBeNull()
+      },
+    )
+
+    it.each([null, '', '   '])(
+      'falls back to promotional content when copyright is %p',
+      async (copyright) => {
+        fetchStub.copyright = copyright
+        fetchStub.promotionalContent = PROMOTION
+        const { findByTestId } = await renderAndSettle(<VerseOfTheDay versionId={3034} />, {
+          wrapper: wrapper(),
+        })
+
+        expect(await findByTestId('verse-of-the-day-copyright')).toHaveTextContent(PROMOTION)
+      },
+    )
+
+    it('stays hidden when copyright and promotional content are whitespace', async () => {
+      fetchStub.copyright = '   '
+      fetchStub.promotionalContent = '\n\t '
+      const { findByText, queryByTestId } = await renderAndSettle(
+        <VerseOfTheDay versionId={3034} />,
+        { wrapper: wrapper() },
+      )
+
+      expect(await findByText('For God so loved')).toBeTruthy()
+      expect(queryByTestId('verse-of-the-day-copyright')).toBeNull()
+    })
+
+    it('draws 10px Inter Medium in the muted color of the resolved theme', async () => {
+      fetchStub.copyright = COPYRIGHT
+      const { findByTestId } = await renderAndSettle(
+        <VerseOfTheDay versionId={3034} theme="dark" />,
+        { wrapper: wrapper('light') },
+      )
+
+      const dark = getTokens('dark')
+      expect(flattenedTextStyle(await findByTestId('verse-of-the-day-copyright'))).toMatchObject({
+        color: dark.mutedForeground,
+        fontSize: 10,
+        lineHeight: 12,
+        fontFamily: sansFace(dark.fontFamily.sans, 500).fontFamily,
+      })
+    })
+
+    it.each(['ltr', 'rtl'] as const)(
+      'aligns with scriptureDirection="%s" using start-relative textAlign',
+      async (direction) => {
+        fetchStub.copyright = COPYRIGHT
+        const { findByTestId } = await renderAndSettle(
+          <VerseOfTheDay versionId={3034} scriptureDirection={direction} />,
+          { wrapper: wrapper() },
+        )
+
+        expect(flattenedTextStyle(await findByTestId('verse-of-the-day-copyright'))).toMatchObject({
+          direction,
+          textAlign: 'left',
+          writingDirection: direction,
+        })
+      },
+    )
+
+    it('follows an RTL passage when scriptureDirection is omitted', async () => {
+      fetchStub.copyright = COPYRIGHT
+      fetchStub.html = HEBREW_HTML
+      const { findByTestId } = await renderAndSettle(<VerseOfTheDay versionId={3034} />, {
+        wrapper: wrapper(),
+      })
+
+      expect(flattenedTextStyle(await findByTestId('verse-of-the-day-copyright'))).toMatchObject({
+        direction: 'rtl',
+        textAlign: 'left',
+        writingDirection: 'rtl',
+      })
+    })
+
+    it('overrides an RTL passage on both the verse and copyright when scriptureDirection="ltr"', async () => {
+      fetchStub.copyright = COPYRIGHT
+      fetchStub.html = HEBREW_HTML
+      const { findByTestId, UNSAFE_getAllByType } = await renderAndSettle(
+        <VerseOfTheDay versionId={3034} scriptureDirection="ltr" />,
+        { wrapper: wrapper() },
+      )
+
+      expect(flattenedTextStyle(await findByTestId('verse-of-the-day-copyright'))).toMatchObject({
+        direction: 'ltr',
+        textAlign: 'left',
+        writingDirection: 'ltr',
+      })
+      const viewDirections = UNSAFE_getAllByType(View)
+        .map((node) => StyleSheet.flatten(node.props.style)?.direction)
+        .filter((value) => value === 'ltr' || value === 'rtl')
+      expect(viewDirections).toContain('ltr')
+      expect(viewDirections).not.toContain('rtl')
+    })
+
+    it('forwards scriptureDirection to FootnoteContent', async () => {
+      jest.spyOn(votdApi, 'getVerseOfTheDayPassageId').mockResolvedValue('JHN.1.1')
+      setImpl('NativeSheet', ({ isOpen, children }: { isOpen: boolean; children: ReactNode }) =>
+        isOpen ? <View testID="footnote-sheet">{children}</View> : null,
+      )
+      setImpl(
+        'FootnoteContent',
+        ({ scriptureDirection }: { scriptureDirection?: 'ltr' | 'rtl' }) => (
+          <Text testID="mock-footnote-dir">{scriptureDirection ?? 'none'}</Text>
+        ),
+      )
+
+      const screen = await renderAndSettle(
+        <VerseOfTheDay versionId={3034} scriptureDirection="rtl" />,
+        { wrapper: wrapper() },
+      )
+      await waitFor(() => {
+        expect(screen.getByTestId(/^scripture-footnote-/)).toBeTruthy()
+      })
+      fireEvent.press(screen.getByTestId(/^scripture-footnote-/))
+
+      expect(screen.getByTestId('mock-footnote-dir')).toHaveTextContent('rtl')
+    })
+
+    it('prefixes every newline-delimited copyright line with a direction mark on Android', async () => {
+      Object.defineProperty(Platform, 'OS', {
+        configurable: true,
+        enumerable: true,
+        value: 'android',
+      })
+      fetchStub.copyright = COPYRIGHT
+      const { findByTestId } = await renderAndSettle(
+        <VerseOfTheDay versionId={3034} scriptureDirection="rtl" />,
+        { wrapper: wrapper() },
+      )
+
+      const node = await findByTestId('verse-of-the-day-copyright')
+      expect(node.props.children).toBe(
+        '\u200fScripture © Test Publisher.\n\u200fUsed by permission.',
+      )
+    })
+
+    it('stays hidden when permittedLanguageTags asynchronously refuses the version', async () => {
+      fetchStub.copyright = COPYRIGHT
+      const { findByText, queryByTestId } = await renderAndSettle(
+        <VerseOfTheDay versionId={3034} />,
+        {
+          wrapper: ({ children }: { children: ReactNode }) => (
+            <YouVersionProvider
+              appKey="test-key"
+              theme="light"
+              hookOverrides={defaultHookOverrides}
+              permittedLanguageTags={['es']}
+            >
+              {children}
+            </YouVersionProvider>
+          ),
+        },
+      )
+
+      expect(await findByText(en.passageUnavailable)).toBeTruthy()
+      expect(queryByTestId('verse-of-the-day-copyright')).toBeNull()
+    })
+
+    it('recovers copyright when retrying after both passage and version fail', async () => {
+      fetchStub.copyright = COPYRIGHT
+      fetchStub.passageStatus = 503
+      fetchStub.versionStatus = 503
+
+      const { findByTestId, queryByTestId } = await renderAndSettle(
+        <VerseOfTheDay versionId={3034} />,
+        { wrapper: wrapper() },
+      )
+
+      const retryButton = await findByTestId('scripture-retry')
+      expect(queryByTestId('verse-of-the-day-copyright')).toBeNull()
+
+      fetchStub.passageStatus = 200
+      fetchStub.versionStatus = 200
+      fireEvent.press(retryButton)
+
+      expect(await findByTestId('verse-of-the-day-copyright')).toHaveTextContent(COPYRIGHT)
+    })
+
+    it('stays hidden while the passage lookup is loading', async () => {
+      fetchStub.copyright = COPYRIGHT
+      jest.spyOn(votdApi, 'getVerseOfTheDayPassageId').mockReturnValue(new Promise(() => undefined))
+
+      const { getByTestId, queryByTestId } = await renderAndSettle(
+        <VerseOfTheDay versionId={3034} />,
+        { wrapper: wrapper() },
+      )
+
+      expect(getByTestId('verse-of-the-day-loading')).toBeTruthy()
+      expect(queryByTestId('verse-of-the-day-copyright')).toBeNull()
+    })
+
+    it('stays hidden when the passage lookup fails', async () => {
+      fetchStub.copyright = COPYRIGHT
+      jest.spyOn(votdApi, 'getVerseOfTheDayPassageId').mockResolvedValue(null)
+
+      const { getByTestId, queryByTestId } = await renderAndSettle(
+        <VerseOfTheDay versionId={3034} />,
+        { wrapper: wrapper() },
+      )
+
+      expect(getByTestId('verse-of-the-day-retry')).toBeTruthy()
+      expect(queryByTestId('verse-of-the-day-copyright')).toBeNull()
+    })
+
+    it('stays hidden when the passage request fails', async () => {
+      fetchStub.copyright = COPYRIGHT
+      fetchStub.passageStatus = 503
+
+      const { findByText, queryByTestId } = await renderAndSettle(
+        <VerseOfTheDay versionId={3034} />,
+        { wrapper: wrapper() },
+      )
+
+      expect(await findByText(en['generic.requestErrorBody'])).toBeTruthy()
+      expect(queryByTestId('verse-of-the-day-copyright')).toBeNull()
+    })
+
+    it('stays hidden when provider filters refuse the version', async () => {
+      fetchStub.copyright = COPYRIGHT
+
+      const { getByText, queryByTestId } = await renderAndSettle(
+        <VerseOfTheDay versionId={3034} />,
+        { wrapper: refusingWrapper },
+      )
+
+      expect(getByText(en.passageUnavailable)).toBeTruthy()
+      expect(queryByTestId('verse-of-the-day-copyright')).toBeNull()
+    })
+
+    it('stays hidden when the version has no copyright or promotional content', async () => {
+      const { findByText, queryByTestId } = await renderAndSettle(
+        <VerseOfTheDay versionId={3034} />,
+        { wrapper: wrapper() },
+      )
+
+      expect(await findByText('For God so loved')).toBeTruthy()
+      expect(queryByTestId('verse-of-the-day-copyright')).toBeNull()
     })
   })
 })
