@@ -21,7 +21,8 @@ describe('relativeAge', () => {
   it.each([
     ['es', 'hace 3 horas'],
     ['no', '3 timer siden'],
-    ['zh', '3 小时前'],
+    ['zh', '3 小時前'],
+    ['sr', 'pre 3 sata'],
     ['ig', '3 hours ago'],
   ])('formats in the %s locale', (locale, label) => {
     expect(relativeAge('2026-06-15T09:00:00Z', NOW, locale)).toBe(label)
