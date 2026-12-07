@@ -5,6 +5,7 @@ import {
   ActivityIndicator,
   I18nManager,
   Keyboard,
+  Platform,
   Pressable,
   StyleSheet,
   type TextInput,
@@ -107,13 +108,15 @@ export function BibleNoteComposer({
   }, [])
   // A refused pan-dismiss snaps the editor back open; focus only on the first open.
   const focusedRef = useRef(false)
-  // On iOS a reused field opened a long note at its minimum height. A new field
-  // after each close sizes to the next note's text, as the first open does.
+  // On iOS a reused field opened a long note at its minimum height, so a new field
+  // replaces it after each close. iOS only: on Android the swap left the keyboard up.
   const [fieldKey, setFieldKey] = useState(0)
   useEffect(() => {
     if (isOpen) return
     focusedRef.current = false
-    setFieldKey((key) => key + 1)
+    if (Platform.OS === 'ios') {
+      setFieldKey((key) => key + 1)
+    }
   }, [isOpen])
   const focusOnFirstOpen = useCallback(() => {
     if (focusedRef.current) return
