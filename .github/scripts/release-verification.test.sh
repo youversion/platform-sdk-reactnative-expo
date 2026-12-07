@@ -31,6 +31,9 @@ extract_step() {
 }
 extract_step "Find the release PR head" > "$TMP/resolve.sh"
 extract_step "Run the device suite on the release PR head" > "$TMP/verify.sh"
+for f in resolve verify; do
+  [ -s "$TMP/$f.sh" ] || { echo "extract_step found no run block for the $f step; was it renamed or reindented in release-verification.yml?"; exit 1; }
+done
 
 mkdir -p "$TMP/bin"
 printf '#!/usr/bin/env bash\n' > "$TMP/bin/sleep"
@@ -213,11 +216,28 @@ else
     "without actions: read the liveness lookup always fails and reopening restarts a live suite"
 fi
 if grep -qx '      group: release-verification' <<< "$(job_block verify)" \
-  && grep -qx '      cancel-in-progress: true' <<< "$(job_block verify)"; then
-  pass "a newer release head cancels the verification of an older one"
+  && grep -qxF '      cancel-in-progress: ${{ github.run_attempt == 1 }}' <<< "$(job_block verify)"; then
+  pass "a newer release head cancels the verification of an older one, and a re-run waits instead"
 else
-  fail "a newer release head cancels the verification of an older one" \
-    "the verify job has no cancelling release-verification concurrency group"
+  fail "a newer release head cancels the verification of an older one, and a re-run waits instead" \
+    "a re-run keeps its old SHA and would cancel the run for the current head"
+fi
+if grep -qxF "    if: needs.resolve.outputs.sha != ''" <<< "$(job_block verify)"; then
+  pass "only a run that found a release head joins the cancelling group"
+else
+  fail "only a run that found a release head joins the cancelling group" \
+    "verify lost its sha guard; a not-a-release run would cancel the running suite"
+fi
+if grep -qx '      pull-requests: read' <<< "$(job_block verify)"; then
+  pass "verify can look up the current release head"
+else
+  fail "verify can look up the current release head" "without pull-requests: read every verification stops at the head check"
+fi
+if grep -qF "needs.resolve.result == 'failure'" <<< "$(job_block unresolved)" \
+  && grep -qF 'state=error' <<< "$(job_block unresolved)"; then
+  pass "a failed resolve reports an error on the PR head"
+else
+  fail "a failed resolve reports an error on the PR head" "a required check would wait with nothing pointing at the run"
 fi
 types=$(sed -n 's/^    types: \[\(.*\)\]$/\1/p' "$TRIGGER")
 missing_types=""
@@ -301,6 +321,12 @@ MOCK_RUN_STATE=in_progress MOCK_BROKEN=run-lookup reopened "$PENDING" \
   "a reopened release PR reruns a suite whose pending run cannot be looked up" "$SHA"
 MOCK_RUN_STATE=in_progress MOCK_STATUS_URL=https://github.com/youversion/automation/actions/runs/43 reopened "$PENDING" \
   "a reopened release PR reruns a suite whose pending links another repository's run" "$SHA"
+MOCK_RUN_STATE=in_progress MOCK_STATUS_URL=https://github.com/youversion/expo_automation/actions/runs/43 reopened "$PENDING" \
+  "a reopened release PR reruns a suite whose pending links a repository that shares this one's name as a prefix" "$SHA"
+MOCK_RUN_STATE=in_progress MOCK_STATUS_URL=https://github.com/youversion/expo/actions/runs/43/attempts/2 reopened "$PENDING" \
+  "a reopened release PR reruns a suite whose pending links a run attempt, not a run" "$SHA"
+MOCK_RUN_STATE=in_progress MOCK_STATUS_URL="https://github.com/youversion/expo/actions/runs/43?check=1" reopened "$PENDING" \
+  "a reopened release PR reruns a suite whose pending run URL has a query string" "$SHA"
 ATTEMPT=2 MOCK_RUN_STATE=in_progress reopened "$PENDING" "a re-run verifies though its own pending looks live" "$SHA"
 ATTEMPT=2 reopened "success The iOS and Android device suites passed." "a re-run verifies a head that passed" "$SHA"
 reopened "error Stopped before finishing; see the run log." "a reopened release PR reruns a suite that errored" "$SHA"
@@ -317,6 +343,7 @@ new_verify_dir() {
   dir="$TMP/$1"
   mkdir -p "$dir"
   touch "$dir/statuses" "$dir/dispatches" "$dir/summary" "$dir/status-records"
+  release_pr "$SHA" > "$dir/pulls.json"
 }
 
 run_case() {
@@ -384,6 +411,19 @@ run_case "a stopped run never writes over a newer run's status" 1 pending ios \
   MOCK_BROKEN=poll MOCK_FOREIGN_STATUS="$PENDING"
 run_case "a failed final success write still ends in an error, not the pending" 1 \
   pending,pending,error ios,android MOCK_REJECTED_STATE=success
+# "Re-run failed jobs" on a superseded run skips resolve and hands verify the old SHA.
+name="a re-run whose SHA is no longer the release head tests and reports nothing"
+new_verify_dir stale
+release_pr 3333333333333333333333333333333333333333 > "$dir/pulls.json"
+env PATH="$TMP/bin:$PATH" MOCK_DIR="$dir" POLL_MINUTES=60 GITHUB_STEP_SUMMARY="$dir/summary" \
+  "${VERIFY_ENV[@]}" bash "$TMP/verify.sh" > "$dir/out" 2>&1
+code=$?
+if [ "$code" = 0 ] && [ ! -s "$dir/statuses" ] && [ ! -s "$dir/dispatches" ]; then
+  pass "$name"
+else
+  fail "$name" "exit $code, statuses '$(paste -sd, "$dir/statuses")', dispatched '$(paste -sd, "$dir/dispatches")'"
+fi
+run_case "a head check that keeps failing stops before any status or dispatch" 1 "" "" MOCK_BROKEN=pr-lookup
 
 # A cancel or job timeout sends SIGINT to the step's shell, SIGTERM 7.5s later, and kills the
 # tree 2.5s after that, so the trap has to run while the step is mid-poll, not after its sleep.
