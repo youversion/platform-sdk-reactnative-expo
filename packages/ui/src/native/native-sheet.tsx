@@ -63,6 +63,9 @@ export type NativeSheetProps = {
   // every tap. Tap-to-dismiss goes with the backdrop, so a non-modal caller owns
   // its own dismissal.
   modal?: boolean
+  // false stops a pan down or a backdrop tap from closing the sheet, so the
+  // caller's own buttons are the only way out. Panning still drags it.
+  dismissible?: boolean
   // Vertical travel, in points, before the sheet's pan gesture may activate.
   // Unset by default, and that default is what breaks a horizontally scrolling
   // child on Android: RNGH's PanGestureHandler falls back to `minDist`, the
@@ -104,6 +107,7 @@ function NativeSheetImpl({
   onDismissKeyboardStart,
   onClosed,
   modal = true,
+  dismissible = true,
   panActiveOffsetY,
   children,
   theme,
@@ -154,6 +158,7 @@ function NativeSheetImpl({
         onDismissKeyboardStart={onDismissKeyboardStart}
         onClosed={onClosed}
         modal={modal}
+        dismissible={dismissible}
         panActiveOffsetY={panActiveOffsetY}
         theme={theme}
         backgroundColor={backgroundColor}
@@ -179,6 +184,7 @@ function SheetHost({
   onDismissKeyboardStart,
   onClosed,
   modal,
+  dismissible,
   panActiveOffsetY,
   children,
   theme,
@@ -198,6 +204,7 @@ function SheetHost({
   onDismissKeyboardStart?: () => void
   onClosed?: () => void
   modal: boolean
+  dismissible: boolean
   panActiveOffsetY?: [number, number]
   children: ReactNode
   theme?: Theme
@@ -312,12 +319,12 @@ function SheetHost({
     (props: BottomSheetBackdropProps) => (
       <BottomSheetBackdrop
         {...props}
-        pressBehavior="close"
+        pressBehavior={dismissible ? 'close' : 'none'}
         appearsOnIndex={0}
         disappearsOnIndex={-1}
       />
     ),
-    [],
+    [dismissible],
   )
 
   return (
@@ -336,7 +343,7 @@ function SheetHost({
         detached={suppressInactiveSheet && bottom > 0}
         bottomInset={suppressInactiveSheet ? bottom : 0}
         containerStyle={suppressInactiveSheet ? styles.inactiveContainer : undefined}
-        enablePanDownToClose={!suppressInactiveSheet}
+        enablePanDownToClose={!suppressInactiveSheet && dismissible}
         enableDynamicSizing
         enableHandlePanningGesture={!suppressInactiveSheet}
         enableContentPanningGesture={

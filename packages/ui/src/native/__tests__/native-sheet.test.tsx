@@ -862,8 +862,7 @@ describe('NativeSheet', () => {
       })
     })
 
-    const flattenedSheetStyle = () =>
-      StyleSheet.flatten(latestBottomSheetProps.style)
+    const flattenedSheetStyle = () => StyleSheet.flatten(latestBottomSheetProps.style)
 
     it('does not add horizontal margins on phone-width windows', () => {
       mockWindowWidth = 390
@@ -897,6 +896,25 @@ describe('NativeSheet', () => {
         enumerable: true,
         value: 'ios',
       })
+    })
+
+    it('closes on neither a pan down nor a backdrop tap when not dismissible, and does again after', async () => {
+      const sheet = (dismissible: boolean) => (
+        <SheetProvider>
+          <View>
+            <NativeSheet isOpen={true} dismissible={dismissible} onClose={() => {}}>
+              <Text testID="sheet-content">Sheet content</Text>
+            </NativeSheet>
+          </View>
+        </SheetProvider>
+      )
+      const view = render(sheet(false))
+      expect(latestBottomSheetProps.enablePanDownToClose).toBe(false)
+      expect(renderLatestBackdrop()?.props.pressBehavior).toBe('none')
+
+      view.rerender(sheet(true))
+      expect(latestBottomSheetProps.enablePanDownToClose).toBe(true)
+      expect(renderLatestBackdrop()?.props.pressBehavior).toBe('close')
     })
 
     it('calls onDismissKeyboardStart once when the backdrop is pressed', async () => {

@@ -1208,14 +1208,8 @@ export function BibleReader({
               editor.requestDismiss()
             }
           }}
-          onDismiss={() => {
-            // A swipe while editing closes the sheet once the edit lets go.
-            if (editing !== null && editor.requestDismiss()) {
-              setComposerOpenKey((key) => key + 1)
-              return
-            }
-            dismissComposer()
-          }}
+          // A loaded note locks the sheet, so this is the new note's dismissal.
+          onDismiss={dismissComposer}
           onSave={() => {
             void (editing === null ? notes.save() : editor.save())
           }}
