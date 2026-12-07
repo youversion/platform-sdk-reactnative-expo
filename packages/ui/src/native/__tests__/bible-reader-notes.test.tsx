@@ -688,6 +688,38 @@ describe('BibleReader saved notes', () => {
     expect(screen.getByText('You added a note on John 1:1-3')).toBeTruthy()
   })
 
+  it('badges Save with the notes on the selected verses, each counted once', async () => {
+    signedInWithNotes()
+    serve([single, range, gapped])
+    render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
+    await screen.findByTestId('note-marker-1')
+
+    // Verses 1, 2, and 4: the range and the gapped note each cover two of them.
+    mockNextVerseSelection = GAPPED
+    await user.press(screen.getByTestId('trigger-verse-select'))
+    expect(
+      screen.getByTestId('bible-verse-action-save-badge', { includeHiddenElements: true }),
+    ).toHaveTextContent('3')
+    expect(screen.getByTestId('bible-verse-action-save').props.accessibilityLabel).toBe(
+      'Save, 3 notes',
+    )
+  })
+
+  it('shows no badge on Save when the selected verses have no notes', async () => {
+    signedInWithNotes()
+    // Verse 5 is outside the selection of verses 1, 2, and 4.
+    serve([{ ...single, passage: { version_id: VERSION_ID, passage_id: 'JHN.1.5' } }])
+    render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
+    await screen.findByTestId('note-marker-5')
+
+    await user.press(screen.getByTestId('trigger-verse-select'))
+    expect(screen.getByTestId('bible-verse-action-save')).toBeTruthy()
+    expect(
+      screen.queryByTestId('bible-verse-action-save-badge', { includeHiddenElements: true }),
+    ).toBeNull()
+    expect(screen.getByTestId('bible-verse-action-save').props.accessibilityLabel).toBe('Save')
+  })
+
   it('opens saved notes with read access alone and asks for write access on Save', async () => {
     const auth = signedInWithNotes()
     auth.grantedScopes = ['read_notes']

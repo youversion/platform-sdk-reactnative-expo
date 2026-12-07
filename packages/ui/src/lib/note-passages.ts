@@ -88,6 +88,25 @@ export function notesForVerse(
     .sort((a, b) => noteTime(b) - noteTime(a))
 }
 
+/**
+ * How many notes cover at least one of `verses`. A note across several of them
+ * counts once. Notes in `excludeIds` (deleted but not yet reloaded) do not count.
+ */
+export function countNotesOnVerses(
+  notes: readonly Note[],
+  scope: NoteChapterScope,
+  verses: readonly number[],
+  excludeIds: ReadonlySet<string> = new Set(),
+): number {
+  if (verses.length === 0) {
+    return 0
+  }
+  return notes.filter(
+    (note) =>
+      !excludeIds.has(note.id) && verses.some((verse) => noteCoversVerse(note, scope, verse)),
+  ).length
+}
+
 function noteTime(note: Note): number {
   const stamp = note.updated_dt ?? note.created_dt
   const time = stamp == null ? NaN : Date.parse(stamp)
@@ -116,7 +135,9 @@ export function formatNotePassage(passageId: string, book: string, bookName: str
     lastChapter = to.chapter
   }
   const text = labels.join(', ')
-  return labels.length > 0 && passageId.toUpperCase().startsWith(code) ? `${bookName} ${text}` : text
+  return labels.length > 0 && passageId.toUpperCase().startsWith(code)
+    ? `${bookName} ${text}`
+    : text
 }
 
 function point(value: Point): string {

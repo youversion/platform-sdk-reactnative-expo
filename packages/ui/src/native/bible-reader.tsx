@@ -51,7 +51,12 @@ import { useNoteDraft } from './hooks/use-note-draft'
 import { useNoteEditor } from './hooks/use-note-editor'
 import { useChapterNotes } from './hooks/use-chapter-notes'
 import { buildVerseReference } from './scripture/selection'
-import { formatNotePassage, noteCoversVerse, notesForVerse } from '../lib/note-passages'
+import {
+  countNotesOnVerses,
+  formatNotePassage,
+  noteCoversVerse,
+  notesForVerse,
+} from '../lib/note-passages'
 import type {
   BibleReaderCustomVerseAction,
   BibleReaderVerseAction,
@@ -992,6 +997,13 @@ export function BibleReader({
       }))
   }, [savedVerse, notes.draft, chapterNotes, currentScope, bookLabel, deletedNoteIds])
 
+  // Save's badge: saved notes on any selected verse, each counted once.
+  const selectionNoteCount = useMemo(
+    () =>
+      countNotesOnVerses(chapterNotes, currentScope, verseSelection?.verses ?? [], deletedNoteIds),
+    [chapterNotes, currentScope, verseSelection, deletedNoteIds],
+  )
+
   const dismissComposer = () => {
     if (notes.requestDismiss()) {
       setComposerOpenKey((key) => key + 1)
@@ -1172,6 +1184,7 @@ export function BibleReader({
           onActionPress={handleActionPress}
           onClose={closeVerseActions}
           onClosed={handleVerseSheetClosed}
+          saveNoteCount={selectionNoteCount}
           theme={resolvedTheme}
         />
       )}
