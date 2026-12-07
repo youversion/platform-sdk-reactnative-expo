@@ -79,11 +79,6 @@ const BADGE_SIZE = 16
 /** Highest count shown as a number; past it the badge reads `99+`. */
 const BADGE_MAX = 99
 
-// TODO: Replace with shared localization keys once platform-localization adds them.
-function noteCountLabel(count: number): string {
-  return count === 1 ? '1 note' : `${count} notes`
-}
-
 /** Stored hex mixed against {@link SHEET_SURFACE}. Input is 6-char hex, no `#`. */
 function swatchFillHex(stored: string, theme: Theme): string {
   try {
@@ -211,7 +206,7 @@ function BibleVerseActionSheetImpl({
       label = t('notesSave')
       icon = <BookmarkIcon color={foreground} size={ACTION_ICON_SIZE} />
       if (saveNoteCount > 0) {
-        accessibilityLabel = `${label}, ${noteCountLabel(saveNoteCount)}`
+        accessibilityLabel = `${label}, ${t('notesCount', { count: saveNoteCount })}`
         icon = (
           <View style={styles.actionIconWrap}>
             {icon}
