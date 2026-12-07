@@ -17,15 +17,16 @@ import { nl } from 'date-fns/locale/nl'
 import { pt } from 'date-fns/locale/pt'
 import { ro } from 'date-fns/locale/ro'
 import { ru } from 'date-fns/locale/ru'
-import { sr } from 'date-fns/locale/sr'
+import { srLatn } from 'date-fns/locale/sr-Latn'
 import { sv } from 'date-fns/locale/sv'
 import { tr } from 'date-fns/locale/tr'
 import { uk } from 'date-fns/locale/uk'
 import { vi } from 'date-fns/locale/vi'
-import { zhCN } from 'date-fns/locale/zh-CN'
+import { zhTW } from 'date-fns/locale/zh-TW'
 
 // One entry per SDK locale; date-fns has no Igbo, so `ig` falls back to English.
 // Subpath imports: Metro does not tree-shake the `date-fns/locale` barrel.
+// zh / sr match the SDK catalogs: Traditional Chinese and Latin Serbian.
 const DATE_LOCALES = new Map(
   Object.entries({
     af,
@@ -45,12 +46,12 @@ const DATE_LOCALES = new Map(
     pt,
     ro,
     ru,
-    sr,
+    sr: srLatn,
     sv,
     tr,
     uk,
     vi,
-    zh: zhCN,
+    zh: zhTW,
   }),
 )
 

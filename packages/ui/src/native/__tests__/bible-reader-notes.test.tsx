@@ -146,22 +146,27 @@ function MockDOM(props: {
 
 // The last open sheet's content-panning flag; Android hands a scrolling list's drags to that pan.
 let openSheetContentPanning: boolean | undefined
+// The last open sheet's `dismissible`; false means only its own buttons close it.
+let openSheetDismissible: boolean | undefined
 
 function MockNativeSheet({
   isOpen,
   onClose,
   onClosed,
   enableContentPanningGesture,
+  dismissible = true,
   children,
 }: {
   isOpen: boolean
   onClose: () => void
   onClosed?: () => void
   enableContentPanningGesture?: boolean
+  dismissible?: boolean
   children: ReactNode
 }) {
   if (isOpen) {
     openSheetContentPanning = enableContentPanningGesture
+    openSheetDismissible = dismissible
   }
   const wasOpen = useRef(false)
   const onClosedRef = useRef(onClosed)
@@ -1092,14 +1097,20 @@ describe('BibleReader edit and delete saved notes', () => {
     expect(updateNote).not.toHaveBeenCalled()
   })
 
-  it('closes the whole sheet when it is swiped away during an unchanged edit', async () => {
+  it('locks the sheet while a note is loaded, and unlocks it on Cancel', async () => {
     signedInWithNotes()
     render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
-    await openEditor('colored')
+    await user.press(await screen.findByTestId('note-marker-2'))
+    await screen.findByTestId('bible-note-composer')
+    expect(openSheetDismissible).toBe(true)
 
-    await user.press(screen.getByTestId('sheet-dismiss'))
+    await user.press(screen.getByTestId('saved-note-colored'))
+    await screen.findByTestId('bible-note-editor')
+    expect(openSheetDismissible).toBe(false)
+
+    await user.press(screen.getByTestId('bible-note-cancel'))
     await waitFor(() => expect(screen.queryByTestId('bible-note-editor')).toBeNull())
-    expect(screen.queryByTestId('bible-note-composer')).toBeNull()
+    expect(openSheetDismissible).toBe(true)
   })
 
   it('deletes a swiped note only after confirmation and drops it from the list', async () => {

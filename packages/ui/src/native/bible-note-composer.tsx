@@ -66,7 +66,7 @@ type BibleNoteComposerProps = {
   onChangeText: (text: string) => void
   onToggleVisibility: () => void
   onSelectColor: (color: string | null) => void
-  /** The sheet was swiped or tapped away. */
+  /** The sheet was swiped or tapped away. Never while a saved note is loaded. */
   onDismiss: () => void
   /** The Cancel button; defaults to `onDismiss`. */
   onCancel?: () => void
@@ -136,7 +136,7 @@ export function BibleNoteComposer({
     inputMax: NOTE_INPUT_MAX_HEIGHT,
     listMax: windowHeight * SAVED_LIST_SHARE,
   })
-  const listBusy = deletingId !== null
+  const listBusy = deletingId !== null || saving
   // The row being swiped; '' after a scroll. Every other row closes, as in an iOS list.
   const [swipedId, setSwipedId] = useState<string | null>(null)
   useEffect(() => {
@@ -156,6 +156,8 @@ export function BibleNoteComposer({
       isOpen={isOpen}
       openKey={openKey}
       onClose={onDismiss}
+      // A loaded note leaves through Cancel or Save only, so a swipe cannot strand its discard prompt.
+      dismissible={mode !== 'edit'}
       onDismissKeyboardStart={() => {
         Keyboard.dismiss()
       }}
