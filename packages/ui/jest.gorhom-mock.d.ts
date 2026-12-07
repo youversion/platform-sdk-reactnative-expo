@@ -5,7 +5,7 @@ export type BackdropRenderProps = {
   animatedIndex: { value: number }
 }
 
-export type BackdropElement = ReactElement<{ onPress?: () => void }>
+export type BackdropElement = ReactElement<{ onPress?: () => void; pressBehavior?: string }>
 
 export type CapturedBottomSheetProps = {
   backdropComponent?: (props: BackdropRenderProps) => BackdropElement | null

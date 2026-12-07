@@ -33,6 +33,7 @@ function draft(overrides: Partial<NoteDraft> = {}): NoteDraft {
     requestId: 'req-1',
     account: null,
     writeOnSave: false,
+    authRetried: false,
     ...overrides,
   }
 }
@@ -277,6 +278,33 @@ describe('note flow', () => {
     expect(composing.flow).toMatchObject({
       status: 'composing',
       draft: { text: 'Keep me', requestId: 'req-1' },
+    })
+  })
+
+  it('shows an error instead of a second prompt when the re-granted save is refused again', () => {
+    const opened = step({ status: 'idle' }, {
+      type: 'start',
+      draft: draft({ account: ada, text: 'Keep me' }),
+      gate: 'ready',
+      hasWriteNotes: true,
+      account: ada,
+    })
+    const saving = step(opened.flow, { type: 'save-started' })
+    const parked = step(saving.flow, { type: 'save-auth-failed', requestId: 'req-1' })
+    const begun = step(parked.flow, { type: 'begin-sign-in', attemptId: 'attempt-a' })
+    const composing = step(begun.flow, {
+      type: 'sign-in-finished',
+      attemptId: 'attempt-a',
+      grantedWriteNotes: true,
+      account: ada,
+    })
+    const retry = step(composing.flow, { type: 'save-started' })
+    const refused = step(retry.flow, { type: 'save-auth-failed', requestId: 'req-1' })
+    expect(refused.flow).toMatchObject({
+      status: 'composing',
+      saving: false,
+      saveError: true,
+      draft: { text: 'Keep me' },
     })
   })
 

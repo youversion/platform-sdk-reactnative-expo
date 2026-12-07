@@ -44,14 +44,11 @@ import {
   type HighlightWriteError,
 } from '../lib/report-highlight-write-error'
 import { buildVerseActionSwatches, type VerseActionSwatch } from '../lib/verse-action-swatches'
-import {
-  DEFAULT_VERSE_ACTIONS,
-  mergeVerseRanges,
-  resolveVerseActions,
-} from '../lib/verse-actions'
+import { DEFAULT_VERSE_ACTIONS, mergeVerseRanges, resolveVerseActions } from '../lib/verse-actions'
 import type { NoteDraft } from '../lib/note-draft'
-import { BibleNoteComposer } from './bible-note-composer'
+import { BibleNoteComposer, type SavedNoteItem } from './bible-note-composer'
 import { useNoteDraft } from './hooks/use-note-draft'
+import { useNoteEditor } from './hooks/use-note-editor'
 import { useChapterNotes } from './hooks/use-chapter-notes'
 import { buildVerseReference } from './scripture/selection'
 import { formatNotePassage, noteCoversVerse, notesForVerse } from '../lib/note-passages'
@@ -128,7 +125,10 @@ const IDLE_NOTE_DRAFT: NoteDraft = {
   requestId: '',
   account: null,
   writeOnSave: false,
+  authRetried: false,
 }
+
+const NO_DELETED: ReadonlySet<string> = new Set()
 
 function resolveAuthGate(auth: ReturnType<typeof useYVAuthOptional>): AuthGate {
   if (auth === null) return 'unconfigured'
@@ -684,10 +684,23 @@ export function BibleReader({
     if (chapterNotes.length === 0) {
       return undefined
     }
-    return (verse: number) => chapterNotes.some((note) => noteCoversVerse(note, currentScope, verse))
+    return (verse: number) =>
+      chapterNotes.some((note) => noteCoversVerse(note, currentScope, verse))
   }, [chapterNotes, currentScope])
   // The verse whose marker opened the drawer. Null when Save on a selection opened it.
   const [savedVerse, setSavedVerse] = useState<number | null>(null)
+
+  // A tapped saved note loads into the composer; Cancel returns it to the new note.
+  const editor = useNoteEditor({ scope: currentScope })
+  const composerOpen = notes.composing && notes.draft !== null
+  const editing = composerOpen ? editor.session : null
+  // An edit never outlives the composer it was opened in.
+  const cancelEdit = editor.cancel
+  useEffect(() => {
+    if (!composerOpen) cancelEdit()
+  }, [composerOpen, cancelEdit])
+  // Deleted notes leave the list at once instead of waiting for the reload.
+  const [deletedNoteIds, setDeletedNoteIds] = useState<ReadonlySet<string>>(NO_DELETED)
 
   // Which circles the tray shows, projected from the painted highlights.
   // A swatch can never disagree with the passage behind it.
@@ -971,11 +984,33 @@ export function BibleReader({
       return undefined
     }
     const { book } = currentScope
-    return notesForVerse(chapterNotes, currentScope, savedVerse).map((note) => ({
-      note,
-      passage: formatNotePassage(note.passage?.passage_id ?? '', book, bookLabel || book),
-    }))
-  }, [savedVerse, notes.draft, chapterNotes, currentScope, bookLabel])
+    return notesForVerse(chapterNotes, currentScope, savedVerse)
+      .filter((note) => !deletedNoteIds.has(note.id))
+      .map((note) => ({
+        note,
+        passage: formatNotePassage(note.passage?.passage_id ?? '', book, bookLabel || book),
+      }))
+  }, [savedVerse, notes.draft, chapterNotes, currentScope, bookLabel, deletedNoteIds])
+
+  const dismissComposer = () => {
+    if (notes.requestDismiss()) {
+      setComposerOpenKey((key) => key + 1)
+    }
+  }
+
+  const handleEditSaved = (item: SavedNoteItem) => {
+    if (editor.deletingId === null) {
+      editor.start(item.note, item.passage)
+    }
+  }
+
+  const handleDeleteSaved = async (item: SavedNoteItem): Promise<boolean> => {
+    const deleted = await editor.deleteNote(item.note)
+    if (deleted) {
+      setDeletedNoteIds((current) => new Set(current).add(item.note.id))
+    }
+    return deleted
+  }
 
   const handleActionPress = (item: VerseActionTile) => {
     // The sheet can still take a tap while it slides closed. Keep the first action.
@@ -1144,26 +1179,44 @@ export function BibleReader({
         <BibleNoteComposer
           // Stay mounted like the verse action sheet. Mounting already-open races
           // Gorhom after the action sheet closes and the composer never appears.
-          isOpen={notes.composing && notes.draft !== null}
-          draft={notes.draft ?? IDLE_NOTE_DRAFT}
-          saving={notes.saving}
+          isOpen={composerOpen}
+          mode={editing === null ? 'create' : 'edit'}
+          draft={
+            editing === null
+              ? (notes.draft ?? IDLE_NOTE_DRAFT)
+              : { title: editing.passage, ...editing.fields }
+          }
+          saving={editing === null ? notes.saving : editing.saving}
+          canSave={editing === null ? undefined : editor.canSave}
           theme={resolvedTheme}
-          onChangeText={notes.setText}
+          onChangeText={editing === null ? notes.setText : editor.setText}
           onToggleVisibility={() => {
-            const next = notes.draft?.visibility === 'public' ? 'private' : 'public'
-            notes.setVisibility(next)
-          }}
-          onSelectColor={notes.setColor}
-          openKey={composerOpenKey}
-          onDismiss={() => {
-            if (notes.requestDismiss()) {
-              setComposerOpenKey((key) => key + 1)
+            const current = editing === null ? notes.draft?.visibility : editing.fields.visibility
+            const next = current === 'public' ? 'private' : 'public'
+            if (editing === null) {
+              notes.setVisibility(next)
+            } else {
+              editor.setVisibility(next)
             }
           }}
+          onSelectColor={editing === null ? notes.setColor : editor.setColor}
+          openKey={composerOpenKey}
+          onCancel={() => {
+            if (editing === null) {
+              dismissComposer()
+            } else {
+              editor.requestDismiss()
+            }
+          }}
+          // A loaded note locks the sheet, so this is the new note's dismissal.
+          onDismiss={dismissComposer}
           onSave={() => {
-            void notes.save()
+            void (editing === null ? notes.save() : editor.save())
           }}
           savedNotes={savedNotes}
+          onEditSaved={handleEditSaved}
+          onDeleteSaved={handleDeleteSaved}
+          deletingId={editor.deletingId}
         />
       )}
       {Platform.OS !== 'web' && (

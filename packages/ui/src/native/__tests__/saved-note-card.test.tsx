@@ -16,7 +16,9 @@ function renderCard() {
 
 function layOut(lineCount: number) {
   const lines = Array.from({ length: lineCount }, () => ({ text: 'line' }))
-  fireEvent(screen.getByTestId('saved-note-measure-n1', hidden), 'textLayout', { nativeEvent: { lines } })
+  fireEvent(screen.getByTestId('saved-note-measure-n1', hidden), 'textLayout', {
+    nativeEvent: { lines },
+  })
 }
 
 function visibleText() {
@@ -44,5 +46,32 @@ describe('SavedNoteCard', () => {
     fireEvent.press(toggle)
     expect(visibleText()).toHaveProp('numberOfLines', 6)
     expect(toggle).toHaveTextContent('More')
+  })
+
+  it('opens on a tap, but not from More or while disabled', () => {
+    const onEdit = jest.fn()
+    const view = render(
+      <SavedNoteCard note={note} passage="John 3:16" now={0} theme="light" onEdit={onEdit} />,
+      { wrapper },
+    )
+    layOut(7)
+    fireEvent.press(screen.getByTestId('saved-note-toggle-n1', hidden))
+    expect(onEdit).not.toHaveBeenCalled()
+
+    fireEvent.press(screen.getByTestId('saved-note-n1'))
+    expect(onEdit).toHaveBeenCalledTimes(1)
+
+    view.rerender(
+      <SavedNoteCard
+        note={note}
+        passage="John 3:16"
+        now={0}
+        theme="light"
+        disabled
+        onEdit={onEdit}
+      />,
+    )
+    fireEvent.press(screen.getByTestId('saved-note-n1'))
+    expect(onEdit).toHaveBeenCalledTimes(1)
   })
 })
