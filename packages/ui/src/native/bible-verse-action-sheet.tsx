@@ -351,8 +351,7 @@ export function BibleVerseActionSheet(props: BibleVerseActionSheetProps): ReactN
 
 /**
  * The count on Save's bookmark, pinned to the icon's top-trailing corner. It
- * takes the solid-button pair (foreground fill, surface label) and a ring in the
- * tile's own fill, so it reads apart from the icon it overlaps.
+ * takes the solid-button pair: foreground fill, surface label.
  */
 function NoteCountBadge({ count, theme }: { count: number; theme: Theme }) {
   return (
@@ -362,13 +361,7 @@ function NoteCountBadge({ count, theme }: { count: number; theme: Theme }) {
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       pointerEvents="none"
-      style={[
-        styles.badge,
-        {
-          backgroundColor: SHEET_FOREGROUND[theme],
-          borderColor: SHEET_MUTED_BACKGROUND[theme],
-        },
-      ]}
+      style={[styles.badge, { backgroundColor: SHEET_FOREGROUND[theme] }]}
     >
       <Text
         allowFontScaling={false}
@@ -496,14 +489,13 @@ const styles = StyleSheet.create({
   badge: {
     alignItems: 'center',
     borderRadius: 999,
-    borderWidth: 2,
-    end: -BADGE_SIZE / 2 - 2,
-    height: BADGE_SIZE + 4,
+    end: -BADGE_SIZE / 2,
+    height: BADGE_SIZE,
     justifyContent: 'center',
-    minWidth: BADGE_SIZE + 4,
+    minWidth: BADGE_SIZE,
     paddingHorizontal: 3,
     position: 'absolute',
-    top: -BADGE_SIZE / 2,
+    top: -BADGE_SIZE / 2 + 2,
   },
   badgeLabel: {
     fontSize: 11,
