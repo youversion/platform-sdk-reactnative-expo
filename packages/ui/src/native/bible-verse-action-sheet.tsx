@@ -213,7 +213,7 @@ function BibleVerseActionSheetImpl({
       if (saveNoteCount > 0) {
         accessibilityLabel = `${label}, ${noteCountLabel(saveNoteCount)}`
         icon = (
-          <View>
+          <View style={styles.actionIconWrap}>
             {icon}
             <NoteCountBadge count={saveNoteCount} theme={theme} />
           </View>
@@ -480,8 +480,13 @@ const styles = StyleSheet.create({
     borderRadius: CORNER_RADIUS,
     gap: ACTION_LABEL_GAP,
     justifyContent: 'center',
+    overflow: 'visible',
     paddingHorizontal: 14,
     paddingVertical: ACTION_PADDING_VERTICAL,
+  },
+  /** Badge hangs past the bookmark bounds; Android clips unless overflow is visible. */
+  actionIconWrap: {
+    overflow: 'visible',
   },
   /** Tiles share the slack when the tray is omitted. */
   actionFill: {
