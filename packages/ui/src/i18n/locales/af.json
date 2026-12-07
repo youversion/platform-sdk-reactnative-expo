@@ -19,9 +19,9 @@
   "signInYesButton": "Ja, asseblief",
   "signInNoButton": "Nee, dankie",
   "signOutQuestion": "Is jy seker jy wil jou intekening by YouVersion beëindig?",
-  "signOutExplanation": "You'll need to sign in again to access your highlights.",
+  "signOutExplanation": "Jy sal weer moet aanteken om toegang tot jou kleurmerke te kry.",
   "signOutPendingHighlightsQuestion": "Stoor jou hoogtepunte?",
-  "signOutPendingHighlightsExplanation": "Some of your highlights haven't been saved yet, and they will be lost if you sign out. Do you want to sign out anyway?",
+  "signOutPendingHighlightsExplanation": "Sommige van jou hoogtepunte is nog nie gestoor nie, en hulle sal verlore gaan as jy uitmelú. Wil jy nogsteeds uitmeld?",
   "signOutPendingHighlightsConfirm": "Teken wel uit",
   "youVersionPlatformLogoAriaLabel": "YouVersion Platform",
   "changeBibleBookAndChapterAriaLabel": "Verander Bybelboek en hoofstuk",
@@ -84,5 +84,12 @@
   "footnoteAriaLabel": "Voetnota",
   "increaseFontSizeAriaLabel": "Vergroot lettertipe",
   "interFontName": "Inter-lettertipe",
-  "untitledSerifFontName": "Untitled Serif"
+  "untitledSerifFontName": "Untitled Serif",
+  "showMore": "Meer",
+  "highlightBlue": "blou",
+  "highlightGreen": "groen",
+  "highlightOrange": "oranje",
+  "highlightPink": "pienk",
+  "highlightPurple": "pers",
+  "highlightYellow": "geel"
 }

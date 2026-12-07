@@ -81,8 +81,15 @@
   "recentlyUsedVersionsHeading": "Versioni recenti",
   "changeLineSpacingAriaLabel": "Cambia interlinea",
   "decreaseFontSizeAriaLabel": "Diminuisci dimensione carattere",
-  "footnoteAriaLabel": "Nota a piè di pagina",
+  "footnoteAriaLabel": "Note a piè di pagina",
   "increaseFontSizeAriaLabel": "Aumenta dimensione carattere",
   "interFontName": "Inter",
-  "untitledSerifFontName": "Untitled Serif"
+  "untitledSerifFontName": "Untitled Serif",
+  "showMore": "Altro",
+  "highlightBlue": "blu",
+  "highlightGreen": "verde",
+  "highlightOrange": "arancione",
+  "highlightPink": "rosa",
+  "highlightPurple": "viola",
+  "highlightYellow": "giallo"
 }
