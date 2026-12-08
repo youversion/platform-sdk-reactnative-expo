@@ -102,8 +102,6 @@
   "notesDiscardMessage": "Your note hasn’t been saved. Discard your changes?",
   "notesDiscard": "Discard",
   "notesVerseIndicatorAccessibilityLabel": "Notes {{verse}}",
-  "notesCount_one": "{{count}} note",
-  "notesCount_other": "{{count}} notes",
   "addHighlightAriaLabel": "Add {{color}} highlight",
   "highlightBlue": "blue",
   "highlightGreen": "green",
