@@ -5,14 +5,15 @@ import { onNotesChanged, type NotesChange } from '../changes'
 
 const passage = { version_id: 111, passage_id: 'JHN.3.16' }
 const note: Note = { id: 'note-1', content: '', status: 'private', passage }
+const coloredNote: Note = { ...note, id: 'note-color', color: '44aa44' }
 
-function fakeApi(fail = false): NotesApi {
+function fakeApi(fail = false, created: Note = note): NotesApi {
   const settle = <T>(value: T): Promise<T> =>
     fail ? Promise.reject(new Error('boom')) : Promise.resolve(value)
   return {
     list: () => settle({ data: [], next_page_token: null }),
     get: () => settle(note),
-    create: () => settle(note),
+    create: () => settle(created),
     update: () => settle(note),
     delete: jest.fn(() => settle(undefined)),
   }
@@ -33,17 +34,26 @@ describe('notes changes', () => {
     const inner = fakeApi()
     const api = withNotesChanges(inner)
     await api.create('token', { request_id: 'r', content: '', status: 'private' })
+    await withNotesChanges(fakeApi(false, coloredNote)).create('token', {
+      request_id: 'r2',
+      content: '',
+      status: 'private',
+      color: '44aa44',
+    })
     await api.update('token', 'note-2', { color: null })
     await api.update('token', 'note-2', { content: 'edited' })
-    await api.delete('token', 'note-3', passage)
-    await api.delete('token', 'note-4')
-    expect(inner.delete).toHaveBeenCalledWith('token', 'note-3', passage)
+    await api.delete('token', 'note-3', passage, '44aa44')
+    await api.delete('token', 'note-4', passage, null)
+    await api.delete('token', 'note-5')
+    expect(inner.delete).toHaveBeenCalledWith('token', 'note-3', passage, '44aa44')
     expect(seen).toEqual([
-      { type: 'create', noteId: 'note-1', passage, affectsHighlights: true },
+      { type: 'create', noteId: 'note-1', passage, affectsHighlights: false },
+      { type: 'create', noteId: 'note-color', passage, affectsHighlights: true },
       { type: 'update', noteId: 'note-2', passage, affectsHighlights: true },
       { type: 'update', noteId: 'note-2', passage, affectsHighlights: false },
       { type: 'delete', noteId: 'note-3', passage, affectsHighlights: true },
-      { type: 'delete', noteId: 'note-4', passage: null, affectsHighlights: true },
+      { type: 'delete', noteId: 'note-4', passage, affectsHighlights: false },
+      { type: 'delete', noteId: 'note-5', passage: null, affectsHighlights: true },
     ])
   })
 
@@ -70,7 +80,7 @@ describe('notes changes', () => {
       await expect(
         withNotesChanges(fakeApi()).create('token', { request_id: 'r', content: '', status: 'private' }),
       ).resolves.toEqual(note)
-      expect(after).toEqual([{ type: 'create', noteId: 'note-1', passage, affectsHighlights: true }])
+      expect(after).toEqual([{ type: 'create', noteId: 'note-1', passage, affectsHighlights: false }])
       expect(logged).toHaveBeenCalledWith(expect.stringContaining('onNotesChanged'), hostBug)
 
       stopThrowing()

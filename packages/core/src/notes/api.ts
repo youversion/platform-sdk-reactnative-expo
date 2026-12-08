@@ -24,8 +24,16 @@ export type NotesApi = {
   get: (accessToken: string, noteId: string) => Promise<Note>
   create: (accessToken: string, data: CreateNote) => Promise<Note>
   update: (accessToken: string, noteId: string, data: UpdateNote) => Promise<Note>
-  /** Pass the note's `passage` so highlights refresh only its verses. */
-  delete: (accessToken: string, noteId: string, passage?: NotePassage) => Promise<void>
+  /**
+   * Pass the note's `passage` so highlights refresh only its verses.
+   * Pass `color` when known so a colorless delete does not drop pending paint.
+   */
+  delete: (
+    accessToken: string,
+    noteId: string,
+    passage?: NotePassage,
+    color?: string | null,
+  ) => Promise<void>
 }
 
 export function createNotesApi(config: CreateNotesApiConfig): NotesApi {
@@ -60,7 +68,8 @@ export function withNotesChanges(api: NotesApi): NotesApi {
         type: 'create',
         noteId: note.id,
         passage: note.passage ?? null,
-        affectsHighlights: true,
+        // Only a colored note can add or recolor paint.
+        affectsHighlights: note.color != null,
       })
       return note
     },
@@ -76,13 +85,14 @@ export function withNotesChanges(api: NotesApi): NotesApi {
       })
       return note
     },
-    async delete(accessToken, noteId, passage) {
-      await api.delete(accessToken, noteId, passage)
+    async delete(accessToken, noteId, passage, color) {
+      await api.delete(accessToken, noteId, passage, color)
       notifyNotesChanged({
         type: 'delete',
         noteId,
         passage: passage ?? null,
-        affectsHighlights: true,
+        // Unknown color stays true so a host that omits it still refreshes paint.
+        affectsHighlights: color === undefined || color != null,
       })
     },
   }

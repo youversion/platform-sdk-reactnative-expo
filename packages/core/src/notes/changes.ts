@@ -10,9 +10,11 @@ export type NotesChange = {
   /** The note's passage. `null` when a delete did not pass it; readers then refresh every verse. */
   passage: NotePassage | null
   /**
-   * True when this write can add, recolor, or clear a highlight. Create and
-   * delete always; updates only when the payload includes `color`. Text-only
-   * edits stay false so a pending highlight write is not wiped by a stale GET.
+   * True when this write can add, recolor, or clear a highlight. Create when
+   * the note has a color; delete when the note's color is set or unknown;
+   * updates only when the payload includes `color`. Colorless creates, known
+   * colorless deletes, and text-only edits stay false so a pending highlight
+   * write is not wiped by a stale GET.
    */
   affectsHighlights: boolean
 }

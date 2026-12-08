@@ -712,6 +712,30 @@ describe('Highlights Refresh after a note change', () => {
     expect(colorsOf(result.current)).toEqual({ 'JHN.3.16': YELLOW })
   })
 
+  it('keeps a confirmed write painted after a colorless note create while the follow-up GET is pending', async () => {
+    const followUp = deferred<Result<Collection<Highlight>, HighlightsApiError>>()
+    const result = await yellowWriteWithFollowUpGet(followUp.promise)
+    mockGetHighlights.mockResolvedValue(collection([]))
+
+    await act(async () => {
+      notifyNotesChanged({
+        type: 'create',
+        noteId: 'note-1',
+        passage: notePassage('JHN.3.16'),
+        affectsHighlights: false,
+      })
+      await Promise.resolve()
+    })
+    expect(mockGetHighlights).toHaveBeenCalled()
+    expect(colorsOf(result.current)).toEqual({ 'JHN.3.16': YELLOW })
+
+    await act(async () => {
+      followUp.resolve(collection([highlight('JHN.3.16', YELLOW)]))
+      await followUp.promise
+    })
+    expect(colorsOf(result.current)).toEqual({ 'JHN.3.16': YELLOW })
+  })
+
   it("shows a note's color when the highlight's follow-up GET failed", async () => {
     const result = await yellowWriteWithFollowUpGet(Promise.resolve(transient(500)))
     mockGetHighlights.mockResolvedValue(collection([highlight('JHN.3.16', GREEN)]))

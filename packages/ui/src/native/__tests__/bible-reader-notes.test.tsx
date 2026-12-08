@@ -60,13 +60,24 @@ const savedNote = {
   tags: null,
 } satisfies Note
 
-const createNote = jest.fn(async (_token: string, _body: CreateNote) => savedNote)
+const createNote = jest.fn(async (_token: string, body: CreateNote): Promise<Note> => ({
+  ...savedNote,
+  content: body.content,
+  status: body.status,
+  color: body.color ?? null,
+  passage: body.passage ?? savedNote.passage,
+}))
 const listNotes = jest.fn(async (): Promise<NotePage> => ({ data: [], next_page_token: null }))
 const updateNote = jest.fn(
   async (_token: string, _noteId: string, _body: UpdateNote): Promise<Note> => savedNote,
 )
 const deleteNote = jest.fn(
-  async (_token: string, _noteId: string, _passage?: NotePassage): Promise<void> => undefined,
+  async (
+    _token: string,
+    _noteId: string,
+    _passage?: NotePassage,
+    _color?: string | null,
+  ): Promise<void> => undefined,
 )
 
 let mockNextVerseSelection: BibleReaderVerseSelection = GAPPED
@@ -230,7 +241,13 @@ async function selectAndSave(selection: BibleReaderVerseSelection = GAPPED) {
 
 beforeEach(() => {
   createNote.mockReset()
-  createNote.mockResolvedValue(savedNote)
+  createNote.mockImplementation(async (_token: string, body: CreateNote): Promise<Note> => ({
+    ...savedNote,
+    content: body.content,
+    status: body.status,
+    color: body.color ?? null,
+    passage: body.passage ?? savedNote.passage,
+  }))
   listNotes.mockReset()
   listNotes.mockResolvedValue({ data: [], next_page_token: null })
   updateNote.mockReset()
@@ -354,7 +371,7 @@ describe('BibleReader notes composer', () => {
     stop()
     const passage = { version_id: VERSION_ID, passage_id: 'JHN.1.1-2+JHN.1.4' }
     expect(changes).toEqual([
-      { type: 'create', noteId: 'note-1', passage, affectsHighlights: true },
+      { type: 'create', noteId: 'note-1', passage, affectsHighlights: false },
       { type: 'create', noteId: 'note-1', passage, affectsHighlights: true },
     ])
   })
@@ -1137,7 +1154,12 @@ describe('BibleReader edit and delete saved notes', () => {
     await pressAlertButton(alert, 'Delete saved note?', 'Delete')
 
     await waitFor(() =>
-      expect(deleteNote).toHaveBeenCalledWith('token', 'colored', colored.passage),
+      expect(deleteNote).toHaveBeenCalledWith(
+        'token',
+        'colored',
+        colored.passage,
+        colored.color,
+      ),
     )
     await waitFor(() => expect(screen.queryByTestId('saved-note-colored')).toBeNull())
     expect(screen.getByTestId('saved-note-cross')).toBeTruthy()

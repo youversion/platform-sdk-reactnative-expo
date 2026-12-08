@@ -275,7 +275,7 @@ export function useNoteEditor(options: { scope: HighlightScope }): NoteEditorCon
           return false
         }
         // The passage scopes the highlights refresh to the note's verses.
-        await notesRef.current.delete(token, note.id, note.passage ?? undefined)
+        await notesRef.current.delete(token, note.id, note.passage ?? undefined, note.color)
         deleteAuthRetried.current.delete(note.id)
         return true
       } catch (error) {
