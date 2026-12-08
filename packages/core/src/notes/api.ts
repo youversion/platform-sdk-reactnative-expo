@@ -56,17 +56,34 @@ export function withNotesChanges(api: NotesApi): NotesApi {
     get: api.get,
     async create(accessToken, data) {
       const note = await api.create(accessToken, data)
-      notifyNotesChanged({ type: 'create', noteId: note.id, passage: note.passage ?? null })
+      notifyNotesChanged({
+        type: 'create',
+        noteId: note.id,
+        passage: note.passage ?? null,
+        affectsHighlights: true,
+      })
       return note
     },
     async update(accessToken, noteId, data) {
       const note = await api.update(accessToken, noteId, data)
-      notifyNotesChanged({ type: 'update', noteId, passage: note.passage ?? null })
+      notifyNotesChanged({
+        type: 'update',
+        noteId,
+        passage: note.passage ?? null,
+        // Only a color field can recolor or clear a highlight. Content, title,
+        // status, and the rest leave paint alone.
+        affectsHighlights: Object.hasOwn(data, 'color'),
+      })
       return note
     },
     async delete(accessToken, noteId, passage) {
       await api.delete(accessToken, noteId, passage)
-      notifyNotesChanged({ type: 'delete', noteId, passage: passage ?? null })
+      notifyNotesChanged({
+        type: 'delete',
+        noteId,
+        passage: passage ?? null,
+        affectsHighlights: true,
+      })
     },
   }
 }

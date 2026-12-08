@@ -605,7 +605,7 @@ describe('Highlights Refresh after a note change', () => {
       void result.current.refresh()
     })
     act(() =>
-      notifyNotesChanged({ type: 'create', noteId: 'note-1', passage: notePassage('JHN.3.16') }),
+      notifyNotesChanged({ type: 'create', noteId: 'note-1', passage: notePassage('JHN.3.16'), affectsHighlights: true }),
     )
     expect(mockGetHighlights).toHaveBeenCalledTimes(2)
     // Paint stays until an answer lands.
@@ -632,7 +632,7 @@ describe('Highlights Refresh after a note change', () => {
     const { result } = await settledReader([highlight('JHN.3.16', YELLOW)])
     mockGetHighlights.mockResolvedValueOnce(collection([...server]))
     await act(async () => {
-      notifyNotesChanged({ type, noteId: 'note-1', passage: notePassage('JHN.3.16') })
+      notifyNotesChanged({ type, noteId: 'note-1', passage: notePassage('JHN.3.16'), affectsHighlights: true })
       await Promise.resolve()
     })
     expect(mockGetHighlights).toHaveBeenCalledTimes(1)
@@ -645,13 +645,13 @@ describe('Highlights Refresh after a note change', () => {
       .mockResolvedValueOnce(transient(500))
       .mockResolvedValueOnce(collection([highlight('JHN.3.16', YELLOW)]))
     await act(async () => {
-      notifyNotesChanged({ type: 'create', noteId: 'note-1', passage: notePassage('JHN.3.16') })
+      notifyNotesChanged({ type: 'create', noteId: 'note-1', passage: notePassage('JHN.3.16'), affectsHighlights: true })
       await Promise.resolve()
     })
     expect(colorsOf(result.current)).toEqual({ 'JHN.3.16': YELLOW })
     const before = result.current.highlights
     await act(async () => {
-      notifyNotesChanged({ type: 'update', noteId: 'note-1', passage: notePassage('JHN.3.16') })
+      notifyNotesChanged({ type: 'update', noteId: 'note-1', passage: notePassage('JHN.3.16'), affectsHighlights: false })
       await Promise.resolve()
     })
     expect(colorsOf(result.current)).toEqual({ 'JHN.3.16': YELLOW })
@@ -677,7 +677,7 @@ describe('Highlights Refresh after a note change', () => {
     mockGetHighlights.mockResolvedValue(collection([highlight('JHN.3.16', GREEN)]))
 
     await act(async () => {
-      notifyNotesChanged({ type: 'create', noteId: 'note-1', passage: notePassage('JHN.3.16') })
+      notifyNotesChanged({ type: 'create', noteId: 'note-1', passage: notePassage('JHN.3.16'), affectsHighlights: true })
       await Promise.resolve()
     })
     await act(async () => {
@@ -687,12 +687,37 @@ describe('Highlights Refresh after a note change', () => {
     expect(colorsOf(result.current)).toEqual({ 'JHN.3.16': GREEN })
   })
 
+  it('keeps a confirmed write painted after a text-only note edit while the follow-up GET is pending', async () => {
+    const followUp = deferred<Result<Collection<Highlight>, HighlightsApiError>>()
+    const result = await yellowWriteWithFollowUpGet(followUp.promise)
+    // Stale replica: no color yet. Without forgetConfirmed the yellow paint stays.
+    mockGetHighlights.mockResolvedValue(collection([]))
+
+    await act(async () => {
+      notifyNotesChanged({
+        type: 'update',
+        noteId: 'note-1',
+        passage: notePassage('JHN.3.16'),
+        affectsHighlights: false,
+      })
+      await Promise.resolve()
+    })
+    expect(mockGetHighlights).toHaveBeenCalled()
+    expect(colorsOf(result.current)).toEqual({ 'JHN.3.16': YELLOW })
+
+    await act(async () => {
+      followUp.resolve(collection([highlight('JHN.3.16', YELLOW)]))
+      await followUp.promise
+    })
+    expect(colorsOf(result.current)).toEqual({ 'JHN.3.16': YELLOW })
+  })
+
   it("shows a note's color when the highlight's follow-up GET failed", async () => {
     const result = await yellowWriteWithFollowUpGet(Promise.resolve(transient(500)))
     mockGetHighlights.mockResolvedValue(collection([highlight('JHN.3.16', GREEN)]))
 
     await act(async () => {
-      notifyNotesChanged({ type: 'create', noteId: 'note-1', passage: notePassage('JHN.3.16') })
+      notifyNotesChanged({ type: 'create', noteId: 'note-1', passage: notePassage('JHN.3.16'), affectsHighlights: true })
       await Promise.resolve()
     })
     expect(colorsOf(result.current)).toEqual({ 'JHN.3.16': GREEN })
@@ -707,7 +732,7 @@ describe('Highlights Refresh after a note change', () => {
     mockGetHighlights.mockResolvedValue(collection([highlight('JHN.3.16', GREEN)]))
 
     await act(async () => {
-      notifyNotesChanged({ type: 'create', noteId: 'note-1', passage: notePassage('JHN.3.16') })
+      notifyNotesChanged({ type: 'create', noteId: 'note-1', passage: notePassage('JHN.3.16'), affectsHighlights: true })
       await Promise.resolve()
     })
     expect(colorsOf(result.current)).toEqual({ 'JHN.3.16': GREEN, 'JHN.3.17': BLUE })
@@ -729,6 +754,7 @@ describe('Highlights Refresh after a note change', () => {
         type: passage === null ? 'delete' : 'update',
         noteId: 'note-1',
         passage,
+        affectsHighlights: true,
       })
       await Promise.resolve()
     })
@@ -750,7 +776,7 @@ describe('Highlights Refresh after a note change', () => {
       mockGetHighlights.mockResolvedValue(collection([]))
 
       await act(async () => {
-        notifyNotesChanged({ type: 'create', noteId: 'note-1', passage })
+        notifyNotesChanged({ type: 'create', noteId: 'note-1', passage, affectsHighlights: true })
         await Promise.resolve()
       })
       expect(colorsOf(result.current)).toEqual({ 'JHN.3.16': YELLOW })
@@ -760,7 +786,7 @@ describe('Highlights Refresh after a note change', () => {
   it('does not re-fetch after it unmounts', async () => {
     const { unmount } = await settledReader([])
     unmount()
-    notifyNotesChanged({ type: 'delete', noteId: 'note-1', passage: notePassage('JHN.3.16') })
+    notifyNotesChanged({ type: 'delete', noteId: 'note-1', passage: notePassage('JHN.3.16'), affectsHighlights: true })
     expect(mockGetHighlights).not.toHaveBeenCalled()
   })
 })
@@ -1199,7 +1225,7 @@ describe('reconciling against a stale replica', () => {
     expect(result.current.highlights).toEqual([])
 
     await act(async () => {
-      notifyNotesChanged({ type: 'create', noteId: 'note-on-17', passage: notePassage('JHN.3.17') })
+      notifyNotesChanged({ type: 'create', noteId: 'note-on-17', passage: notePassage('JHN.3.17'), affectsHighlights: true })
       await Promise.resolve()
     })
     expect(result.current.highlights).toEqual([])

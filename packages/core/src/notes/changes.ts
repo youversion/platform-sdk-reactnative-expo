@@ -9,6 +9,12 @@ export type NotesChange = {
   noteId: string
   /** The note's passage. `null` when a delete did not pass it; readers then refresh every verse. */
   passage: NotePassage | null
+  /**
+   * True when this write can add, recolor, or clear a highlight. Create and
+   * delete always; updates only when the payload includes `color`. Text-only
+   * edits stay false so a pending highlight write is not wiped by a stale GET.
+   */
+  affectsHighlights: boolean
 }
 
 export type NotesChangeListener = (change: NotesChange) => void

@@ -546,16 +546,20 @@ function useHighlightsImplementation(
 
   const refresh = useCallback((): Promise<void> => runFetch(), [runFetch])
 
-  // A note can add, recolor, or clear a highlight.
+  // A note can add, recolor, or clear a highlight — only those writes drop
+  // confirmed paint. Text-only edits still re-fetch; they must not clear a
+  // pending highlight echo waiting on the server.
   useEffect(() => {
     if (!live) {
       return
     }
-    return onNotesChanged(({ passage }) => {
-      // The note may have recolored a verse a confirmed write still waits on.
-      setState((current) =>
-        forgetConfirmed(current, noteVersesInScope(passage, scope, current.reconcile.keys())),
-      )
+    return onNotesChanged(({ passage, affectsHighlights }) => {
+      if (affectsHighlights) {
+        // The note may have recolored a verse a confirmed write still waits on.
+        setState((current) =>
+          forgetConfirmed(current, noteVersesInScope(passage, scope, current.reconcile.keys())),
+        )
+      }
       void runFetch(true)
     })
   }, [live, runFetch, scope])
