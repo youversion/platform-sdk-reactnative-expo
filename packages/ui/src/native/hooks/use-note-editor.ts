@@ -258,13 +258,12 @@ export function useNoteEditor(options: { scope: HighlightScope }): NoteEditorCon
   const runDelete = useCallback(
     async (note: Note): Promise<boolean> => {
       // Read the account at confirm time: it may have changed while the Alert was up.
+      // deleteNote already holds deletingRef for this note through the confirm.
       const current = authRef.current
       const owner = current?.isAuthenticated === true ? (current.userInfo?.id ?? null) : null
-      if (owner === null || deletingRef.current !== null) {
+      if (owner === null || deletingRef.current !== note.id) {
         return false
       }
-      deletingRef.current = note.id
-      setDeletingId(note.id)
       try {
         if (!(await ensureWrite())) {
           return false
@@ -303,20 +302,50 @@ export function useNoteEditor(options: { scope: HighlightScope }): NoteEditorCon
           resolve(false)
           return
         }
+        // Hold through the alert so a second swipe cannot stack another confirm.
+        deletingRef.current = note.id
+        setDeletingId(note.id)
+        let settled = false
+        let chose = false
+        const finish = (deleted: boolean) => {
+          if (settled) {
+            return
+          }
+          settled = true
+          // Delete keeps the hold until runDelete's finally; cancel/dismiss clear it now.
+          if (!deleted) {
+            deletingRef.current = null
+            setDeletingId(null)
+          }
+          resolve(deleted)
+        }
         Alert.alert(
           t('notesDeleteTitle'),
           t('notesDeleteMessage'),
           [
-            { text: t('cancel'), style: 'cancel', onPress: () => resolve(false) },
+            {
+              text: t('cancel'),
+              style: 'cancel',
+              onPress: () => {
+                chose = true
+                finish(false)
+              },
+            },
             {
               text: t('notesDelete'),
               style: 'destructive',
               onPress: () => {
-                void runDelete(note).then(resolve)
+                chose = true
+                void runDelete(note).then(finish)
               },
             },
           ],
-          { cancelable: true, onDismiss: () => resolve(false) },
+          // Android can fire onDismiss after a button; ignore it once the user chose.
+          { cancelable: true, onDismiss: () => {
+            if (!chose) {
+              finish(false)
+            }
+          } },
         )
       }),
     [runDelete, t],

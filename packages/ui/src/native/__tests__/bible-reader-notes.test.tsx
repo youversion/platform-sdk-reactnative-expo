@@ -1187,6 +1187,52 @@ describe('BibleReader edit and delete saved notes', () => {
     expect(screen.getByTestId('bible-note-composer')).toBeTruthy()
   })
 
+  it('keeps a delete that Android also dismisses after Delete', async () => {
+    signedInWithNotes()
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
+    render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
+    await user.press(await screen.findByTestId('note-marker-2'))
+    await screen.findByTestId('bible-note-composer')
+
+    listNotes.mockResolvedValue({ data: [crossChapter], next_page_token: null })
+    await user.press(screen.getByTestId('saved-note-swipe-colored-delete', HIDDEN))
+    const call = alert.mock.calls.find((args) => args[0] === 'Delete saved note?')
+    const deleteButton = call?.[2]?.find((button) => button.text === 'Delete')
+    const onDismiss = call?.[3]?.onDismiss
+    if (deleteButton?.onPress === undefined || onDismiss === undefined) {
+      throw new Error('expected Delete and onDismiss on the confirm')
+    }
+
+    await act(async () => {
+      deleteButton.onPress?.()
+      onDismiss()
+    })
+
+    await waitFor(() =>
+      expect(deleteNote).toHaveBeenCalledWith(
+        'token',
+        'colored',
+        colored.passage,
+        colored.color,
+      ),
+    )
+    await waitFor(() => expect(screen.queryByTestId('saved-note-colored')).toBeNull())
+  })
+
+  it('ignores a second delete while the confirm is still up', async () => {
+    signedInWithNotes()
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
+    render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
+    await user.press(await screen.findByTestId('note-marker-2'))
+    await screen.findByTestId('bible-note-composer')
+
+    await user.press(screen.getByTestId('saved-note-swipe-colored-delete', HIDDEN))
+    expect(alert).toHaveBeenCalledTimes(1)
+    await user.press(screen.getByTestId('saved-note-swipe-cross-delete', HIDDEN))
+    expect(alert).toHaveBeenCalledTimes(1)
+    expect(deleteNote).not.toHaveBeenCalled()
+  })
+
   it('keeps the note and shows an error when the delete fails', async () => {
     signedInWithNotes()
     deleteNote.mockRejectedValueOnce(new Error('down'))
