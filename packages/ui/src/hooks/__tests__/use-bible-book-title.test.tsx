@@ -359,14 +359,10 @@ describe('useBibleBookTitle', () => {
     })
   })
 
-  it('does not let a cancelled catalog overwrite a newer cache entry', async () => {
+  it('rejoins an in-flight book catalog instead of starting a second request', async () => {
     let resolveFirst!: (value: Response) => void
-    let resolveSecond!: (value: Response) => void
     const first = new Promise<Response>((resolve) => {
       resolveFirst = resolve
-    })
-    const second = new Promise<Response>((resolve) => {
-      resolveSecond = resolve
     })
     let booksCalls = 0
 
@@ -374,10 +370,7 @@ describe('useBibleBookTitle', () => {
       const url = urlFromFetchInput(input)
       if (isBooksCatalogUrl(url) && url.includes('/111/')) {
         booksCalls += 1
-        if (booksCalls === 1) {
-          return first
-        }
-        return second
+        return first
       }
       if (isBooksCatalogUrl(url) && url.includes('/128/')) {
         return booksResponse(SPANISH_BOOKS_BODY)
@@ -402,30 +395,21 @@ describe('useBibleBookTitle', () => {
     })
     rerender({ versionId: 111 })
     await waitFor(() => {
-      expect(booksCalls).toBe(2)
+      expect(booksCalls).toBe(1)
+      expect(result.current.isLoading).toBe(true)
     })
 
     await act(async () => {
-      resolveSecond(
+      resolveFirst(
         new Response(BOOKS_BODY, {
           status: 200,
           headers: { 'content-type': 'application/json', 'cache-control': 'max-age=3600' },
         }),
       )
-      await second
+      await first
     })
     await waitFor(() => {
       expect(result.current.title).toBe('John')
-    })
-
-    await act(async () => {
-      resolveFirst(
-        new Response(SPANISH_BOOKS_BODY, {
-          status: 200,
-          headers: { 'content-type': 'application/json', 'cache-control': 'max-age=3600' },
-        }),
-      )
-      await first
     })
 
     rerender({ versionId: 128 })
@@ -434,8 +418,6 @@ describe('useBibleBookTitle', () => {
     })
     rerender({ versionId: 111 })
     expect(result.current.title).toBe('John')
-    await waitFor(() => {
-      expect(result.current.title).toBe('John')
-    })
+    expect(booksCalls).toBe(1)
   })
 })
