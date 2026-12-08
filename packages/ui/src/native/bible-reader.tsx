@@ -1221,8 +1221,14 @@ export function BibleReader({
               editor.requestDismiss()
             }
           }}
-          // A loaded note locks the sheet, so this is the new note's dismissal.
-          onDismiss={dismissComposer}
+          // Same path as Cancel: a locked edit must not fall through to the create draft.
+          onDismiss={() => {
+            if (editing === null) {
+              dismissComposer()
+            } else {
+              editor.requestDismiss()
+            }
+          }}
           onSave={() => {
             void (editing === null ? notes.save() : editor.save())
           }}

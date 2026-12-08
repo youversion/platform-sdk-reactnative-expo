@@ -1130,6 +1130,27 @@ describe('BibleReader edit and delete saved notes', () => {
     expect(openSheetDismissible).toBe(true)
   })
 
+  it('asks before discarding a changed edit when the sheet is dismissed', async () => {
+    signedInWithNotes()
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
+    render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
+    await user.press(await screen.findByTestId('note-marker-2'))
+    await screen.findByTestId('bible-note-composer')
+    await user.press(screen.getByTestId('saved-note-colored'))
+    await screen.findByTestId('bible-note-editor')
+
+    fireEvent.changeText(screen.getByTestId('bible-note-text'), 'Changed while editing')
+    await user.press(screen.getByTestId('sheet-dismiss'))
+
+    expect(alert).toHaveBeenCalledWith(
+      'Discard note?',
+      expect.any(String),
+      expect.any(Array),
+    )
+    expect(screen.getByTestId('bible-note-editor')).toBeTruthy()
+    expect(screen.getByTestId('bible-note-text').props.value).toBe('Changed while editing')
+  })
+
   it('deletes a swiped note only after confirmation and drops it from the list', async () => {
     signedInWithNotes()
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})

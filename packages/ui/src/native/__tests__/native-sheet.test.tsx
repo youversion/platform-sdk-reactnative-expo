@@ -61,16 +61,18 @@ function TwoSheetHarness({
   isOpenB,
   onCloseA,
   onCloseB,
+  dismissibleA = true,
 }: {
   isOpenA: boolean
   isOpenB: boolean
   onCloseA: () => void
   onCloseB: () => void
+  dismissibleA?: boolean
 }) {
   return (
     <SheetProvider>
       <View>
-        <NativeSheet isOpen={isOpenA} onClose={onCloseA}>
+        <NativeSheet isOpen={isOpenA} dismissible={dismissibleA} onClose={onCloseA}>
           <Text testID="sheet-a-content">A</Text>
         </NativeSheet>
         <NativeSheet isOpen={isOpenB} onClose={onCloseB}>
@@ -555,6 +557,69 @@ describe('NativeSheet', () => {
 
     expect(onCloseA).toHaveBeenCalledTimes(1)
     expect(onCloseB).not.toHaveBeenCalled()
+  })
+
+  it('keeps a locked sheet open through displacement and returns it when the other sheet closes', async () => {
+    Object.defineProperty(Platform, 'OS', {
+      configurable: true,
+      enumerable: true,
+      value: 'ios',
+    })
+
+    const onCloseA = jest.fn()
+    const onCloseB = jest.fn()
+
+    const { rerender, getByTestId, queryByTestId } = render(
+      <TwoSheetHarness
+        isOpenA={false}
+        isOpenB={false}
+        onCloseA={onCloseA}
+        onCloseB={onCloseB}
+        dismissibleA={false}
+      />,
+    )
+
+    await act(async () => {
+      rerender(
+        <TwoSheetHarness
+          isOpenA={true}
+          isOpenB={false}
+          onCloseA={onCloseA}
+          onCloseB={onCloseB}
+          dismissibleA={false}
+        />,
+      )
+    })
+    expect(getByTestId('sheet-a-content')).toBeTruthy()
+
+    await act(async () => {
+      rerender(
+        <TwoSheetHarness
+          isOpenA={true}
+          isOpenB={true}
+          onCloseA={onCloseA}
+          onCloseB={onCloseB}
+          dismissibleA={false}
+        />,
+      )
+    })
+    expect(onCloseA).not.toHaveBeenCalled()
+    expect(getByTestId('sheet-b-content')).toBeTruthy()
+
+    await act(async () => {
+      rerender(
+        <TwoSheetHarness
+          isOpenA={true}
+          isOpenB={false}
+          onCloseA={onCloseA}
+          onCloseB={onCloseB}
+          dismissibleA={false}
+        />,
+      )
+    })
+    expect(onCloseA).not.toHaveBeenCalled()
+    expect(queryByTestId('sheet-b-content')).toBeNull()
+    expect(getByTestId('sheet-a-content')).toBeTruthy()
   })
 
   it('does not call onClose when the parent itself closes the sheet', async () => {

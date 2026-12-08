@@ -63,8 +63,10 @@ export type NativeSheetProps = {
   // every tap. Tap-to-dismiss goes with the backdrop, so a non-modal caller owns
   // its own dismissal.
   modal?: boolean
-  // false stops a pan down or a backdrop tap from closing the sheet, so the
-  // caller's own buttons are the only way out. Panning still drags it.
+  // false stops a pan down, a backdrop tap, or displacement by another sheet
+  // from closing the sheet, so the caller's own buttons are the only way out.
+  // The sheet yields the host while covered, then reclaims it when the other
+  // sheet closes. Panning still drags it.
   dismissible?: boolean
   // Vertical travel, in points, before the sheet's pan gesture may activate.
   // Unset by default, and that default is what breaks a horizontally scrolling
@@ -124,7 +126,8 @@ function NativeSheetImpl({
   // is the older idiom for the same "compute once" intent).
   const [sheetId] = useState(() => nextSheetId++)
 
-  const isActive = useSheetStore((s) => s.activeSheetId === sheetId)
+  const activeSheetId = useSheetStore((s) => s.activeSheetId)
+  const isActive = activeSheetId === sheetId
 
   useEffect(() => {
     if (Platform.OS === 'web') return
@@ -134,6 +137,15 @@ function NativeSheetImpl({
       return state
     })
   }, [isOpen, sheetId])
+
+  // A locked sheet keeps isOpen through displacement. When the covering sheet
+  // clears the host, reclaim it so the locked sheet can snap back open.
+  useEffect(() => {
+    if (Platform.OS === 'web') return
+    if (isOpen && activeSheetId === null) {
+      useSheetStore.setState({ activeSheetId: sheetId })
+    }
+  }, [isOpen, activeSheetId, sheetId])
 
   useEffect(() => {
     return () => {
@@ -279,12 +291,13 @@ function SheetHost({
     } else if (!isActive && wasActiveRef.current) {
       closingRef.current = true
       sheetRef.current?.close()
-      // If another sheet displaced this one, call onClose to keep the parent's isOpen in sync (so it can re-open).
-      if (isOpen) onClose()
+      // Dismissible sheets sync the parent closed so a later open is a real
+      // state change. Locked sheets keep isOpen and reclaim the host later.
+      if (isOpen && dismissible) onClose()
     }
     wasActiveRef.current = isActive
     lastOpenKeyRef.current = openKey
-  }, [isActive, isOpen, openKey, onClose])
+  }, [isActive, isOpen, openKey, onClose, dismissible])
 
   const handleSheetChange = useCallback(
     (index: number) => {
