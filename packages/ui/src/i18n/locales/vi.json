@@ -84,5 +84,12 @@
   "footnoteAriaLabel": "Chú thích cuối trang",
   "increaseFontSizeAriaLabel": "Tăng cỡ chữ",
   "interFontName": "Inter",
-  "untitledSerifFontName": "Phông chữ Untitled Serif"
+  "untitledSerifFontName": "Phông chữ Untitled Serif",
+  "showMore": "Thêm",
+  "highlightBlue": "xanh dương",
+  "highlightGreen": "xanh lá",
+  "highlightOrange": "cam",
+  "highlightPink": "hồng",
+  "highlightPurple": "tím",
+  "highlightYellow": "vàng"
 }

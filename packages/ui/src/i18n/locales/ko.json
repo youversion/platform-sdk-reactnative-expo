@@ -84,5 +84,12 @@
   "footnoteAriaLabel": "각주",
   "increaseFontSizeAriaLabel": "글꼴 크기 늘리기",
   "interFontName": "Inter",
-  "untitledSerifFontName": "Untitled Serif"
+  "untitledSerifFontName": "Untitled Serif",
+  "showMore": "더 보기",
+  "highlightBlue": "파랑",
+  "highlightGreen": "초록",
+  "highlightOrange": "주황",
+  "highlightPink": "분홍",
+  "highlightPurple": "보라",
+  "highlightYellow": "노랑"
 }

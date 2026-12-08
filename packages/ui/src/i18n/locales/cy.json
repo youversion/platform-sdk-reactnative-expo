@@ -84,5 +84,12 @@
   "footnoteAriaLabel": "Troednodyn",
   "increaseFontSizeAriaLabel": "Cynyddu maint y ffont",
   "interFontName": "Inter",
-  "untitledSerifFontName": "Serif Dideitl"
+  "untitledSerifFontName": "Serif Dideitl",
+  "showMore": "Mwy",
+  "highlightBlue": "glas",
+  "highlightGreen": "gwyrdd",
+  "highlightOrange": "oren",
+  "highlightPink": "pinc",
+  "highlightPurple": "porffor",
+  "highlightYellow": "melyn"
 }

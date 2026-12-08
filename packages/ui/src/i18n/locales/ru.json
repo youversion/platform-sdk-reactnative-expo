@@ -84,5 +84,12 @@
   "footnoteAriaLabel": "Сноска",
   "increaseFontSizeAriaLabel": "Увеличить размер шрифта",
   "interFontName": "Inter",
-  "untitledSerifFontName": "Untitled Serif"
+  "untitledSerifFontName": "Untitled Serif",
+  "showMore": "Ещё",
+  "highlightBlue": "синий",
+  "highlightGreen": "зелёный",
+  "highlightOrange": "оранжевый",
+  "highlightPink": "розовый",
+  "highlightPurple": "фиолетовый",
+  "highlightYellow": "жёлтый"
 }

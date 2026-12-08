@@ -84,5 +84,12 @@
   "footnoteAriaLabel": "Nota de rodapé",
   "increaseFontSizeAriaLabel": "Aumentar tamanho da fonte",
   "interFontName": "Inter",
-  "untitledSerifFontName": "Untitled Serif"
+  "untitledSerifFontName": "Untitled Serif",
+  "showMore": "Mais",
+  "highlightBlue": "azul",
+  "highlightGreen": "verde",
+  "highlightOrange": "laranja",
+  "highlightPink": "rosa",
+  "highlightPurple": "roxo",
+  "highlightYellow": "amarelo"
 }

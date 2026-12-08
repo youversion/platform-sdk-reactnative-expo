@@ -84,5 +84,12 @@
   "footnoteAriaLabel": "Poznámka pod čarou",
   "increaseFontSizeAriaLabel": "Zvětšit velikost písma",
   "interFontName": "Inter",
-  "untitledSerifFontName": "Untitled Serif"
+  "untitledSerifFontName": "Untitled Serif",
+  "showMore": "Více",
+  "highlightBlue": "modrá",
+  "highlightGreen": "zelená",
+  "highlightOrange": "oranžová",
+  "highlightPink": "růžová",
+  "highlightPurple": "fialová",
+  "highlightYellow": "žlutá"
 }

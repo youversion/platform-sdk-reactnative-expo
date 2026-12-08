@@ -84,5 +84,12 @@
   "footnoteAriaLabel": "註腳",
   "increaseFontSizeAriaLabel": "增大字體大小",
   "interFontName": "Inter",
-  "untitledSerifFontName": "無標題襯線體"
+  "untitledSerifFontName": "無標題襯線體",
+  "showMore": "更多",
+  "highlightBlue": "藍色",
+  "highlightGreen": "綠色",
+  "highlightOrange": "橙色",
+  "highlightPink": "粉紅色",
+  "highlightPurple": "紫色",
+  "highlightYellow": "黃色"
 }
