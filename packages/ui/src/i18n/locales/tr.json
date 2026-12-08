@@ -84,5 +84,12 @@
   "footnoteAriaLabel": "Dipnot",
   "increaseFontSizeAriaLabel": "Yazı tipi boyutunu artır",
   "interFontName": "Inter",
-  "untitledSerifFontName": "Untitled Serif"
+  "untitledSerifFontName": "Untitled Serif",
+  "showMore": "Daha fazla",
+  "highlightBlue": "mavi",
+  "highlightGreen": "yeşil",
+  "highlightOrange": "turuncu",
+  "highlightPink": "pembe",
+  "highlightPurple": "mor",
+  "highlightYellow": "sarı"
 }

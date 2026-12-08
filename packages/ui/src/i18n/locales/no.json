@@ -18,7 +18,7 @@
   "signInParagraph": "{{appName}} ønsker å koble seg til YouVersion-kontoen din. Dette vil gi vedkommende tilgang til å se og samhandle med aktiviteten din i Bibelappen. Vil du fortsette?",
   "signInYesButton": "Ja, gjerne",
   "signInNoButton": "Nei takk",
-  "signOutQuestion": "Are you sure you want to sign out from YouVersion?",
+  "signOutQuestion": "Er du sikker på at du vil logge ut fra YouVersion?",
   "signOutExplanation": "You'll need to sign in again to access your highlights.",
   "signOutPendingHighlightsQuestion": "Lagre markeringene dine?",
   "signOutPendingHighlightsExplanation": "Du har markeringer som ikke er lagret ennå. De vil gå tapt hvis du logger ut. Vil du logge ut likevel?",
@@ -84,5 +84,12 @@
   "footnoteAriaLabel": "Fotnote",
   "increaseFontSizeAriaLabel": "Øk skriftstørrelse",
   "interFontName": "Inter",
-  "untitledSerifFontName": "Untitled Serif"
+  "untitledSerifFontName": "Untitled Serif",
+  "showMore": "Mer",
+  "highlightBlue": "blå",
+  "highlightGreen": "grønn",
+  "highlightOrange": "oransje",
+  "highlightPink": "rosa",
+  "highlightPurple": "lilla",
+  "highlightYellow": "gul"
 }

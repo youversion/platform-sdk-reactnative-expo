@@ -84,5 +84,12 @@
   "footnoteAriaLabel": "Voetnoot",
   "increaseFontSizeAriaLabel": "Lettergrootte vergroten",
   "interFontName": "Inter",
-  "untitledSerifFontName": "Untitled Serif"
+  "untitledSerifFontName": "Untitled Serif",
+  "showMore": "Meer",
+  "highlightBlue": "blauw",
+  "highlightGreen": "groen",
+  "highlightOrange": "oranje",
+  "highlightPink": "roze",
+  "highlightPurple": "paars",
+  "highlightYellow": "geel"
 }
