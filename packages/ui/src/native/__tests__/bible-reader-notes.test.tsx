@@ -1378,6 +1378,8 @@ describe('BibleReader edit and delete saved notes', () => {
       expect.any(Array),
       expect.anything(),
     )
+    // The confirm holds deletingId, which disables the cards until it settles.
+    await pressAlertButton(alert, 'Delete saved note?', 'Cancel')
 
     await user.press(card)
     await screen.findByTestId('bible-note-editor')
