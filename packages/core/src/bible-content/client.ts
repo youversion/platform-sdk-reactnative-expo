@@ -41,7 +41,9 @@ export function createBibleContentClient({
   store = createBibleContentStore(),
   now = Date.now,
 }: BibleContentClientDeps): FetchBibleContent {
-  const writeGenerationByKey = new Map<string, number>()
+  // The store dedupes only after a body is written. Callers that miss together
+  // (version abbreviation and copyright on a cold mount) share this promise.
+  const inFlight = new Map<string, Promise<BibleContentResponse>>()
 
   return async ({ path }) => {
     const [pathname] = path.split('?', 1)
@@ -57,9 +59,27 @@ export function createBibleContentClient({
       return { status: 200, body: cached.body, contentType: 'application/json' }
     }
 
-    const writeGeneration = (writeGenerationByKey.get(key) ?? 0) + 1
-    writeGenerationByKey.set(key, writeGeneration)
+    const existing = inFlight.get(key)
+    if (existing !== undefined) {
+      return existing
+    }
 
+    const pending = request(path, versionId, key)
+    inFlight.set(key, pending)
+    try {
+      return await pending
+    } finally {
+      if (inFlight.get(key) === pending) {
+        inFlight.delete(key)
+      }
+    }
+  }
+
+  async function request(
+    path: string,
+    versionId: number,
+    key: string,
+  ): Promise<BibleContentResponse> {
     // RN's OkHttp client ships with no timeouts; without this an Android
     // request on a stalled connection never settles.
     const controller = new AbortController()
@@ -82,16 +102,9 @@ export function createBibleContentClient({
           response.headers.get('age'),
         )
         // null: `no-cache`/`no-store`; 0: already expired — neither is stored (ADR 0020).
-        // Only the latest in-flight fetch for this key may write; a slower one
-        // would put a stale or empty body back on disk.
         // An empty 2xx body is never content; stored, it would be served as a
         // hit until it expired, with no way to refetch.
-        if (
-          body !== '' &&
-          lifetimeMs !== null &&
-          lifetimeMs > 0 &&
-          writeGenerationByKey.get(key) === writeGeneration
-        ) {
+        if (body !== '' && lifetimeMs !== null && lifetimeMs > 0) {
           store.write(versionId, key, { body, expiresAt: receivedAt + lifetimeMs })
         }
       }
