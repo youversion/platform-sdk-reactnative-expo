@@ -26,6 +26,7 @@ import { NOTE_SURFACE_TERTIARY, noteTertiaryFill, swatchFill } from '../lib/note
 import type { NoteDraft } from '../lib/note-draft'
 import type { Theme } from '../lib/resolve-theme'
 import { keyboardCoveredHeight } from '../lib/keyboard-frame'
+import { highlightColorNameKey } from '../lib/verse-action-swatches'
 import { sansFace } from '../theme/fonts'
 import { getTokens } from '../theme/tokens'
 import { BookmarkIcon } from './icons/bookmark-icon'
@@ -231,14 +232,25 @@ export function BibleNoteComposer({
             <View testID="bible-note-colors" style={styles.swatches}>
               {HIGHLIGHT_COLORS.map((color) => {
                 const selected = draft.color === color
+                // Same naming as the verse action tray: palette colors speak their
+                // localized name; a missing name falls back to the generic label.
+                const nameKey = highlightColorNameKey(color)
+                let accessibilityLabel: string
+                if (nameKey === undefined) {
+                  accessibilityLabel = selected
+                    ? t('clearHighlightAriaLabel')
+                    : t('applyHighlightAriaLabel')
+                } else if (selected) {
+                  accessibilityLabel = t('removeHighlightAriaLabel', { color: t(nameKey) })
+                } else {
+                  accessibilityLabel = t('addHighlightAriaLabel', { color: t(nameKey) })
+                }
                 return (
                   <Pressable
                     key={color}
                     testID={`bible-note-color-${color}`}
                     accessibilityRole="button"
-                    accessibilityLabel={
-                      selected ? t('clearHighlightAriaLabel') : t('applyHighlightAriaLabel')
-                    }
+                    accessibilityLabel={accessibilityLabel}
                     accessibilityState={{ selected }}
                     disabled={saving}
                     onPress={() => onSelectColor(selected ? null : color)}

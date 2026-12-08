@@ -286,10 +286,10 @@ describe('BibleReader notes composer', () => {
     await selectAndSave()
 
     const yellow = screen.getByTestId('bible-note-color-ffec5b')
-    expect(yellow.props.accessibilityLabel).toBe('Apply highlight')
+    expect(yellow.props.accessibilityLabel).toBe('Add yellow highlight')
     await user.press(yellow)
     expect(screen.getByTestId('bible-note-color-ffec5b').props.accessibilityLabel).toBe(
-      'Clear highlight',
+      'Remove yellow highlight',
     )
   })
 
