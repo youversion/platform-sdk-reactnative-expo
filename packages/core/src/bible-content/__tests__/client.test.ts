@@ -280,37 +280,45 @@ describe('createBibleContentClient', () => {
     expect(fetchMock).toHaveBeenCalledTimes(3)
   })
 
-  it('does not let an older in-flight fetch overwrite a newer store body', async () => {
+  it('shares one in-flight request across callers of the same path', async () => {
     const { client, fetchMock, store } = setup()
-    let resolveFirst!: (value: Response) => void
-    let resolveSecond!: (value: Response) => void
-    fetchMock
-      .mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            resolveFirst = resolve
-          }),
-      )
-      .mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            resolveSecond = resolve
-          }),
-      )
+    let resolveFetch!: (value: Response) => void
+    fetchMock.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveFetch = resolve
+        }),
+    )
 
-    const pendingFirst = client({ path: PATH })
-    const pendingSecond = client({ path: PATH })
+    const first = client({ path: PATH })
+    const second = client({ path: PATH })
 
-    resolveSecond(new Response('{"a":2}', { status: 200 }))
-    await pendingSecond
-    expect(store.read(111, `api.youversion.com${PATH}`, NOW)?.body).toBe('{"a":2}')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
 
-    resolveFirst(new Response('{"a":1}', { status: 200 }))
-    await pendingFirst
+    resolveFetch(new Response('{"a":1}', { status: 200 }))
+    await expect(first).resolves.toMatchObject({ status: 200, body: '{"a":1}' })
+    await expect(second).resolves.toMatchObject({ status: 200, body: '{"a":1}' })
     expect(store.read(111, `api.youversion.com${PATH}`, NOW)).toEqual({
-      body: '{"a":2}',
+      body: '{"a":1}',
       expiresAt: NOW + DEFAULT_CONTENT_LIFETIME_MS,
     })
+  })
+
+  it('fetches again after a shared in-flight request fails', async () => {
+    const { client, fetchMock } = setup()
+    fetchMock
+      .mockRejectedValueOnce(new TypeError('Network request failed'))
+      .mockResolvedValueOnce(new Response('{"a":1}', { status: 200 }))
+
+    const first = client({ path: PATH })
+    const second = client({ path: PATH })
+
+    await expect(first).rejects.toThrow('Network request failed')
+    await expect(second).rejects.toThrow('Network request failed')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    await expect(client({ path: PATH })).resolves.toMatchObject({ body: '{"a":1}' })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
   it('keeps content and the version-id index through the sign-out purge', async () => {

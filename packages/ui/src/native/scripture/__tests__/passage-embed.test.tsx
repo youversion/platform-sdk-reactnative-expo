@@ -1,7 +1,7 @@
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native'
 import type { FootnoteData } from '../../../types/bible-ui-types'
 import type { ReactNode } from 'react'
-import { StyleSheet, View, type TextStyle } from 'react-native'
+import { StyleSheet, Text, View, type TextStyle } from 'react-native'
 import type { ReactTestInstance } from 'react-test-renderer'
 
 import en from '../../../i18n/locales/en.json'
@@ -351,5 +351,61 @@ describe('PassageEmbed', () => {
       .map((node) => flattenedTextStyle(node).direction)
       .filter((value) => value === 'rtl' || value === 'ltr')
     expect(directions).toContain('rtl')
+  })
+
+  it('draws footer only once the passage is on screen, outside the passage wrapper, with resolved rtl', async () => {
+    const { getByTestId, queryByTestId } = render(
+      <PassageEmbed
+        reference="JHN.3.16"
+        versionId={3034}
+        highlights={[]}
+        fontSize={16}
+        font="serif"
+        headings
+        direction="rtl"
+        footer={({ rtl }) => <Text testID="embed-footer">{rtl ? 'rtl' : 'ltr'}</Text>}
+      />,
+      { wrapper },
+    )
+
+    expect(queryByTestId('embed-footer')).toBeNull()
+
+    await waitFor(() => {
+      expect(getByTestId('embed-footer')).toHaveTextContent('rtl')
+    })
+    const passageWrapper = getByTestId('scripture-passage')
+    const footerNode = getByTestId('embed-footer')
+    expect(footerNode.parent).not.toBe(passageWrapper)
+    expect(StyleSheet.flatten(passageWrapper.props.style).marginHorizontal).toBeLessThan(0)
+  })
+
+  it('omits footer on error and invokes onRetry alongside retry', async () => {
+    fetchStub.passageStatus = 503
+    const onRetry = jest.fn()
+    const { getByTestId, queryByTestId } = render(
+      <PassageEmbed
+        reference="JHN.3.16"
+        versionId={3034}
+        highlights={[]}
+        fontSize={16}
+        font="serif"
+        headings
+        onRetry={onRetry}
+        footer={() => <Text testID="embed-footer">copyright</Text>}
+      />,
+      { wrapper },
+    )
+
+    await waitFor(() => {
+      expect(getByTestId('scripture-retry')).toBeTruthy()
+    })
+    expect(queryByTestId('embed-footer')).toBeNull()
+
+    fetchStub.passageStatus = 200
+    fireEvent.press(getByTestId('scripture-retry'))
+    expect(onRetry).toHaveBeenCalledTimes(1)
+    await waitFor(() => {
+      expect(getByTestId('embed-footer')).toHaveTextContent('copyright')
+    })
   })
 })

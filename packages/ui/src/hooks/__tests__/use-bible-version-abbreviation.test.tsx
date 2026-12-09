@@ -438,14 +438,10 @@ describe('useBibleVersionAbbreviation', () => {
     })
   })
 
-  it('does not let a cancelled version meta overwrite a newer cache entry', async () => {
+  it('rejoins an in-flight version lookup instead of starting a second request', async () => {
     let resolveFirst!: (value: Response) => void
-    let resolveSecond!: (value: Response) => void
     const first = new Promise<Response>((resolve) => {
       resolveFirst = resolve
-    })
-    const second = new Promise<Response>((resolve) => {
-      resolveSecond = resolve
     })
     let versionCalls = 0
 
@@ -453,10 +449,7 @@ describe('useBibleVersionAbbreviation', () => {
       const url = urlFromFetchInput(input)
       if (isVersionUrl(url) && url.includes('/111')) {
         versionCalls += 1
-        if (versionCalls === 1) {
-          return first
-        }
-        return second
+        return first
       }
       if (isVersionUrl(url) && url.includes('/128')) {
         return versionResponse('NVI', 'es')
@@ -481,30 +474,21 @@ describe('useBibleVersionAbbreviation', () => {
     })
     rerender({ versionId: 111 })
     await waitFor(() => {
-      expect(versionCalls).toBe(2)
+      expect(versionCalls).toBe(1)
+      expect(result.current.isLoading).toBe(true)
     })
 
     await act(async () => {
-      resolveSecond(
+      resolveFirst(
         new Response(JSON.stringify({ abbreviation: 'NIV', language_tag: 'en' }), {
           status: 200,
           headers: { 'content-type': 'application/json', 'cache-control': 'max-age=3600' },
         }),
       )
-      await second
+      await first
     })
     await waitFor(() => {
       expect(result.current.abbreviation).toBe('NIV')
-    })
-
-    await act(async () => {
-      resolveFirst(
-        new Response(JSON.stringify({ abbreviation: 'KJV', language_tag: 'en' }), {
-          status: 200,
-          headers: { 'content-type': 'application/json', 'cache-control': 'max-age=3600' },
-        }),
-      )
-      await first
     })
 
     rerender({ versionId: 128 })
@@ -513,8 +497,6 @@ describe('useBibleVersionAbbreviation', () => {
     })
     rerender({ versionId: 111 })
     expect(result.current.abbreviation).toBe('NIV')
-    await waitFor(() => {
-      expect(result.current.abbreviation).toBe('NIV')
-    })
+    expect(versionCalls).toBe(1)
   })
 })

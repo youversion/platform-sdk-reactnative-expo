@@ -9,6 +9,7 @@ import {
   footnoteFor,
   passageRefFor,
   usePassage,
+  useVersionCopyright,
   type LoadedPassage,
 } from '../use-passage'
 
@@ -238,5 +239,58 @@ describe('footnoteFor', () => {
     const data = footnoteFor(passage('يوحنا ‏١:١'), 1, '<span>note</span>')
     expect(data.reference).toBe('يوحنا ١')
     expect(data.reference).not.toMatch(/[‎‏]/)
+  })
+})
+
+describe('useVersionCopyright', () => {
+  const VERSION_BODY = JSON.stringify({ copyright: 'Scripture © Test.' })
+
+  it('does not request the version while disabled, then loads once enabled', async () => {
+    const fetchBibleContent = respond(200, VERSION_BODY)
+    const { result, rerender } = renderHook(
+      ({ enabled }: { enabled: boolean }) =>
+        useVersionCopyright(fetchBibleContent, 111, { enabled }),
+      { initialProps: { enabled: false } },
+    )
+
+    await act(async () => {})
+    expect(fetchBibleContent).not.toHaveBeenCalled()
+    expect(result.current.copyright).toBeNull()
+
+    rerender({ enabled: true })
+    await waitFor(() => expect(result.current.copyright).toBe('Scripture © Test.'))
+    expect(fetchBibleContent).toHaveBeenCalledWith({ path: '/v1/bibles/111' })
+  })
+
+  it('drops a loaded copyright when disabled again', async () => {
+    const fetchBibleContent = respond(200, VERSION_BODY)
+    const { result, rerender } = renderHook(
+      ({ enabled }: { enabled: boolean }) =>
+        useVersionCopyright(fetchBibleContent, 111, { enabled }),
+      { initialProps: { enabled: true } },
+    )
+    await waitFor(() => expect(result.current.copyright).toBe('Scripture © Test.'))
+
+    rerender({ enabled: false })
+    expect(result.current.copyright).toBeNull()
+  })
+
+  it('reloads a missed copyright when retry is called', async () => {
+    const fetchBibleContent = jest
+      .fn<ReturnType<FetchBibleContent>, Parameters<FetchBibleContent>>()
+      .mockResolvedValueOnce({ status: 503, body: '', contentType: null })
+      .mockResolvedValueOnce({ status: 200, body: VERSION_BODY, contentType: 'application/json' })
+    const { result } = renderHook(() => useVersionCopyright(fetchBibleContent, 111))
+
+    await act(async () => {})
+    expect(result.current.copyright).toBeNull()
+    expect(result.current.loading).toBe(false)
+    expect(result.current.error).toBe('failed')
+
+    act(() => {
+      result.current.retry()
+    })
+    await waitFor(() => expect(result.current.copyright).toBe('Scripture © Test.'))
+    expect(fetchBibleContent).toHaveBeenCalledTimes(2)
   })
 })

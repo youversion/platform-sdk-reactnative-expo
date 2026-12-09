@@ -11,8 +11,14 @@ type StubOptions = {
   html?: string
   /** Status for `/passages/` requests. Other Bible requests stay 200. */
   passageStatus?: number
+  /** Status for non-passage `/v1/bibles/` requests. Defaults to 200. */
+  versionStatus?: number
   /** Reject `/passages/` requests so the embed reports offline. */
   failPassage?: boolean
+  /** `copyright` on the version body. Omitted when undefined. */
+  copyright?: string | null
+  /** `promotional_content` on the version body. Omitted when undefined. */
+  promotionalContent?: string | null
 }
 
 export type BibleContentFetchStub = {
@@ -20,7 +26,12 @@ export type BibleContentFetchStub = {
   appKeys: string[]
   html: string
   passageStatus: number
+  versionStatus: number
   failPassage: boolean
+  copyright?: string | null
+  promotionalContent?: string | null
+  /** When set, non-passage Bible requests wait on it before responding. */
+  versionHold: Promise<void> | null
   restore: () => void
 }
 
@@ -35,7 +46,11 @@ export function installBibleContentFetch(options: StubOptions = {}): BibleConten
     appKeys: [],
     html: options.html ?? VERSE_HTML,
     passageStatus: options.passageStatus ?? 200,
+    versionStatus: options.versionStatus ?? 200,
     failPassage: options.failPassage ?? false,
+    copyright: options.copyright,
+    promotionalContent: options.promotionalContent,
+    versionHold: null,
     restore: () => {
       globalThis.fetch = previous
     },
@@ -55,10 +70,18 @@ export function installBibleContentFetch(options: StubOptions = {}): BibleConten
     if (state.failPassage && url.includes('/passages/')) {
       throw new TypeError('Network request failed')
     }
-    const status = url.includes('/passages/') ? state.passageStatus : 200
+    if (!url.includes('/passages/') && state.versionHold !== null) {
+      await state.versionHold
+    }
+    const status = url.includes('/passages/') ? state.passageStatus : state.versionStatus
     const body = url.includes('/passages/')
       ? JSON.stringify({ content: state.html, reference: 'John 3' })
-      : JSON.stringify({ abbreviation: 'NIV', language_tag: 'en' })
+      : JSON.stringify({
+          abbreviation: 'NIV',
+          language_tag: 'en',
+          copyright: state.copyright,
+          promotional_content: state.promotionalContent,
+        })
     return {
       ok: status >= 200 && status < 300,
       status,

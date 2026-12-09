@@ -32,6 +32,10 @@ type PassageEmbedProps = {
   headings: boolean
   direction?: 'ltr' | 'rtl'
   onFootnotePress?: (data: FootnoteData) => void | Promise<void>
+  /** Drawn below the passage once it is on screen, in the passage's resolved direction. */
+  footer?: (state: { rtl: boolean }) => ReactNode
+  /** Invoked alongside the passage retry when the user taps the retry button. */
+  onRetry?: () => void
 }
 
 export function PassageEmbed({
@@ -43,6 +47,8 @@ export function PassageEmbed({
   headings,
   direction,
   onFootnotePress,
+  footer,
+  onRetry,
 }: PassageEmbedProps): ReactNode {
   const { t } = useSdkTranslation()
   const tokens = useTokens()
@@ -118,7 +124,14 @@ export function PassageEmbed({
           {message}
         </Text>
         {retry !== null ? (
-          <Button variant="outline" onPress={retry} testID="scripture-retry">
+          <Button
+            variant="outline"
+            onPress={() => {
+              retry()
+              onRetry?.()
+            }}
+            testID="scripture-retry"
+          >
             <Button.Text>{t('retry')}</Button.Text>
           </Button>
         ) : null}
@@ -126,7 +139,7 @@ export function PassageEmbed({
     )
   }
 
-  return (
+  const passage = (
     <View testID="scripture-passage" style={{ marginHorizontal: -highlightEndRoom(fontSize) }}>
       <Passage
         blocks={phase.blocks}
@@ -136,6 +149,16 @@ export function PassageEmbed({
         focus={NO_FOCUS}
         onNotePress={onNotePress}
       />
+    </View>
+  )
+  const below = footer?.({ rtl: look.rtl })
+  if (below == null) {
+    return passage
+  }
+  return (
+    <View style={styles.withFooter}>
+      {passage}
+      {below}
     </View>
   )
 }
@@ -148,5 +171,9 @@ const styles = StyleSheet.create({
   },
   message: {
     textAlign: 'center',
+  },
+  // Card's own gap between header, content, and footer.
+  withFooter: {
+    gap: 24,
   },
 })

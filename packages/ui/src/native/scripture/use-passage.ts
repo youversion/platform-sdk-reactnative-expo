@@ -3,7 +3,7 @@ import {
   type FetchBibleContent,
 } from '@youversion/platform-react-native-expo-core'
 import type { FootnoteData } from '../../types/bible-ui-types'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { z } from 'zod'
 
 import { stripDirectionMarks } from './direction-mark'
@@ -265,30 +265,61 @@ export function passageErrorKey(error: PassageError): PassageMessageKey {
   }
 }
 
+export type VersionCopyrightError = 'offline' | 'failed'
+
 export type VersionCopyright = {
+  copyright: string | null
+  publisherUrl: string | null
+  /** True while an enabled lookup has not settled. */
+  loading: boolean
+  /** Set when the lookup failed. An empty copyright is a success, not a failure. */
+  error: VersionCopyrightError | null
+  retry: () => void
+}
+
+type VersionCopyrightValue = {
   copyright: string | null
   publisherUrl: string | null
 }
 
-const NO_COPYRIGHT: VersionCopyright = { copyright: null, publisherUrl: null }
+type VersionCopyrightPhase =
+  | { versionId: number; kind: 'loading' }
+  | { versionId: number; kind: 'ready'; value: VersionCopyrightValue }
+  | { versionId: number; kind: 'failed'; error: VersionCopyrightError }
 
-/** Copyright line and publisher link for the footer; a miss just hides the footer. */
+const NO_COPYRIGHT: VersionCopyrightValue = { copyright: null, publisherUrl: null }
+
+/** Copyright line and publisher link. A failure stays on `error` so the caller can retry. */
 export function useVersionCopyright(
   fetchBibleContent: FetchBibleContent,
   versionId: number,
+  { enabled = true }: { enabled?: boolean } = {},
 ): VersionCopyright {
-  const [owned, setOwned] = useState<{ versionId: number; value: VersionCopyright } | null>(null)
+  const [phase, setPhase] = useState<VersionCopyrightPhase | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  const retry = useCallback(() => {
+    setPhase({ versionId, kind: 'loading' })
+    setAttempt((count) => count + 1)
+  }, [versionId])
 
   useEffect(() => {
+    if (!enabled) {
+      return
+    }
     let cancelled = false
     fetchBibleContent({ path: `/v1/bibles/${versionId}` })
       .then((response) => {
         const body = response.status === 200 ? parseBody(versionBodySchema, response.body) : null
-        if (cancelled || body === null) {
+        if (cancelled) {
           return
         }
-        setOwned({
+        if (body === null) {
+          setPhase({ versionId, kind: 'failed', error: 'failed' })
+          return
+        }
+        setPhase({
           versionId,
+          kind: 'ready',
           value: {
             copyright: body.copyright?.trim() || body.promotional_content?.trim() || null,
             publisherUrl: body.publisher_url?.trim() || null,
@@ -296,14 +327,20 @@ export function useVersionCopyright(
         })
       })
       .catch(() => {
-        // The footer is optional; the passage request reports connectivity.
+        if (!cancelled) {
+          setPhase({ versionId, kind: 'failed', error: 'offline' })
+        }
       })
     return () => {
       cancelled = true
     }
-  }, [fetchBibleContent, versionId])
+  }, [attempt, enabled, fetchBibleContent, versionId])
 
-  return owned !== null && owned.versionId === versionId ? owned.value : NO_COPYRIGHT
+  const current = enabled && phase !== null && phase.versionId === versionId ? phase : null
+  const value = current?.kind === 'ready' ? current.value : NO_COPYRIGHT
+  const loading = enabled && (current === null || current.kind === 'loading')
+  const error = current?.kind === 'failed' ? current.error : null
+  return useMemo(() => ({ ...value, loading, error, retry }), [error, loading, retry, value])
 }
 
 export function parseBody<T>(schema: z.ZodType<T>, body: string): T | null {
