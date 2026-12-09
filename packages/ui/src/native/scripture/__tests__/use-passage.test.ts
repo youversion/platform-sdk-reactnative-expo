@@ -284,6 +284,8 @@ describe('useVersionCopyright', () => {
 
     await act(async () => {})
     expect(result.current.copyright).toBeNull()
+    expect(result.current.loading).toBe(false)
+    expect(result.current.error).toBe('failed')
 
     act(() => {
       result.current.retry()

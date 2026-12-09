@@ -102,6 +102,8 @@ export function VerseOfTheDay({
     enabled: passageId != null && !versionRefused,
   })
   const copyrightText = versionCopyright.copyright
+  const versionLookupEnabled = passageId != null && !versionRefused
+  const versionError = versionLookupEnabled ? versionCopyright.error : null
   // Omitted and [] must differ: [] refuses every language, omitted does not.
   const languageFilterKey =
     permittedLanguageTags === undefined ? undefined : permittedLanguageTags.join(',')
@@ -149,19 +151,30 @@ export function VerseOfTheDay({
               />
             </View>
           )
-          if (status === 'failed') {
+          if (status === 'failed' || versionError !== null) {
+            const retryLabel =
+              versionError === 'failed'
+                ? t('generic.requestErrorBody')
+                : t('offlineConnectionLostMessage')
             body = (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={t('offlineConnectionLostMessage')}
-                onPress={retry}
+                accessibilityLabel={retryLabel}
+                onPress={() => {
+                  if (status === 'failed') {
+                    retry()
+                  }
+                  if (versionError !== null) {
+                    versionCopyright.retry()
+                  }
+                }}
                 style={styles.retry}
                 testID="verse-of-the-day-retry"
               >
-                <Text variant="muted">{t('offlineConnectionLostMessage')}</Text>
+                <Text variant="muted">{retryLabel}</Text>
               </Pressable>
             )
-          } else if (passageId != null) {
+          } else if (passageId != null && (!versionLookupEnabled || !versionCopyright.loading)) {
             body = (
               <PassageEmbed
                 reference={passageId}

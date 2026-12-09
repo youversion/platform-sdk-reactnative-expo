@@ -983,7 +983,7 @@ describe('VerseOfTheDay', () => {
         { wrapper: wrapper() },
       )
 
-      const retryButton = await findByTestId('scripture-retry')
+      const retryButton = await findByTestId('verse-of-the-day-retry')
       expect(queryByTestId('verse-of-the-day-copyright')).toBeNull()
 
       fetchStub.passageStatus = 200
@@ -991,6 +991,50 @@ describe('VerseOfTheDay', () => {
       fireEvent.press(retryButton)
 
       expect(await findByTestId('verse-of-the-day-copyright')).toHaveTextContent(COPYRIGHT)
+    })
+
+    it('keeps the verse hidden until the version lookup settles, then shows the copyright with it', async () => {
+      fetchStub.copyright = COPYRIGHT
+      let releaseVersion!: () => void
+      fetchStub.versionHold = new Promise((resolve) => {
+        releaseVersion = resolve
+      })
+
+      const { getByTestId, queryByTestId, queryByText, findByTestId, findByText } =
+        await renderAndSettle(<VerseOfTheDay versionId={3034} />, { wrapper: wrapper() })
+
+      expect(getByTestId('verse-of-the-day-loading')).toBeTruthy()
+      expect(queryByTestId('verse-of-the-day-copyright')).toBeNull()
+      expect(queryByText('For God so loved')).toBeNull()
+
+      await act(async () => {
+        releaseVersion()
+        await fetchStub.versionHold
+      })
+
+      expect(await findByTestId('verse-of-the-day-copyright')).toHaveTextContent(COPYRIGHT)
+      expect(await findByText('For God so loved')).toBeTruthy()
+    })
+
+    it('retries the version lookup when the passage is ready and the version request fails', async () => {
+      fetchStub.copyright = COPYRIGHT
+      fetchStub.versionStatus = 503
+
+      const { findByTestId, findByText, queryByText, queryByTestId } = await renderAndSettle(
+        <VerseOfTheDay versionId={3034} />,
+        { wrapper: wrapper() },
+      )
+
+      const retryButton = await findByTestId('verse-of-the-day-retry')
+      expect(retryButton).toHaveTextContent(en['generic.requestErrorBody'])
+      expect(queryByText('For God so loved')).toBeNull()
+      expect(queryByTestId('verse-of-the-day-copyright')).toBeNull()
+
+      fetchStub.versionStatus = 200
+      fireEvent.press(retryButton)
+
+      expect(await findByTestId('verse-of-the-day-copyright')).toHaveTextContent(COPYRIGHT)
+      expect(await findByText('For God so loved')).toBeTruthy()
     })
 
     it('stays hidden while the passage lookup is loading', async () => {

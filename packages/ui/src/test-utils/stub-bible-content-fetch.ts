@@ -30,6 +30,8 @@ export type BibleContentFetchStub = {
   failPassage: boolean
   copyright?: string | null
   promotionalContent?: string | null
+  /** When set, non-passage Bible requests wait on it before responding. */
+  versionHold: Promise<void> | null
   restore: () => void
 }
 
@@ -48,6 +50,7 @@ export function installBibleContentFetch(options: StubOptions = {}): BibleConten
     failPassage: options.failPassage ?? false,
     copyright: options.copyright,
     promotionalContent: options.promotionalContent,
+    versionHold: null,
     restore: () => {
       globalThis.fetch = previous
     },
@@ -66,6 +69,9 @@ export function installBibleContentFetch(options: StubOptions = {}): BibleConten
     }
     if (state.failPassage && url.includes('/passages/')) {
       throw new TypeError('Network request failed')
+    }
+    if (!url.includes('/passages/') && state.versionHold !== null) {
+      await state.versionHold
     }
     const status = url.includes('/passages/') ? state.passageStatus : state.versionStatus
     const body = url.includes('/passages/')
