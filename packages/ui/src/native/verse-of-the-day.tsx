@@ -19,7 +19,7 @@ import { highlightScopeFor } from './highlight-scope'
 import { ShareIcon, VotdIcon } from './icons'
 import { directionMark } from './scripture/direction-mark'
 import { PassageEmbed } from './scripture/passage-embed'
-import { useVersionCopyright } from './scripture/use-passage'
+import { passageRefFor, useVersionCopyright } from './scripture/use-passage'
 import { useVerseOfTheDayPassageId } from './use-verse-of-the-day-passage-id'
 import { getDayOfYear } from './verse-of-the-day-api'
 import { useVerseOfTheDayShareSource } from './use-verse-of-the-day-share-source'
@@ -98,11 +98,12 @@ export function VerseOfTheDay({
     excludedVersionIds,
     permittedLanguageTags,
   })
+  const passageAddress = passageId == null ? null : passageRefFor(passageId)
+  const versionLookupEnabled = passageAddress != null && !versionRefused
   const versionCopyright = useVersionCopyright(fetchBibleContent, versionId, {
-    enabled: passageId != null && !versionRefused,
+    enabled: versionLookupEnabled,
   })
   const copyrightText = versionCopyright.copyright
-  const versionLookupEnabled = passageId != null && !versionRefused
   const versionError = versionLookupEnabled ? versionCopyright.error : null
   // Omitted and [] must differ: [] refuses every language, omitted does not.
   const languageFilterKey =
