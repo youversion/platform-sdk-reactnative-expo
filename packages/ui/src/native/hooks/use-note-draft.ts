@@ -194,19 +194,66 @@ export function useNoteDraft(options: {
     if (!saveError) {
       return
     }
-    Alert.alert(t('error'), t('generic.requestErrorBody'), [
-      { text: t('ok'), onPress: () => send({ type: 'dismiss-error' }) },
-    ])
+    let chose = false
+    Alert.alert(
+      t('error'),
+      t('generic.requestErrorBody'),
+      [
+        {
+          text: t('ok'),
+          onPress: () => {
+            chose = true
+            send({ type: 'dismiss-error' })
+          },
+        },
+      ],
+      // Android can fire onDismiss after a button; ignore it once the user chose.
+      {
+        cancelable: true,
+        onDismiss: () => {
+          if (!chose) {
+            send({ type: 'dismiss-error' })
+          }
+        },
+      },
+    )
   }, [saveError, send, t])
 
   useEffect(() => {
     if (!confirmDiscard) {
       return
     }
-    Alert.alert(t('notesDiscardTitle'), t('notesDiscardMessage'), [
-      { text: t('cancel'), onPress: () => send({ type: 'keep-editing' }) },
-      { text: t('notesDiscard'), style: 'destructive', onPress: () => send({ type: 'confirm-discard' }) },
-    ])
+    let chose = false
+    Alert.alert(
+      t('notesDiscardTitle'),
+      t('notesDiscardMessage'),
+      [
+        {
+          text: t('cancel'),
+          onPress: () => {
+            chose = true
+            send({ type: 'keep-editing' })
+          },
+        },
+        {
+          text: t('notesDiscard'),
+          style: 'destructive',
+          onPress: () => {
+            chose = true
+            send({ type: 'confirm-discard' })
+          },
+        },
+      ],
+      // Android can fire onDismiss after a button; ignore it once the user chose.
+      {
+        cancelable: true,
+        onDismiss: () => {
+          if (!chose) {
+            send({ type: 'keep-editing' })
+          }
+        },
+      },
+    )
   }, [confirmDiscard, send, t])
 
   const start = useCallback(

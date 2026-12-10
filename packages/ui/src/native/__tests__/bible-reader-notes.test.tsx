@@ -418,7 +418,12 @@ describe('BibleReader notes composer', () => {
     const requestId = failed[1].request_id
     expect(screen.getByTestId('bible-note-composer')).toBeTruthy()
     await waitFor(() =>
-      expect(Alert.alert).toHaveBeenCalledWith('Error', expect.any(String), expect.any(Array)),
+      expect(Alert.alert).toHaveBeenCalledWith(
+        'Error',
+        expect.any(String),
+        expect.any(Array),
+        expect.objectContaining({ cancelable: true, onDismiss: expect.any(Function) }),
+      ),
     )
 
     createNote.mockRejectedValueOnce(new Error('down'))
@@ -455,11 +460,39 @@ describe('BibleReader notes composer', () => {
     const buttons = alert.mock.calls[0]?.[2]
     const discard = buttons?.find((button) => button.text === 'Discard')
     expect(alert.mock.calls[0]?.[0]).toBe('Discard note?')
+    expect(alert.mock.calls[0]?.[3]).toEqual(
+      expect.objectContaining({ cancelable: true, onDismiss: expect.any(Function) }),
+    )
     expect(screen.getByTestId('bible-note-composer')).toBeTruthy()
     await act(async () => {
       discard?.onPress?.()
     })
     await waitFor(() => expect(screen.queryByTestId('bible-note-composer')).toBeNull())
+  })
+
+  it('clears discard confirm when Android dismisses the alert without a button', async () => {
+    signedInWithNotes()
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
+    render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
+    await selectAndSave()
+    fireEvent.changeText(screen.getByTestId('bible-note-text'), 'Keep me')
+    await user.press(screen.getByTestId('bible-note-cancel'))
+
+    await waitFor(() => expect(alert).toHaveBeenCalled())
+    const onDismiss = alert.mock.calls[0]?.[3]?.onDismiss
+    if (onDismiss === undefined) {
+      throw new Error('expected onDismiss on the discard confirm')
+    }
+
+    await act(async () => {
+      onDismiss()
+    })
+    expect(screen.getByTestId('bible-note-composer')).toBeTruthy()
+
+    alert.mockClear()
+    await user.press(screen.getByTestId('bible-note-cancel'))
+    await waitFor(() => expect(alert).toHaveBeenCalled())
+    expect(alert.mock.calls[0]?.[0]).toBe('Discard note?')
   })
 
   it('restores the action sheet when sign-in is declined', async () => {
