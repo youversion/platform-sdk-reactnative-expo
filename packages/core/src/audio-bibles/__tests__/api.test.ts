@@ -7,7 +7,12 @@ beforeEach(() => {
   global.fetch = mockFetch
 })
 
-function jsonResponse(body: unknown, status = 200): Response {
+type LastRequest = {
+  url: URL
+  init: RequestInit
+}
+
+function jsonResponse<Body>(body: Body, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
     statusText: String(status),
@@ -15,12 +20,12 @@ function jsonResponse(body: unknown, status = 200): Response {
   })
 }
 
-function lastRequest(): { url: URL; headers: Headers } {
+function lastRequest(): LastRequest {
   const call = mockFetch.mock.calls[0]
   if (call === undefined) {
     throw new Error('expected fetch to have been called')
   }
-  return { url: new URL(String(call[0])), headers: new Headers(call[1]?.headers) }
+  return { url: new URL(String(call[0])), init: call[1] ?? {} }
 }
 
 const recording = {
@@ -73,14 +78,15 @@ describe('createAudioBiblesApi', () => {
   it('sends Authorization when an access token is passed', async () => {
     mockFetch.mockResolvedValueOnce(jsonResponse(recording))
     await api().get('rec-1', 'user-token')
-    expect(lastRequest().headers.get('Authorization')).toBe('Bearer user-token')
+    expect(new Headers(lastRequest().init.headers).get('Authorization')).toBe('Bearer user-token')
   })
 
   it('works signed out with the app key and no Authorization header', async () => {
     mockFetch.mockResolvedValueOnce(jsonResponse(recording))
     await api().get('rec-1')
-    expect(lastRequest().headers.get('Authorization')).toBeNull()
-    expect(lastRequest().headers.get('X-YVP-App-Key')).toBe('appkey')
+    const { init } = lastRequest()
+    expect(new Headers(init.headers).get('Authorization')).toBeNull()
+    expect(new Headers(init.headers).get('X-YVP-App-Key')).toBe('appkey')
   })
 
   it('returns null for an unavailable chapter without a not-found error', async () => {

@@ -2,13 +2,7 @@
  * Interim copy of `platform-sdk-react` `AudioBiblesClient` (YPE-6941 / PR #529).
  * Delete this folder when `@youversion/platform-core` publishes `AudioBiblesClient`.
  */
-import {
-  getHttpStatus,
-  type ApiClient,
-  type BibleBook,
-  type BibleChapter,
-  type Collection,
-} from '@youversion/platform-core'
+import { getHttpStatus, type ApiClient, type Collection } from '@youversion/platform-core'
 import * as z from 'zod/mini'
 
 import {
@@ -24,8 +18,8 @@ import {
   type AudioBibleIndex,
   type GetAudioBiblesOptions,
 } from './schemas/audio-bible'
-import { BibleBookIdSchema, BibleBookSchema } from './schemas/book'
-import { BibleChapterSchema } from './schemas/chapter'
+import { BibleBookIdSchema, BibleBookSchema, type BibleBook } from './schemas/book'
+import { BibleChapterSchema, type BibleChapter } from './schemas/chapter'
 import { object } from './schemas/object'
 
 export type { GetAudioBiblesOptions }
@@ -100,12 +94,12 @@ export class AudioBiblesClient {
 
   async getBooks(audioBibleId: string, lat?: string): Promise<BibleBook[]> {
     const books = await this.getResource(BookCollectionSchema, audioBibleId, ['books'], lat)
-    return books.data as BibleBook[]
+    return books.data
   }
 
   async getBook(audioBibleId: string, bookId: string, lat?: string): Promise<BibleBook> {
     const book = BibleBookIdSchema.parse(bookId)
-    return this.getResource(BibleBookSchema, audioBibleId, ['books', book], lat) as Promise<BibleBook>
+    return this.getResource(BibleBookSchema, audioBibleId, ['books', book], lat)
   }
 
   async getChapters(
