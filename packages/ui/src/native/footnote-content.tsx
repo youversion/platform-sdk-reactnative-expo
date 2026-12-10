@@ -137,6 +137,7 @@ function FootnoteBody({
                 fontSize={fontSize}
                 lineHeight={lineHeight}
                 color={foreground}
+                wordsOfJesus={tokens.wj}
                 muted={muted}
                 flow={flow}
                 mark={mark}
@@ -176,6 +177,7 @@ function FootnoteBody({
                     fontSize={fontSize}
                     lineHeight={lineHeight}
                     color={foreground}
+                    wordsOfJesus={foreground}
                     muted={muted}
                     flow={flow}
                     mark={mark}
@@ -196,6 +198,7 @@ function ParagraphText({
   fontSize,
   lineHeight,
   color,
+  wordsOfJesus,
   muted,
   flow,
   mark,
@@ -205,6 +208,7 @@ function ParagraphText({
   fontSize: number
   lineHeight: number
   color: string
+  wordsOfJesus: string
   muted: string
   flow: TextStyle
   mark: string
@@ -216,7 +220,6 @@ function ParagraphText({
     >
       {mark}
       {runs.map((run, index) => {
-        // The scripture character styles; Swift's sheet paints words of Jesus in the text color.
         const chars = resolveChars(run.classes)
         const face = faceFor(chars.weight ?? 400, slantOf(chars.italic ?? false))
         if (chars.raised) {
@@ -235,7 +238,12 @@ function ParagraphText({
           <Text
             key={index}
             allowFontScaling={false}
-            style={{ ...face, color, fontSize: size, lineHeight }}
+            style={{
+              ...face,
+              color: chars.wordsOfJesus ? wordsOfJesus : color,
+              fontSize: size,
+              lineHeight,
+            }}
           >
             {chars.smallCaps ? smallCaps(run.text, size) : run.text}
           </Text>
