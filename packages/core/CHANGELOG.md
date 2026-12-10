@@ -1,5 +1,23 @@
 # @youversion/platform-react-native-expo-core
 
+## 2.6.0
+
+### Minor Changes
+
+- d0eeb16: Sign in with the `read_notes` and `write_notes` scopes, then list, read, create, update, and delete your notes with `useNotes`.
+
+  A list page skips notes the SDK cannot read and keeps the rest of the page and its `next_page_token`. A note with an unreadable `passage` is kept without its passage.
+
+  If your app sets version filters directly on `YouVersionPlatformConfiguration` from `@youversion/platform-core`, notes calls that name a Bible version check those filters first. They reject a blocked version before sending the request. Filters passed to `YouVersionProvider` do not affect notes.
+
+- d0eeb16: `signIn` accepts extra OAuth scopes and merges them with the scopes already configured. Every `signIn` also requests `read_notes` and `write_notes` (including Reader and host sign-in). Defaults include those scopes. `useYVAuth()` exposes `grantedScopes` and `invalidateGrantedScopes` (used after a notes 401/403).
+- d0eeb16: `BibleReader` marks verses that carry the signed-in user's notes (needs `read_notes`). Tap a marker to open the note composer with a Previously Saved list of every note on that verse. `BibleTextView` takes `onNoteIndicatorPress` to draw the same markers and receive the tapped verse with its notes. Core exports `onNotesChanged`, raised after a `useNotes` create, update, or delete; `useHighlights` re-fetches on it so a colored note repaints its highlight.
+
+### Patch Changes
+
+- 2dcd414: Share one in-flight Bible content request per path, so overlapping reads of the same version do not hit the network twice before the response is stored.
+- d0eeb16: Update `@youversion/platform-core` and `@youversion/platform-react-ui` to 3.2.0. `useNotes().create` now accepts empty `content` when the note has a `passage`, so Save on a selection with no text sends the passage without note text. The Platform API does not accept that yet: it returns HTTP 400 until a server fix ships, and the composer shows its generic error.
+
 ## 2.5.0
 
 ### Minor Changes

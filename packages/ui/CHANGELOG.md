@@ -1,5 +1,35 @@
 # @youversion/platform-react-native-expo-ui
 
+## 2.6.0
+
+### Minor Changes
+
+- d0eeb16: `BibleReader` lets the signed-in user edit and delete saved notes from the Previously Saved list. Tapping a saved note loads its text, visibility, and color into the composer, and Cancel returns the composer to a new note. Save stays disabled until a field changes, and it sends only the changed fields; removing the color clears it. Swipe a saved note to reveal Delete, which asks for confirmation first. Both need `write_notes` and ask to sign in when it is missing. A successful change reloads the notes, markers, and chapter highlights. With the keyboard up, the note sheets keep Save in reach: the note field and saved list shrink, and the sheet scrolls when it still does not fit.
+- d0eeb16: The Reader's verse action sheet shows a round badge on Save with the number of saved notes on the selected verses. A note across several selected verses counts once. Counts above 99 read `99+`, and Save's screen reader label includes the count.
+- d0eeb16: `BibleReader` takes `verseActions` to order, omit, or add buttons on the verse action sheet. A custom action has its own label and icon, and it receives the selected verses as merged ranges after the sheet closes. `BibleTextView` takes `verseIndicatorStyle` and `onVerseIndicatorPress` to put a tappable marker on a verse number. Without `verseActions`, the reader works as before except verse numbers use the theme's `mutedForeground` (Figma Reader spec) instead of ink at 50% opacity, and the verse action sheet scrolls highlight swatches, Copy, and Share together in one row.
+- d0eeb16: The verse action sheet includes Save. It opens a composer for the selected passage, including a passage with gaps. Leave `'save'` out of `verseActions` to omit it.
+- d0eeb16: `BibleReader` marks verses that carry the signed-in user's notes (needs `read_notes`). Tap a marker to open the note composer with a Previously Saved list of every note on that verse. `BibleTextView` takes `onNoteIndicatorPress` to draw the same markers and receive the tapped verse with its notes. Core exports `onNotesChanged`, raised after a `useNotes` create, update, or delete; `useHighlights` re-fetches on it so a colored note repaints its highlight.
+
+### Patch Changes
+
+- d0eeb16: Require `@gorhom/bottom-sheet` 5.2.14 or later. In 5.2.13, dragging a sheet while the keyboard is open crashes the app. The update is JavaScript only, so you do not need a native rebuild.
+- d0eeb16: Update `@youversion/platform-core` and `@youversion/platform-react-ui` to 3.2.0. `useNotes().create` now accepts empty `content` when the note has a `passage`, so Save on a selection with no text sends the passage without note text. The Platform API does not accept that yet: it returns HTTP 400 until a server fix ships, and the composer shows its generic error.
+- ce161c2: Reader toolbar truncates book and version labels in the middle so the chapter number stays visible, uses Swift's label size, spacing, version capsule width, and search icon weight, with white capsules and a softer shadow from the Figma design.
+- e0636a5: Sync localization from platform-localization (5f97d55): update 7 keys in en.
+- 36a3601: Sync localization from platform-localization (9f544c8): update 2 keys in en.
+- e375137: Sync localization from platform-localization (a8d473b): update 1 keys in en.
+- 45a1cdf: Sync localization from platform-localization (e1ea8f3): add Japanese (ja); update 293 keys in af, ar, cs, cy, de, en, es, fi, fr, hu, ig, it, ko, nl, no, pt, ro, ru, sr, sv, tr, uk, vi, zh.
+- 1a43812: Align native scripture `imt4`, `io4`, and blank `b` stanza breaks with Phase 3 typography (YPE-6341).
+- 14fa8b4: Keep highlight fills on the dimmed outgoing passage while the next chapter or reference loads (YPE-6539).
+- 2dcd414: Show the Bible version's copyright under the verse on every `VerseOfTheDay` card, and honor `scriptureDirection` for the verse and that line (YPE-6849).
+- 518df2d: Paint the words of Jesus in the footnote sheet's verse in the reader's words-of-Jesus red, matching Swift. Footnote notes keep the text color (YPE-6967).
+- Updated dependencies [2dcd414]
+- Updated dependencies [d0eeb16]
+- Updated dependencies [d0eeb16]
+- Updated dependencies [d0eeb16]
+- Updated dependencies [d0eeb16]
+  - @youversion/platform-react-native-expo-core@2.6.0
+
 ## 2.5.0
 
 ### Minor Changes
