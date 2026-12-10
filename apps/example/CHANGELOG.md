@@ -1,5 +1,31 @@
 # example
 
+## 1.0.16
+
+### Patch Changes
+
+- Updated dependencies [2dcd414]
+- Updated dependencies [d0eeb16]
+- Updated dependencies [d0eeb16]
+- Updated dependencies [d0eeb16]
+- Updated dependencies [ce161c2]
+- Updated dependencies [d0eeb16]
+- Updated dependencies [e0636a5]
+- Updated dependencies [36a3601]
+- Updated dependencies [e375137]
+- Updated dependencies [45a1cdf]
+- Updated dependencies [d0eeb16]
+- Updated dependencies [1a43812]
+- Updated dependencies [14fa8b4]
+- Updated dependencies [d0eeb16]
+- Updated dependencies [d0eeb16]
+- Updated dependencies [d0eeb16]
+- Updated dependencies [d0eeb16]
+- Updated dependencies [2dcd414]
+- Updated dependencies [518df2d]
+  - @youversion/platform-react-native-expo-core@2.6.0
+  - @youversion/platform-react-native-expo-ui@2.6.0
+
 ## 1.0.15
 
 ### Patch Changes
