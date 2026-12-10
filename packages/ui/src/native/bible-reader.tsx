@@ -647,7 +647,15 @@ export function BibleReader({
 
   // True from the verse sheet opening until its close animation ends.
   const verseSheetShownRef = useRef(false)
-  const handleVerseSheetClosed = useCallback(() => {
+  const pendingHandoffTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const clearPendingHandoffTimer = useCallback(() => {
+    if (pendingHandoffTimerRef.current !== null) {
+      clearTimeout(pendingHandoffTimerRef.current)
+      pendingHandoffTimerRef.current = null
+    }
+  }, [])
+  const releasePendingVerseSheetHandoff = useCallback(() => {
+    clearPendingHandoffTimer()
     verseSheetShownRef.current = false
     const save = pendingSaveRef.current
     if (save !== null) {
@@ -665,7 +673,9 @@ export function BibleReader({
       return
     }
     const pending = pendingCustomActionRef.current
-    if (pending === null) return
+    if (pending === null) {
+      return
+    }
     pendingCustomActionRef.current = null
     const { action, ranges } = pending
     void (async () => {
@@ -675,7 +685,26 @@ export function BibleReader({
         console.error(`BibleReader verse action "${action.id}" failed:`, error)
       }
     })()
-  }, [])
+  }, [clearPendingHandoffTimer])
+  const schedulePendingHandoffFallback = useCallback(() => {
+    clearPendingHandoffTimer()
+    pendingHandoffTimerRef.current = setTimeout(() => {
+      pendingHandoffTimerRef.current = null
+      if (pendingSaveRef.current !== null || pendingCustomActionRef.current !== null) {
+        releasePendingVerseSheetHandoff()
+      }
+    }, 500)
+  }, [clearPendingHandoffTimer, releasePendingVerseSheetHandoff])
+  const handleVerseSheetClosed = useCallback(() => {
+    releasePendingVerseSheetHandoff()
+  }, [releasePendingVerseSheetHandoff])
+
+  useEffect(() => {
+    pendingSaveRef.current = null
+    pendingCustomActionRef.current = null
+    verseSheetShownRef.current = false
+    clearPendingHandoffTimer()
+  }, [appliedVersionId, appliedBook, appliedChapter, clearPendingHandoffTimer])
 
   const applyHighlight = highlightPermissionFlow.apply
   const authGate = resolveAuthGate(auth)
@@ -948,6 +977,7 @@ export function BibleReader({
       title: selection.reference,
       verses: selection.verses,
     }
+    schedulePendingHandoffFallback()
     closeVerseActions()
   }
 
@@ -982,6 +1012,7 @@ export function BibleReader({
     // the composer opens once the verse sheet has closed.
     if (verseSheetShownRef.current) {
       pendingSaveRef.current = input
+      schedulePendingHandoffFallback()
       if (verseSheetOpen) {
         closeVerseActions()
       }

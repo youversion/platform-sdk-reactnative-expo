@@ -22,6 +22,7 @@ describe('relativeAge', () => {
     ['es', 'hace 3 horas'],
     ['no', '3 timer siden'],
     ['zh', '3 小時前'],
+    ['ja', '3時間前'],
     ['sr', 'pre 3 sata'],
     ['ig', '3 hours ago'],
   ])('formats in the %s locale', (locale, label) => {

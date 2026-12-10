@@ -11,6 +11,7 @@ import { fi } from 'date-fns/locale/fi'
 import { fr } from 'date-fns/locale/fr'
 import { hu } from 'date-fns/locale/hu'
 import { it } from 'date-fns/locale/it'
+import { ja } from 'date-fns/locale/ja'
 import { ko } from 'date-fns/locale/ko'
 import { nb } from 'date-fns/locale/nb'
 import { nl } from 'date-fns/locale/nl'
@@ -40,6 +41,7 @@ const DATE_LOCALES = new Map(
     fr,
     hu,
     it,
+    ja,
     ko,
     nl,
     no: nb,

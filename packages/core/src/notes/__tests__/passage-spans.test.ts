@@ -32,5 +32,6 @@ describe('passageSpansInChapter', () => {
     expect(passageSpansInChapter('JHN.3.abc', 'JHN', 3)).toBeNull()
     expect(passageSpansInChapter('JHN.3.1-2-3', 'JHN', 3)).toBeNull()
     expect(passageSpansInChapter('GEN.x', 'JHN', 3)).toEqual([])
+    expect(passageSpansInChapter('JHN.-JHN.3.5', 'JHN', 3)).toBeNull()
   })
 })

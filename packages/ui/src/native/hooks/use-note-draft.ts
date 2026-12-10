@@ -180,12 +180,6 @@ export function useNoteDraft(options: {
     }
   }, [scope, send])
 
-  useEffect(() => {
-    if (flow.status !== 'needs-auth' || flow.attemptId !== '' || gate !== 'ready' || hasWriteNotes) {
-      return
-    }
-    void runSignIn()
-  }, [flow, gate, hasWriteNotes, runSignIn])
 
   const saveError = flow.status === 'composing' && flow.saveError
   const confirmDiscard = flow.status === 'composing' && flow.confirmDiscard
@@ -355,7 +349,9 @@ export function useNoteDraft(options: {
 
   const draft: NoteDraft | null = flow.status === 'idle' ? null : flow.draft
   const signInPromptOpen =
-    flow.status === 'needs-auth' && flow.attemptId === '' && gate === 'signed-out'
+    flow.status === 'needs-auth' &&
+    flow.attemptId === '' &&
+    (gate === 'signed-out' || (gate === 'ready' && !hasWriteNotes))
 
   return {
     draft,

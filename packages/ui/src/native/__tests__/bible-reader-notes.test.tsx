@@ -397,8 +397,11 @@ describe('BibleReader notes composer', () => {
     await waitFor(() => expect(createNote).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(auth.invalidateGrantedScopes).toHaveBeenCalledTimes(1))
     expect(alert.mock.calls.some((call) => call[0] === 'Error')).toBe(false)
+    expect(signIn).not.toHaveBeenCalled()
 
     view.rerender(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />)
+    await screen.findByTestId('sign-in-with-youversion-sheet')
+    await user.press(screen.getByTestId('sign-in-with-youversion-confirm'))
     await waitFor(() => expect(signIn).toHaveBeenCalled())
   })
 
@@ -785,6 +788,8 @@ describe('BibleReader saved notes', () => {
 
     await user.type(screen.getByTestId('bible-note-text'), 'Keep me')
     await user.press(screen.getByTestId('bible-note-save'))
+    await screen.findByTestId('sign-in-with-youversion-sheet')
+    await user.press(screen.getByTestId('sign-in-with-youversion-confirm'))
     await waitFor(() =>
       expect(signIn).toHaveBeenCalledWith({ scopes: ['read_notes', 'write_notes'] }),
     )

@@ -98,6 +98,27 @@ describe('notes changes', () => {
     expect(seen).toEqual([])
   })
 
+  it('treats passage updates on colored notes as affecting highlights', async () => {
+    const moved: Note = {
+      ...coloredNote,
+      passage: { version_id: 111, passage_id: 'JHN.3.17' },
+    }
+    const inner: NotesApi = {
+      ...fakeApi(),
+      update: jest.fn(async () => moved),
+    }
+    await withNotesChanges(inner).update('token', 'note-color', {
+      passage: { version_id: 111, passage_id: 'JHN.3.17' },
+    })
+    expect(seen).toContainEqual({
+      type: 'update',
+      noteId: 'note-color',
+      passage: moved.passage,
+      affectsHighlights: true,
+      userId: null,
+    })
+  })
+
   it('stamps the account captured when the write starts', async () => {
     let current = 'account-a'
     let resolveCreate!: (value: Note) => void

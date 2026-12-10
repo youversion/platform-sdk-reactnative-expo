@@ -15,7 +15,13 @@ function parsePoint(text: string, fallback: Point | null): Point | null {
   }
   const [book, chapterText, verseText] = parts
   const chapter = Number(chapterText)
-  if (book === undefined || book.length === 0 || !Number.isInteger(chapter) || parts.length > 3) {
+  if (
+    book === undefined ||
+    book.length === 0 ||
+    !Number.isInteger(chapter) ||
+    chapter <= 0 ||
+    parts.length > 3
+  ) {
     return null
   }
   if (verseText === undefined) {

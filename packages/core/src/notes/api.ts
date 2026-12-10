@@ -88,9 +88,10 @@ export function withNotesChanges(api: NotesApi, getUserId?: () => string | null)
         type: 'update',
         noteId,
         passage: note.passage ?? null,
-        // Only a color field can recolor or clear a highlight. Content, title,
-        // status, and the rest leave paint alone.
-        affectsHighlights: Object.hasOwn(data, 'color'),
+        // Color edits recolor paint; passage moves or clears on a colored note do too.
+        affectsHighlights:
+          Object.hasOwn(data, 'color') ||
+          (Object.hasOwn(data, 'passage') && note.color != null),
         userId,
       })
       return note
