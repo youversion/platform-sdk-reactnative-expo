@@ -169,8 +169,29 @@ function listChangedLocaleJsonFiles(baseRef) {
     .filter((path) => LOCALE_JSON_PATTERN.test(path))
 }
 
+/** @returns {string} */
+function resolvePullRequestBaseRef() {
+  if (process.env.GITHUB_BASE_REF) {
+    return process.env.GITHUB_BASE_REF
+  }
+
+  const eventPath = process.env.GITHUB_EVENT_PATH
+  if (eventPath) {
+    try {
+      const event = JSON.parse(readFileSync(eventPath, 'utf8'))
+      if (event.pull_request?.base?.ref) {
+        return event.pull_request.base.ref
+      }
+    } catch {
+      // Fall through to main below when the event file is missing or malformed.
+    }
+  }
+
+  return 'main'
+}
+
 function checkGuard() {
-  const baseRef = process.env.GITHUB_BASE_REF || 'main'
+  const baseRef = resolvePullRequestBaseRef()
   const changedLocaleJson = listChangedLocaleJsonFiles(baseRef)
 
   if (changedLocaleJson.length === 0) {
