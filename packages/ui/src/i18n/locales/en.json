@@ -121,8 +121,6 @@
   "audio.dramatizedNarrator": "{{narrator}} (Dramatized)",
   "audio.verseIndicator": "Verse {{verse}}",
   "audio.versesIndicator": "Verses {{verses}}",
-  "audio.play": "Play",
-  "audio.pause": "Pause",
   "notesCount": "Notes: {{count}}",
   "notesDeletePermanentMessage": "This note will be permanently deleted.",
   "notesEdit": "Edit"
