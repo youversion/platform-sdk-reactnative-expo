@@ -122,5 +122,6 @@
   "audio.verseIndicator": "Verse {{verse}}",
   "audio.versesIndicator": "Verses {{verses}}",
   "notesCount": "Notes: {{count}}",
-  "notesDeletePermanentMessage": "This note will be permanently deleted."
+  "notesDeletePermanentMessage": "This note will be permanently deleted.",
+  "notesEdit": "Edit"
 }
