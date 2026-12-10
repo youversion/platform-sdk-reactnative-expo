@@ -2,7 +2,7 @@
 
 # @youversion/platform-react-native-expo-core
 
-Auth, highlights, search, images, verse of the day, and storage primitives for the YouVersion Platform React Native (Expo) SDK. It covers installation id, optional PKCE OAuth, token storage, Bible search, and the Bible highlights hooks.
+Auth, highlights, search, images, audio bibles, verse of the day, and storage primitives for the YouVersion Platform React Native (Expo) SDK. It covers installation id, optional PKCE OAuth, token storage, Bible search, and the Bible highlights hooks.
 
 ## When to use this package
 
@@ -16,6 +16,7 @@ Use `@youversion/platform-react-native-expo-core` when you need:
 - ✅ Bible search (`useSearch`, `useUnifiedSearch`) and `biblePassageAnchorFromPassageId` for turning a hit into a book, chapter, and verse
 - ✅ Paged image search (`useSearch().images`), image records (`useImages`), and Verse of the Day reads (`useVerseOfTheDay`)
 - ✅ Videos (`useVideos`), organization playlists (`usePlaylists`), and video search (`useSearch().videos`)
+- ✅ Audio Bible catalog and playable chapters (`useAudioBibles`) on the Platform beta routes
 
 ❌ Want ready-made Bible UI instead? Use [@youversion/platform-react-native-expo-ui](https://www.npmjs.com/package/@youversion/platform-react-native-expo-ui).
 

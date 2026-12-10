@@ -1,0 +1,109 @@
+import { createAudioBiblesApi } from '../api'
+
+const mockFetch: jest.MockedFunction<typeof fetch> = jest.fn()
+
+beforeEach(() => {
+  mockFetch.mockReset()
+  global.fetch = mockFetch
+})
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    statusText: String(status),
+    headers: { 'content-type': 'application/json' },
+  })
+}
+
+function lastRequest(): { url: URL; headers: Headers } {
+  const call = mockFetch.mock.calls[0]
+  if (call === undefined) {
+    throw new Error('expected fetch to have been called')
+  }
+  return { url: new URL(String(call[0])), headers: new Headers(call[1]?.headers) }
+}
+
+const recording = {
+  id: 'rec-1',
+  title: 'NIV',
+  dramatized: false,
+  has_timings: true,
+  copyright: null,
+  organization_id: null,
+  bible_ids: [111],
+  language_tag: 'en',
+}
+
+const playableChapter = {
+  id: '3',
+  passage_id: 'JHN.3',
+  duration_ms: 279_300,
+  playback_sources: [
+    { url: 'https://cdn.example.com/chapter.m3u8', format: 'hls' as const },
+    { url: 'https://cdn.example.com/chapter.mp3', format: 'mp3' as const },
+  ],
+  timings: [{ passage_id: 'JHN.3.1', start_ms: 0, end_ms: 6640 }],
+}
+
+const api = () =>
+  createAudioBiblesApi({
+    appKey: 'appkey',
+    apiHost: 'api.example.com',
+    installationId: 'inst-1',
+  })
+
+describe('createAudioBiblesApi', () => {
+  it('lists recordings on /v1-beta/audio-bibles and maps HTTP 204 to an empty page', async () => {
+    mockFetch.mockResolvedValueOnce(
+      jsonResponse({ data: [recording], next_page_token: null, total_size: 1 }),
+    )
+    const first = await api().list({ bible_id: 111 })
+    expect(first).toEqual({
+      ok: true,
+      value: { data: [recording], next_page_token: null, total_size: 1 },
+    })
+    expect(lastRequest().url.pathname).toBe('/v1-beta/audio-bibles')
+    expect(lastRequest().url.searchParams.get('bible_id')).toBe('111')
+
+    mockFetch.mockResolvedValueOnce(new Response(null, { status: 204 }))
+    const empty = await api().list({ bible_id: 999_999 })
+    expect(empty).toEqual({ ok: true, value: { data: [], next_page_token: null } })
+  })
+
+  it('sends Authorization when an access token is passed', async () => {
+    mockFetch.mockResolvedValueOnce(jsonResponse(recording))
+    await api().get('rec-1', 'user-token')
+    expect(lastRequest().headers.get('Authorization')).toBe('Bearer user-token')
+  })
+
+  it('works signed out with the app key and no Authorization header', async () => {
+    mockFetch.mockResolvedValueOnce(jsonResponse(recording))
+    await api().get('rec-1')
+    expect(lastRequest().headers.get('Authorization')).toBeNull()
+    expect(lastRequest().headers.get('X-YVP-App-Key')).toBe('appkey')
+  })
+
+  it('returns null for an unavailable chapter without a not-found error', async () => {
+    mockFetch.mockResolvedValueOnce(
+      new Response(JSON.stringify({ message: 'not found' }), { status: 404 }),
+    )
+    const result = await api().getChapter('rec-1', 'JHN', '99')
+    expect(result).toEqual({ ok: true, value: null })
+  })
+
+  it('returns playable chapter payload with sources and timings', async () => {
+    mockFetch.mockResolvedValueOnce(jsonResponse(playableChapter))
+    const result = await api().getChapter('rec-1', 'JHN', '3')
+    expect(result).toEqual({ ok: true, value: playableChapter })
+    expect(lastRequest().url.pathname).toBe('/v1-beta/audio-bibles/rec-1/books/JHN/chapters/3')
+  })
+
+  it('maps transport failures to transient errors', async () => {
+    mockFetch.mockRejectedValueOnce(new Error('offline'))
+    const result = await api().get('rec-1')
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.error.kind).toBe('transient')
+    }
+  })
+})

@@ -118,6 +118,19 @@ export type {
   YouVersionPlaylistPage,
 } from './playlists'
 
+export { useAudioBibles } from './audio-bibles'
+export type {
+  AudioBible,
+  AudioBibleChapter,
+  AudioBibleIndex,
+  AudioBiblePlaybackSource,
+  AudioBibleTiming,
+  AudioBiblesApiError,
+  AudioBiblesApiResult,
+  GetAudioBiblesOptions,
+  UseAudioBiblesResult,
+} from './audio-bibles'
+
 export { useVerseOfTheDay } from './verse-of-the-day'
 export type {
   UseVerseOfTheDayResult,
