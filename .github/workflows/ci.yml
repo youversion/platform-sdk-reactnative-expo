@@ -142,7 +142,7 @@ jobs:
       - name: Block hand-edited locale JSON
         env:
           GITHUB_ACTOR: ${{ github.actor }}
-          GITHUB_BASE_REF: ${{ github.base_ref }}
+          GITHUB_BASE_REF: ${{ github.event.pull_request.base.ref || github.base_ref }}
           PR_LABELS_JSON: ${{ toJson(github.event.pull_request.labels) }}
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: |
