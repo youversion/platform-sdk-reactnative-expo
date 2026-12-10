@@ -20,7 +20,7 @@ Use `@youversion/platform-react-native-expo-core` when you need:
 
 ❌ Want ready-made Bible UI instead? Use [@youversion/platform-react-native-expo-ui](https://www.npmjs.com/package/@youversion/platform-react-native-expo-ui).
 
-Install this package directly alongside the UI package. The UI package already depends on core, but a direct dependency is what lets TypeScript resolve the auth APIs, so add it any time your app touches auth. Import Bible components from the UI package. Import `useYVAuth`, `useSearch`, `useImages`, and `useVerseOfTheDay` from core.
+Install this package directly alongside the UI package. The UI package already depends on core, but a direct dependency is what lets TypeScript resolve the auth APIs, so add it any time your app touches auth. Import Bible components from the UI package. Import `useYVAuth`, `useSearch`, `useImages`, `useAudioBibles`, and `useVerseOfTheDay` from core.
 
 ## Install
 
@@ -313,6 +313,32 @@ function useFirstPlaylistVideo(organizationId: string) {
 ```
 
 `createVideosApi` and `createPlaylistsApi` are not package exports.
+
+### Audio Bibles
+
+`useAudioBibles()` returns `{ list, get, getIndex, getBooks, getBook, getChapters, getChapter }` for the current provider. Call it under `YouVersionProvider`. Each call returns `{ ok: true, value }` or `{ ok: false, error }`. Requests go to `/v1-beta/audio-bibles`. Catalog and playback work signed out with the app key. When the user is signed in, the hook sends the current access token as `Authorization: Bearer` for request telemetry only; it is not required to read audio.
+
+Recording ids and page tokens are opaque. Pass them back unchanged from the listing that returned them. `list(options?)` accepts `bible_id`, `language_ranges` (sent as normalized `language_ranges[]`), `page_size` (1 to 99), and `page_token`. HTTP 204 on the catalog maps to an empty page. `getChapter(audioBibleId, bookId, chapterId)` returns `{ ok: true, value: null }` when the chapter route responds with HTTP 404, including when no playable audio exists for that chapter. Other routes map HTTP 404 to `{ ok: false, error: { kind: 'not-found' } }`. Error kinds otherwise match Images.
+
+```tsx
+import { useAudioBibles } from '@youversion/platform-react-native-expo-core'
+
+function useEnglishRecordingForVersion(bibleId: number) {
+  const audio = useAudioBibles()
+
+  return async () => {
+    const catalog = await audio.list({ bible_id: bibleId, language_ranges: ['en'] })
+    if (!catalog.ok) return catalog.error
+
+    const recording = catalog.value.data[0]
+    if (recording === undefined) return null
+
+    return audio.getChapter(recording.id, 'JHN', '3')
+  }
+}
+```
+
+`createAudioBiblesApi` and the interim platform-core client are not package exports.
 
 ### Verse of the day
 

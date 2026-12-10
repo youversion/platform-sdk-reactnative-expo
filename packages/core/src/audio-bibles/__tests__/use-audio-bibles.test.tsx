@@ -1,0 +1,154 @@
+import { renderHook } from '@testing-library/react-native'
+import type { ReactNode } from 'react'
+
+import type { AuthContextValue } from '../../auth/auth-context'
+import type { HookOverrides } from '../../hook-overrides'
+import YouVersionProvider from '../../youversion-provider'
+import type { UseAudioBiblesResult } from '../use-audio-bibles'
+import { useAudioBibles } from '../use-audio-bibles'
+
+const mockFetch: jest.MockedFunction<typeof fetch> = jest.fn()
+
+beforeEach(() => {
+  mockFetch.mockReset()
+  global.fetch = mockFetch
+})
+
+function signedInAuth(overrides: Partial<AuthContextValue> = {}): AuthContextValue {
+  return {
+    isAuthenticated: true,
+    accessToken: 'user-token',
+    userInfo: { id: 'user-1' },
+    error: null,
+    signIn: jest.fn(async () => undefined),
+    signOut: jest.fn(async () => undefined),
+    refreshNow: jest.fn(async () => undefined),
+    getAccessToken: jest.fn(),
+    isLoading: false,
+    requestedPermissions: [],
+    grantedPermissions: null,
+    hasPermission: jest.fn(() => false),
+    invalidatePermissions: jest.fn(),
+    requestPermissions: jest.fn(),
+    ...overrides,
+  }
+}
+
+function Wrapper({
+  children,
+  hookOverrides,
+}: {
+  children: ReactNode
+  hookOverrides?: HookOverrides
+}) {
+  return (
+    <YouVersionProvider appKey="app-key" apiHost="api.example.com" hookOverrides={hookOverrides}>
+      {children}
+    </YouVersionProvider>
+  )
+}
+
+describe('useAudioBibles', () => {
+  it('throws when used outside YouVersionProvider', () => {
+    expect(() => renderHook(() => useAudioBibles())).toThrow(
+      /useYouVersion must be used inside of YouVersionProvider/,
+    )
+  })
+
+  it('sends Authorization when auth exposes an access token', async () => {
+    mockFetch.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          id: 'rec-1',
+          title: 'NIV',
+          dramatized: false,
+          has_timings: true,
+          copyright: null,
+          organization_id: null,
+          bible_ids: [111],
+          language_tag: 'en',
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    )
+
+    const { result } = renderHook(() => useAudioBibles(), {
+      wrapper: ({ children }) => (
+        <Wrapper hookOverrides={{ useYVAuth: signedInAuth() }}>{children}</Wrapper>
+      ),
+    })
+
+    await result.current.get('rec-1')
+
+    const headers = new Headers(mockFetch.mock.calls[0]?.[1]?.headers)
+    expect(headers.get('Authorization')).toBe('Bearer user-token')
+  })
+
+  it('works signed out without Authorization', async () => {
+    mockFetch.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          id: 'rec-1',
+          title: 'NIV',
+          dramatized: false,
+          has_timings: true,
+          copyright: null,
+          organization_id: null,
+          bible_ids: [111],
+          language_tag: 'en',
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    )
+
+    const { result } = renderHook(() => useAudioBibles(), {
+      wrapper: ({ children }) => <Wrapper hookOverrides={{ useYVAuth: null }}>{children}</Wrapper>,
+    })
+
+    await result.current.get('rec-1')
+
+    expect(new Headers(mockFetch.mock.calls[0]?.[1]?.headers).get('Authorization')).toBeNull()
+  })
+
+  it('returns the hookOverrides stub instead of calling fetch', async () => {
+    const stub: UseAudioBiblesResult = {
+      list: jest.fn(async () => ({ ok: true as const, value: { data: [], next_page_token: null } })),
+      get: jest.fn(async () => ({
+        ok: true as const,
+        value: {
+          id: 'stub',
+          title: 'stub',
+          dramatized: false,
+          has_timings: false,
+          copyright: null,
+          organization_id: null,
+          bible_ids: [],
+          language_tag: 'en',
+        },
+      })),
+      getIndex: jest.fn(async () => ({ ok: true as const, value: { books: [] } })),
+      getBooks: jest.fn(async () => ({ ok: true as const, value: [] })),
+      getBook: jest.fn(async () => ({
+        ok: true as const,
+        value: {
+          id: 'JHN' as const,
+          title: 'John',
+          full_title: 'John',
+          canon: 'new_testament' as const,
+        },
+      })),
+      getChapters: jest.fn(async () => ({ ok: true as const, value: [] })),
+      getChapter: jest.fn(async () => ({ ok: true as const, value: null })),
+    }
+
+    const { result } = renderHook(() => useAudioBibles(), {
+      wrapper: ({ children }) => (
+        <Wrapper hookOverrides={{ useAudioBibles: () => stub }}>{children}</Wrapper>
+      ),
+    })
+
+    expect(result.current).toBe(stub)
+    await result.current.list({ bible_id: 111 })
+    expect(mockFetch).not.toHaveBeenCalled()
+  })
+})

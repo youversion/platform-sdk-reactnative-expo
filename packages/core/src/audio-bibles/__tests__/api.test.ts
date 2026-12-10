@@ -112,4 +112,46 @@ describe('createAudioBiblesApi', () => {
       expect(result.error.kind).toBe('transient')
     }
   })
+
+  it('normalizes language_ranges[] on list', async () => {
+    mockFetch.mockResolvedValueOnce(
+      jsonResponse({ data: [recording], next_page_token: null, total_size: 1 }),
+    )
+
+    await api().list({ bible_id: 111, language_ranges: ['en-US', 'pt_BR'] })
+
+    expect(lastRequest().url.searchParams.getAll('language_ranges[]')).toEqual(['en-us', 'pt-br'])
+  })
+
+  it('maps invalid page_size and empty language_ranges to invalid-parameter without fetching', async () => {
+    const pageSizeZero = await api().list({ page_size: 0 })
+    expect(pageSizeZero.ok).toBe(false)
+    if (pageSizeZero.ok) return
+    expect(pageSizeZero.error.kind).toBe('invalid-parameter')
+
+    const emptyRanges = await api().list({ language_ranges: [] })
+    expect(emptyRanges.ok).toBe(false)
+    if (emptyRanges.ok) return
+    expect(emptyRanges.error.kind).toBe('invalid-parameter')
+
+    expect(mockFetch).not.toHaveBeenCalled()
+  })
+
+  it('maps 401 to auth and a bad list payload to transient', async () => {
+    mockFetch.mockResolvedValueOnce(new Response('', { status: 401, statusText: '401' }))
+    const unauthorized = await api().list({ bible_id: 111 })
+    expect(unauthorized.ok).toBe(false)
+    if (unauthorized.ok) return
+    expect(unauthorized.error).toMatchObject({ kind: 'auth', status: 401 })
+
+    mockFetch.mockResolvedValueOnce(
+      jsonResponse({ unexpected: true }),
+    )
+    const badPayload = await api().list({ bible_id: 111 })
+    expect(badPayload.ok).toBe(false)
+    if (badPayload.ok) return
+    expect(badPayload.error.kind).toBe('transient')
+    if (badPayload.error.kind !== 'transient') return
+    expect(badPayload.error.message.startsWith('Unexpected audio Bibles API response')).toBe(true)
+  })
 })
