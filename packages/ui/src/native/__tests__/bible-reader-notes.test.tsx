@@ -371,8 +371,8 @@ describe('BibleReader notes composer', () => {
     stop()
     const passage = { version_id: VERSION_ID, passage_id: 'JHN.1.1-2+JHN.1.4' }
     expect(changes).toEqual([
-      { type: 'create', noteId: 'note-1', passage, affectsHighlights: false },
-      { type: 'create', noteId: 'note-1', passage, affectsHighlights: true },
+      { type: 'create', noteId: 'note-1', passage, affectsHighlights: false, userId: 'user-1' },
+      { type: 'create', noteId: 'note-1', passage, affectsHighlights: true, userId: 'user-1' },
     ])
   })
 
