@@ -13,6 +13,7 @@ import fr from './fr.json'
 import hu from './hu.json'
 import ig from './ig.json'
 import it from './it.json'
+import ja from './ja.json'
 import ko from './ko.json'
 import nl from './nl.json'
 import no from './no.json'
@@ -47,6 +48,7 @@ const localeResources = {
   hu: hu,
   ig: ig,
   it: it,
+  ja: ja,
   ko: ko,
   nl: nl,
   no: no,

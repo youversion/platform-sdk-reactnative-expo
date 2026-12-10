@@ -44,7 +44,7 @@
   "noBibleSearchResults": "نأسف، لا توجد نتائج في الكتاب المقدس لهذا البحث.",
   "noChaptersAvailable": "لا توجد إصحاحات متاحة",
   "noVersionsFound": "لم يُعثر على إصدارات",
-  "ok": "موافق",
+  "ok": "حسناً",
   "offlineConnectionLostMessage": "نواجه صعوبات في اتصالك بالإنترنت.",
   "offlineDownloadAgreement": "تتطلب اتفاقيتنا مع ناشر هذا الإصدار من الكتاب المقدس مشاركة معلومات معينة معهم لتقديم هذا الإصدار للاستخدام دون اتصال. بالمتابعة، توافق على مشاركة معلوماتك والسماح للناشر بمراسلتك عبر البريد الإلكتروني.",
   "offlineDownloadTagline": "اقرأه في أي وقت وفي أي مكان—حتى دون اتصال",
@@ -84,5 +84,12 @@
   "footnoteAriaLabel": "حاشية",
   "increaseFontSizeAriaLabel": "تكبير حجم الخط",
   "interFontName": "إدخال",
-  "untitledSerifFontName": "Untitled Serif"
+  "untitledSerifFontName": "Untitled Serif",
+  "showMore": "المزيد",
+  "highlightBlue": "أزرق",
+  "highlightGreen": "أخضر",
+  "highlightOrange": "برتقالي",
+  "highlightPink": "وردي",
+  "highlightPurple": "بنفسجي",
+  "highlightYellow": "أصفر"
 }

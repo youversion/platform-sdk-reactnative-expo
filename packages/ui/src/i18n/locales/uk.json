@@ -84,5 +84,12 @@
   "footnoteAriaLabel": "Виноска",
   "increaseFontSizeAriaLabel": "Збільшити розмір шрифту",
   "interFontName": "Inter",
-  "untitledSerifFontName": "Untitled Serif"
+  "untitledSerifFontName": "Untitled Serif",
+  "showMore": "Більше",
+  "highlightBlue": "синій",
+  "highlightGreen": "зелений",
+  "highlightOrange": "помаранчевий",
+  "highlightPink": "рожевий",
+  "highlightPurple": "фіолетовий",
+  "highlightYellow": "жовтий"
 }
