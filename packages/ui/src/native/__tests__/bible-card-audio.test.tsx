@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import type { AudioBible, UseAudioBiblesResult } from '@youversion/platform-react-native-expo-core'
-import { Platform, StyleSheet, View } from 'react-native'
+import { isValidElement } from 'react'
+import { Platform, StyleSheet, View, type TextStyle } from 'react-native'
 
 import { defaultHookOverrides } from '../../test-utils/default-hook-overrides'
 import { resetImpls, setImpl } from '../../test-utils/install-test-impls'
@@ -418,12 +419,11 @@ function glyphSlotsAreOverlaid(): boolean {
     return false
   }
   return slots.every((slot) => {
-    if (typeof slot === 'string') {
+    if (!isValidElement(slot)) {
       return false
     }
-    const style = StyleSheet.flatten((slot as { props: { style?: unknown } }).props.style) as
-      | { position?: string; top?: number; left?: number }
-      | undefined
+    // SAFETY: StyleSheet.flatten returns the merged RN style object for this node.
+    const style = StyleSheet.flatten(slot.props.style) as TextStyle | undefined
     return style?.position === 'absolute' && style.top === 0 && style.left === 0
   })
 }
