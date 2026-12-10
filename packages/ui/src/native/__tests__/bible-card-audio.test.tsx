@@ -7,11 +7,10 @@ import { resetImpls, setImpl } from '../../test-utils/install-test-impls'
 import { installBibleContentFetch } from '../../test-utils/stub-bible-content-fetch'
 import { youVersionProviderWrapper } from '../../test-utils/youversion-provider-wrapper'
 import {
-  BIBLE_CARD_AUDIO_BUTTON_BACKGROUND,
   BIBLE_CARD_AUDIO_BUTTON_INK,
-  BIBLE_CARD_AUDIO_BUTTON_PLAYING_BACKGROUND,
   BIBLE_CARD_AUDIO_DEFAULT_DIAMETER,
   BIBLE_CARD_AUDIO_ICON_SIZE,
+  BIBLE_CARD_AUDIO_PICKER_ALIGNED_DIAMETER,
 } from '../../theme/bible-card-audio'
 import { getTokens } from '../../theme'
 import { palette } from '../../theme/palette'
@@ -42,9 +41,7 @@ function recording(id: string, versionId: number): AudioBible {
   }
 }
 
-function playableAudioBibles(
-  override: Partial<UseAudioBiblesResult> = {},
-): UseAudioBiblesResult {
+function playableAudioBibles(override: Partial<UseAudioBiblesResult> = {}): UseAudioBiblesResult {
   const unused = async () => ({
     ok: false as const,
     error: { kind: 'transient' as const, message: 'unused' },
@@ -116,15 +113,20 @@ describe('BibleCard audio', () => {
   })
 
   it('hides the button until a clip resolves', async () => {
-    let resolveChapter: (value: Awaited<ReturnType<UseAudioBiblesResult['getChapter']>>) => void =
-      () => {}
+    let resolveChapter: (
+      value: Awaited<ReturnType<UseAudioBiblesResult['getChapter']>>,
+    ) => void = () => {}
     const audio = playableAudioBibles({
       getChapter: () =>
         new Promise((resolve) => {
           resolveChapter = resolve
         }),
     })
-    await renderCard(<BibleCard reference="JHN.1.1" versionId={111} audioPlayback />, 'light', audio)
+    await renderCard(
+      <BibleCard reference="JHN.1.1" versionId={111} audioPlayback />,
+      'light',
+      audio,
+    )
     expect(screen.queryByTestId('bible-card-audio')).toBeNull()
 
     await act(async () => {
@@ -156,8 +158,9 @@ describe('BibleCard audio', () => {
   })
 
   it('ignores a stale lookup after the reference changes', async () => {
-    let resolveGenesis: (value: Awaited<ReturnType<UseAudioBiblesResult['getChapter']>>) => void =
-      () => {}
+    let resolveGenesis: (
+      value: Awaited<ReturnType<UseAudioBiblesResult['getChapter']>>,
+    ) => void = () => {}
     const audio = playableAudioBibles({
       getChapter: async (_id, bookId, chapterId) => {
         if (bookId === 'GEN') {
@@ -248,10 +251,11 @@ describe('BibleCard audio', () => {
     expect(StyleSheet.flatten(face.props.style)).toMatchObject({
       width: BIBLE_CARD_AUDIO_DEFAULT_DIAMETER,
       height: BIBLE_CARD_AUDIO_DEFAULT_DIAMETER,
-      backgroundColor: BIBLE_CARD_AUDIO_BUTTON_BACKGROUND.light,
+      backgroundColor: getTokens('light').muted,
     })
     expect(iconHasSize(BIBLE_CARD_AUDIO_ICON_SIZE)).toBe(true)
     expect(iconHasFill(BIBLE_CARD_AUDIO_BUTTON_INK)).toBe(true)
+    expect(glyphSlotsAreOverlaid()).toBe(true)
 
     const DarkWrapper = wrapperWithAudio('dark')
     rerender(
@@ -262,12 +266,23 @@ describe('BibleCard audio', () => {
     expect(
       StyleSheet.flatten((await screen.findByTestId('bible-card-audio-face')).props.style),
     ).toMatchObject({
-      backgroundColor: BIBLE_CARD_AUDIO_BUTTON_BACKGROUND.dark,
+      backgroundColor: getTokens('dark').muted,
     })
     expect(iconHasFill(getTokens('dark').foreground)).toBe(true)
   })
 
-  it('uses a muted face and white glyph in dark mode while playing', async () => {
+  it('keeps the idle face color while playing in light mode', async () => {
+    await renderCard(<BibleCard reference="JHN.1.1" versionId={111} audioPlayback />)
+    fireEvent.press(await screen.findByTestId('bible-card-audio'))
+    await act(async () => {})
+    expect(
+      StyleSheet.flatten(screen.getByTestId('bible-card-audio-face').props.style),
+    ).toMatchObject({
+      backgroundColor: getTokens('light').muted,
+    })
+  })
+
+  it('keeps a muted face and white glyph in dark mode while playing', async () => {
     await renderCard(
       <BibleCard reference="JHN.1.1" versionId={111} audioPlayback theme="dark" />,
       'dark',
@@ -277,20 +292,32 @@ describe('BibleCard audio', () => {
     expect(
       StyleSheet.flatten(screen.getByTestId('bible-card-audio-face').props.style),
     ).toMatchObject({
-      backgroundColor: BIBLE_CARD_AUDIO_BUTTON_PLAYING_BACKGROUND.dark,
+      backgroundColor: getTokens('dark').muted,
     })
     expect(iconHasFill(getTokens('dark').foreground)).toBe(true)
   })
 
-  it('uses a white face in light mode while playing', async () => {
-    await renderCard(<BibleCard reference="JHN.1.1" versionId={111} audioPlayback />)
-    fireEvent.press(await screen.findByTestId('bible-card-audio'))
-    await act(async () => {})
+  it('matches the version picker height when both are shown', async () => {
+    await renderCard(
+      <BibleCard reference="JHN.1.1" versionId={111} audioPlayback showVersionPicker />,
+    )
+    const face = await screen.findByTestId('bible-card-audio-face')
+    expect(StyleSheet.flatten(face.props.style)).toMatchObject({
+      width: BIBLE_CARD_AUDIO_PICKER_ALIGNED_DIAMETER,
+      height: BIBLE_CARD_AUDIO_PICKER_ALIGNED_DIAMETER,
+    })
+    fireEvent(screen.getByTestId('bible-card-version'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 45, height: 38 } },
+    })
     expect(
       StyleSheet.flatten(screen.getByTestId('bible-card-audio-face').props.style),
     ).toMatchObject({
-      backgroundColor: BIBLE_CARD_AUDIO_BUTTON_PLAYING_BACKGROUND.light,
+      width: 38,
+      height: 38,
     })
+    expect(
+      StyleSheet.flatten(screen.getByTestId('bible-card-audio-face').props.style).backgroundColor,
+    ).toBe(StyleSheet.flatten(screen.getByTestId('bible-card-version').props.style).backgroundColor)
   })
 
   it('uses a white icon on a themed host background by default', async () => {
@@ -379,6 +406,24 @@ function iconHasFill(color: string): boolean {
 }
 
 function iconHasSize(size: number): boolean {
-  return screen.getByTestId('bible-card-audio-icon').findAllByProps({ width: size, height: size })
-    .length > 0
+  return (
+    screen.getByTestId('bible-card-audio-icon').findAllByProps({ width: size, height: size })
+      .length > 0
+  )
+}
+
+function glyphSlotsAreOverlaid(): boolean {
+  const slots = screen.getByTestId('bible-card-audio-icon').children
+  if (slots.length !== 2) {
+    return false
+  }
+  return slots.every((slot) => {
+    if (typeof slot === 'string') {
+      return false
+    }
+    const style = StyleSheet.flatten((slot as { props: { style?: unknown } }).props.style) as
+      | { position?: string; top?: number; left?: number }
+      | undefined
+    return style?.position === 'absolute' && style.top === 0 && style.left === 0
+  })
 }

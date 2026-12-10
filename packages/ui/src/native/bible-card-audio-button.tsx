@@ -14,16 +14,13 @@ import { useSdkTranslation } from '../i18n/use-sdk-translation'
 import { useTheme, useTokens } from '../hooks'
 import type { Tokens } from '../theme'
 import {
-  BIBLE_CARD_AUDIO_BUTTON_BACKGROUND,
   BIBLE_CARD_AUDIO_BUTTON_INK,
-  BIBLE_CARD_AUDIO_BUTTON_PLAYING_BACKGROUND,
   BIBLE_CARD_AUDIO_BUTTON_THEMED_FOREGROUND,
   BIBLE_CARD_AUDIO_DEFAULT_DIAMETER,
   BIBLE_CARD_AUDIO_ICON_SIZE,
   BIBLE_CARD_AUDIO_PROGRESS_COLOR,
   BIBLE_CARD_AUDIO_TRACK_COLOR,
 } from '../theme/bible-card-audio'
-import { palette } from '../theme/palette'
 import { resolvePlayableClip, type AudioBiblesClipApi } from './bible-audio-source'
 import { getSharedBibleAudioPlayback } from './bible-audio-session'
 import type {
@@ -35,10 +32,14 @@ import type {
 import { PauseIcon } from './icons/pause-icon'
 import { PlayIcon } from './icons/play-icon'
 
-export { BIBLE_CARD_AUDIO_DEFAULT_DIAMETER } from '../theme/bible-card-audio'
+export {
+  BIBLE_CARD_AUDIO_DEFAULT_DIAMETER,
+  BIBLE_CARD_AUDIO_PICKER_ALIGNED_DIAMETER,
+} from '../theme/bible-card-audio'
 
 const RING_WIDTH = 2
 const MIN_HIT_SIZE = 44
+const ICON_CROSSFADE_MS = 350
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle)
 
@@ -77,15 +78,14 @@ export function BibleCardAudioButton({
     return null
   }
 
-  const isPlaying =
-    snapshot.status === 'playing' && snapshot.ownerId === ownerId
+  const isPlaying = snapshot.status === 'playing' && snapshot.ownerId === ownerId
   const progress = isPlaying ? snapshot.progress : null
-  const background = resolveButtonBackground(theme, isPlaying, options.buttonBackgroundColor)
+  const background = resolveButtonBackground(tokens, options.buttonBackgroundColor)
   const foreground = resolveButtonForeground(theme, options, tokens)
   const progressColor = options.progressColor ?? BIBLE_CARD_AUDIO_PROGRESS_COLOR
-  const progressTrackColor =
-    options.progressTrackColor ?? BIBLE_CARD_AUDIO_TRACK_COLOR[theme]
+  const progressTrackColor = options.progressTrackColor ?? BIBLE_CARD_AUDIO_TRACK_COLOR[theme]
   const percent = progress === null ? undefined : `${Math.round(progress * 100)}%`
+  const iconSize = iconSizeForDiameter(diameter)
 
   return (
     <Pressable
@@ -116,13 +116,12 @@ export function BibleCardAudioButton({
           },
         ]}
       >
-        <View testID="bible-card-audio-icon" collapsable={false}>
-          {isPlaying ? (
-            <PauseIcon color={foreground} size={BIBLE_CARD_AUDIO_ICON_SIZE} />
-          ) : (
-            <PlayIcon color={foreground} size={BIBLE_CARD_AUDIO_ICON_SIZE} />
-          )}
-        </View>
+        <PlayPauseGlyph
+          isPlaying={isPlaying}
+          color={foreground}
+          size={iconSize}
+          reduceMotion={reduceMotion}
+        />
         {progress === null ? null : (
           <ProgressRing
             progress={progress}
@@ -137,18 +136,15 @@ export function BibleCardAudioButton({
   )
 }
 
-function resolveButtonBackground(
-  theme: 'light' | 'dark',
-  isPlaying: boolean,
-  override: string | undefined,
-): string {
+function iconSizeForDiameter(diameter: number): number {
+  return (BIBLE_CARD_AUDIO_ICON_SIZE * diameter) / BIBLE_CARD_AUDIO_DEFAULT_DIAMETER
+}
+
+function resolveButtonBackground(tokens: Tokens, override: string | undefined): string {
   if (override !== undefined) {
     return override
   }
-  if (isPlaying) {
-    return BIBLE_CARD_AUDIO_BUTTON_PLAYING_BACKGROUND[theme]
-  }
-  return BIBLE_CARD_AUDIO_BUTTON_BACKGROUND[theme]
+  return tokens.muted
 }
 
 function resolveButtonForeground(
@@ -202,6 +198,62 @@ function useResolvedClip(
   }, [api, reference, versionId, bookId, chapter, verseStart, verseEnd])
 
   return clip
+}
+
+function PlayPauseGlyph({
+  isPlaying,
+  color,
+  size,
+  reduceMotion,
+}: {
+  isPlaying: boolean
+  color: string
+  size: number
+  reduceMotion: boolean
+}): ReactNode {
+  const playOpacity = useRef(new Animated.Value(isPlaying ? 0 : 1)).current
+  const pauseOpacity = useRef(
+    playOpacity.interpolate({
+      inputRange: [0, 1],
+      outputRange: [1, 0],
+    }),
+  ).current
+
+  useEffect(() => {
+    if (reduceMotion || process.env.JEST_WORKER_ID !== undefined) {
+      playOpacity.setValue(isPlaying ? 0 : 1)
+      return
+    }
+    const animation = Animated.timing(playOpacity, {
+      toValue: isPlaying ? 0 : 1,
+      duration: ICON_CROSSFADE_MS,
+      easing: Easing.inOut(Easing.ease),
+      useNativeDriver: true,
+    })
+    animation.start()
+    return () => {
+      animation.stop()
+    }
+  }, [isPlaying, playOpacity, reduceMotion])
+
+  return (
+    <View
+      testID="bible-card-audio-icon"
+      collapsable={false}
+      style={[styles.iconStack, { width: size, height: size }]}
+    >
+      <View pointerEvents="none" style={styles.glyphSlot}>
+        <Animated.View style={{ opacity: playOpacity }}>
+          <PlayIcon color={color} size={size} />
+        </Animated.View>
+      </View>
+      <View pointerEvents="none" style={styles.glyphSlot}>
+        <Animated.View style={{ opacity: pauseOpacity }}>
+          <PauseIcon color={color} size={size} />
+        </Animated.View>
+      </View>
+    </View>
+  )
 }
 
 function useReduceMotion(): boolean {
@@ -305,6 +357,19 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   face: {
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconStack: {
+    position: 'relative',
+  },
+  glyphSlot: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
     alignItems: 'center',
     justifyContent: 'center',
   },
