@@ -177,7 +177,6 @@ function FootnoteBody({
                     fontSize={fontSize}
                     lineHeight={lineHeight}
                     color={foreground}
-                    wordsOfJesus={foreground}
                     muted={muted}
                     flow={flow}
                     mark={mark}
@@ -208,7 +207,7 @@ function ParagraphText({
   fontSize: number
   lineHeight: number
   color: string
-  wordsOfJesus: string
+  wordsOfJesus?: string
   muted: string
   flow: TextStyle
   mark: string
@@ -240,7 +239,7 @@ function ParagraphText({
             allowFontScaling={false}
             style={{
               ...face,
-              color: chars.wordsOfJesus ? wordsOfJesus : color,
+              color: chars.wordsOfJesus ? (wordsOfJesus ?? color) : color,
               fontSize: size,
               lineHeight,
             }}
