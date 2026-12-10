@@ -209,14 +209,15 @@ export function useNoteEditor(options: { scope: HighlightScope }): NoteEditorCon
       if (!isLive(sessionRef, id)) {
         return
       }
-      stopSaving()
       const status = getHttpStatus(error)
       const active = sessionRef.current
       if ((status === 401 || status === 403) && active !== null && !active.authRetried) {
         setSession({ ...active, authRetried: true })
-        void reauthorize()
+        await reauthorize()
+        stopSaving()
         return
       }
+      stopSaving()
       showError()
     }
   }, [ensureWrite, reauthorize, setSession, showError, tokenFor])
@@ -281,7 +282,7 @@ export function useNoteEditor(options: { scope: HighlightScope }): NoteEditorCon
         const status = getHttpStatus(error)
         if ((status === 401 || status === 403) && !deleteAuthRetried.current.has(note.id)) {
           deleteAuthRetried.current.add(note.id)
-          void reauthorize()
+          await reauthorize()
         } else {
           showError()
         }
