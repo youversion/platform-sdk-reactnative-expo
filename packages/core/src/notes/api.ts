@@ -36,33 +36,40 @@ export type NotesApi = {
   ) => Promise<void>
 }
 
-export function createNotesApi(config: CreateNotesApiConfig): NotesApi {
+export function createNotesApi(
+  config: CreateNotesApiConfig,
+  getUserId?: () => string | null,
+): NotesApi {
   const client = new NotesClient(createApiClient(config))
-  return withNotesChanges({
-    list(accessToken, options) {
-      return client.getNotes(options, accessToken)
+  return withNotesChanges(
+    {
+      list(accessToken, options) {
+        return client.getNotes(options, accessToken)
+      },
+      get(accessToken, noteId) {
+        return client.getNote(noteId, accessToken)
+      },
+      create(accessToken, data) {
+        return client.createNote(data, accessToken)
+      },
+      update(accessToken, noteId, data) {
+        return client.updateNote(noteId, data, accessToken)
+      },
+      delete(accessToken, noteId) {
+        return client.deleteNote(noteId, accessToken)
+      },
     },
-    get(accessToken, noteId) {
-      return client.getNote(noteId, accessToken)
-    },
-    create(accessToken, data) {
-      return client.createNote(data, accessToken)
-    },
-    update(accessToken, noteId, data) {
-      return client.updateNote(noteId, data, accessToken)
-    },
-    delete(accessToken, noteId) {
-      return client.deleteNote(noteId, accessToken)
-    },
-  })
+    getUserId,
+  )
 }
 
 /** Wraps the mutations so each success raises {@link notifyNotesChanged}. */
-export function withNotesChanges(api: NotesApi): NotesApi {
+export function withNotesChanges(api: NotesApi, getUserId?: () => string | null): NotesApi {
   return {
     list: api.list,
     get: api.get,
     async create(accessToken, data) {
+      const userId = getUserId?.() ?? null
       const note = await api.create(accessToken, data)
       notifyNotesChanged({
         type: 'create',
@@ -70,10 +77,12 @@ export function withNotesChanges(api: NotesApi): NotesApi {
         passage: note.passage ?? null,
         // Only a colored note can add or recolor paint.
         affectsHighlights: note.color != null,
+        userId,
       })
       return note
     },
     async update(accessToken, noteId, data) {
+      const userId = getUserId?.() ?? null
       const note = await api.update(accessToken, noteId, data)
       notifyNotesChanged({
         type: 'update',
@@ -82,10 +91,12 @@ export function withNotesChanges(api: NotesApi): NotesApi {
         // Only a color field can recolor or clear a highlight. Content, title,
         // status, and the rest leave paint alone.
         affectsHighlights: Object.hasOwn(data, 'color'),
+        userId,
       })
       return note
     },
     async delete(accessToken, noteId, passage, color) {
+      const userId = getUserId?.() ?? null
       await api.delete(accessToken, noteId, passage, color)
       notifyNotesChanged({
         type: 'delete',
@@ -93,6 +104,7 @@ export function withNotesChanges(api: NotesApi): NotesApi {
         passage: passage ?? null,
         // Unknown color stays true so a host that omits it still refreshes paint.
         affectsHighlights: color === undefined || color != null,
+        userId,
       })
     },
   }

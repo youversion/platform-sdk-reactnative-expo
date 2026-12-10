@@ -47,13 +47,13 @@ describe('notes changes', () => {
     await api.delete('token', 'note-5')
     expect(inner.delete).toHaveBeenCalledWith('token', 'note-3', passage, '44aa44')
     expect(seen).toEqual([
-      { type: 'create', noteId: 'note-1', passage, affectsHighlights: false },
-      { type: 'create', noteId: 'note-color', passage, affectsHighlights: true },
-      { type: 'update', noteId: 'note-2', passage, affectsHighlights: true },
-      { type: 'update', noteId: 'note-2', passage, affectsHighlights: false },
-      { type: 'delete', noteId: 'note-3', passage, affectsHighlights: true },
-      { type: 'delete', noteId: 'note-4', passage, affectsHighlights: false },
-      { type: 'delete', noteId: 'note-5', passage: null, affectsHighlights: true },
+      { type: 'create', noteId: 'note-1', passage, affectsHighlights: false, userId: null },
+      { type: 'create', noteId: 'note-color', passage, affectsHighlights: true, userId: null },
+      { type: 'update', noteId: 'note-2', passage, affectsHighlights: true, userId: null },
+      { type: 'update', noteId: 'note-2', passage, affectsHighlights: false, userId: null },
+      { type: 'delete', noteId: 'note-3', passage, affectsHighlights: true, userId: null },
+      { type: 'delete', noteId: 'note-4', passage, affectsHighlights: false, userId: null },
+      { type: 'delete', noteId: 'note-5', passage: null, affectsHighlights: true, userId: null },
     ])
   })
 
@@ -80,7 +80,9 @@ describe('notes changes', () => {
       await expect(
         withNotesChanges(fakeApi()).create('token', { request_id: 'r', content: '', status: 'private' }),
       ).resolves.toEqual(note)
-      expect(after).toEqual([{ type: 'create', noteId: 'note-1', passage, affectsHighlights: false }])
+      expect(after).toEqual([
+        { type: 'create', noteId: 'note-1', passage, affectsHighlights: false, userId: null },
+      ])
       expect(logged).toHaveBeenCalledWith(expect.stringContaining('onNotesChanged'), hostBug)
 
       stopThrowing()
@@ -94,5 +96,36 @@ describe('notes changes', () => {
     stop()
     await withNotesChanges(fakeApi()).delete('token', 'note-1')
     expect(seen).toEqual([])
+  })
+
+  it('stamps the account captured when the write starts', async () => {
+    let current = 'account-a'
+    let resolveCreate!: (value: Note) => void
+    const inner: NotesApi = {
+      ...fakeApi(),
+      create: () =>
+        new Promise((resolve) => {
+          resolveCreate = resolve
+        }),
+    }
+    const api = withNotesChanges(inner, () => current)
+    const pending = api.create('token', {
+      request_id: 'r',
+      content: '',
+      status: 'private',
+      color: '44aa44',
+    })
+    current = 'account-b'
+    resolveCreate(coloredNote)
+    await pending
+    expect(seen).toEqual([
+      {
+        type: 'create',
+        noteId: 'note-color',
+        passage,
+        affectsHighlights: true,
+        userId: 'account-a',
+      },
+    ])
   })
 })

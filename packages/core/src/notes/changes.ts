@@ -17,6 +17,12 @@ export type NotesChange = {
    * write is not wiped by a stale GET.
    */
   affectsHighlights: boolean
+  /**
+   * Account that started the write. Captured before the request so a finish
+   * after sign-out or account switch does not clear another session's
+   * highlight reconciliation.
+   */
+  userId: string | null
 }
 
 export type NotesChangeListener = (change: NotesChange) => void

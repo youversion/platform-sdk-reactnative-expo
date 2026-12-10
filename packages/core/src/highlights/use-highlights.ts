@@ -553,9 +553,11 @@ function useHighlightsImplementation(
     if (!live) {
       return
     }
-    return onNotesChanged(({ passage, affectsHighlights }) => {
-      if (affectsHighlights) {
+    return onNotesChanged(({ passage, affectsHighlights, userId: changeUserId }) => {
+      if (affectsHighlights && changeUserId === identityRef.current.userId) {
         // The note may have recolored a verse a confirmed write still waits on.
+        // Skip when the write started under another account — a finish after
+        // switch must not drop this session's reconciliation protection.
         setState((current) =>
           forgetConfirmed(current, noteVersesInScope(passage, scope, current.reconcile.keys())),
         )

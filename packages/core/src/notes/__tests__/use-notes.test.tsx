@@ -159,6 +159,8 @@ describe('useNotes', () => {
     stop()
 
     expect(stub.create).toHaveBeenCalled()
-    expect(seen).toEqual([{ type: 'create', noteId: 'stub', passage: null, affectsHighlights: false }])
+    expect(seen).toEqual([
+      { type: 'create', noteId: 'stub', passage: null, affectsHighlights: false, userId: null },
+    ])
   })
 })
