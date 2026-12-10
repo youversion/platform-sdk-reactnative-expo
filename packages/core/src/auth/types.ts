@@ -1,5 +1,10 @@
 import type { DefaultScope } from './constants'
 
+/**
+ * OAuth scopes for the authorize `scope` param.
+ * `read_notes` and `write_notes` are defaults and are always merged into `signIn`.
+ * They are not data-exchange permissions.
+ */
 export type AuthScope = DefaultScope
 
 /** The permissions this SDK version knows about. See {@link AuthPermission}. */

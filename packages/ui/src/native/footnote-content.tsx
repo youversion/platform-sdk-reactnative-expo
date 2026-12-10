@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Text } from '../components/ui'
 import { ThemeContext, useTokens } from '../hooks'
 import { footnoteMarker } from '../lib/footnote-html'
+import { SHEET_HANDLE_HEIGHT } from '../lib/native-sheet-theme'
 import { READER_LINE_SPACING } from '../stores/types/reader-line-spacing'
 import { sansFace, type FontFace } from '../theme/fonts'
 import { useSerifFace, type SerifFaceFor } from '../theme/use-fonts'
@@ -39,9 +40,6 @@ const DEFAULT_FONT_SIZE = 16
 // YouVersionFonts.labelSmall: system 11 medium.
 const LABEL_FONT_SIZE = 11
 const SUP_RAISE_EM = 0.5
-// Gorhom's default handle. NativeSheet draws the bottom safe area under the
-// content, so this height plus both insets is the space the sheet cannot use.
-const SHEET_HANDLE_HEIGHT = 24
 
 export default function FootnoteContent({
   data,
@@ -82,6 +80,7 @@ function FootnoteBody({
   const { height: windowHeight } = useWindowDimensions()
   const { top, bottom } = useSafeAreaInsets()
   const topGap = Math.max(top, Platform.OS === 'android' ? (StatusBar.currentHeight ?? 0) : 0)
+  // NativeSheet draws the bottom safe area under the content, so the handle plus both insets is the space the sheet cannot use.
   const maxHeight = Math.max(0, windowHeight - topGap - bottom - SHEET_HANDLE_HEIGHT)
   const showVerse = data.verseHtml.length > 0
   let heading = data.verseNum

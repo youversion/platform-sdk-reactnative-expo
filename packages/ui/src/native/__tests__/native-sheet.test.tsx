@@ -3,7 +3,13 @@ import type { ReactNode } from 'react'
 import { Platform, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 
-import { latestBottomSheetProps, resetLatestBottomSheetProps } from '../../../jest.gorhom-mock'
+import {
+  latestBottomSheetProps,
+  completePendingClose,
+  resetLatestBottomSheetProps,
+  setDeferCloseCompletion,
+  setDeferOpenCompletion,
+} from '../../../jest.gorhom-mock'
 import {
   mockWindowDimensions,
   resetMockWindowDimensions,
@@ -55,16 +61,18 @@ function TwoSheetHarness({
   isOpenB,
   onCloseA,
   onCloseB,
+  dismissibleA = true,
 }: {
   isOpenA: boolean
   isOpenB: boolean
   onCloseA: () => void
   onCloseB: () => void
+  dismissibleA?: boolean
 }) {
   return (
     <SheetProvider>
       <View>
-        <NativeSheet isOpen={isOpenA} onClose={onCloseA}>
+        <NativeSheet isOpen={isOpenA} dismissible={dismissibleA} onClose={onCloseA}>
           <Text testID="sheet-a-content">A</Text>
         </NativeSheet>
         <NativeSheet isOpen={isOpenB} onClose={onCloseB}>
@@ -551,6 +559,69 @@ describe('NativeSheet', () => {
     expect(onCloseB).not.toHaveBeenCalled()
   })
 
+  it('keeps a locked sheet open through displacement and returns it when the other sheet closes', async () => {
+    Object.defineProperty(Platform, 'OS', {
+      configurable: true,
+      enumerable: true,
+      value: 'ios',
+    })
+
+    const onCloseA = jest.fn()
+    const onCloseB = jest.fn()
+
+    const { rerender, getByTestId, queryByTestId } = render(
+      <TwoSheetHarness
+        isOpenA={false}
+        isOpenB={false}
+        onCloseA={onCloseA}
+        onCloseB={onCloseB}
+        dismissibleA={false}
+      />,
+    )
+
+    await act(async () => {
+      rerender(
+        <TwoSheetHarness
+          isOpenA={true}
+          isOpenB={false}
+          onCloseA={onCloseA}
+          onCloseB={onCloseB}
+          dismissibleA={false}
+        />,
+      )
+    })
+    expect(getByTestId('sheet-a-content')).toBeTruthy()
+
+    await act(async () => {
+      rerender(
+        <TwoSheetHarness
+          isOpenA={true}
+          isOpenB={true}
+          onCloseA={onCloseA}
+          onCloseB={onCloseB}
+          dismissibleA={false}
+        />,
+      )
+    })
+    expect(onCloseA).not.toHaveBeenCalled()
+    expect(getByTestId('sheet-b-content')).toBeTruthy()
+
+    await act(async () => {
+      rerender(
+        <TwoSheetHarness
+          isOpenA={true}
+          isOpenB={false}
+          onCloseA={onCloseA}
+          onCloseB={onCloseB}
+          dismissibleA={false}
+        />,
+      )
+    })
+    expect(onCloseA).not.toHaveBeenCalled()
+    expect(queryByTestId('sheet-b-content')).toBeNull()
+    expect(getByTestId('sheet-a-content')).toBeTruthy()
+  })
+
   it('does not call onClose when the parent itself closes the sheet', async () => {
     Object.defineProperty(Platform, 'OS', {
       configurable: true,
@@ -584,6 +655,97 @@ describe('NativeSheet', () => {
       rerender(<Harness isOpen={false} />)
     })
     expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('fires onClosed when close interrupts an unfinished open', async () => {
+    Object.defineProperty(Platform, 'OS', {
+      configurable: true,
+      enumerable: true,
+      value: 'ios',
+    })
+
+    // Gorhom keeps animatedCurrentIndex at -1 until open finishes. Closing in
+    // that window skips onChange(-1) but still fires BottomSheet onClose.
+    setDeferOpenCompletion(true)
+    // Real closes finish after SheetHost marks the sheet inactive.
+    setDeferCloseCompletion(true)
+
+    const onClose = jest.fn()
+    const onClosed = jest.fn()
+
+    function Harness({ isOpen }: { isOpen: boolean }) {
+      return (
+        <SheetProvider>
+          <View>
+            <NativeSheet isOpen={isOpen} onClose={onClose} onClosed={onClosed}>
+              <Text testID="sheet-content">Sheet content</Text>
+            </NativeSheet>
+          </View>
+        </SheetProvider>
+      )
+    }
+
+    const { rerender } = render(<Harness isOpen={false} />)
+
+    await act(async () => {
+      rerender(<Harness isOpen={true} />)
+    })
+    expect(onClosed).not.toHaveBeenCalled()
+
+    await act(async () => {
+      rerender(<Harness isOpen={false} />)
+    })
+    expect(onClosed).not.toHaveBeenCalled()
+
+    await act(async () => {
+      completePendingClose()
+    })
+
+    expect(onClose).not.toHaveBeenCalled()
+    expect(onClosed).toHaveBeenCalledTimes(1)
+  })
+
+  it('fires onClosed after a finished open then parent close', async () => {
+    Object.defineProperty(Platform, 'OS', {
+      configurable: true,
+      enumerable: true,
+      value: 'ios',
+    })
+
+    setDeferCloseCompletion(true)
+
+    const onClose = jest.fn()
+    const onClosed = jest.fn()
+
+    function Harness({ isOpen }: { isOpen: boolean }) {
+      return (
+        <SheetProvider>
+          <View>
+            <NativeSheet isOpen={isOpen} onClose={onClose} onClosed={onClosed}>
+              <Text testID="sheet-content">Sheet content</Text>
+            </NativeSheet>
+          </View>
+        </SheetProvider>
+      )
+    }
+
+    const { rerender } = render(<Harness isOpen={false} />)
+
+    await act(async () => {
+      rerender(<Harness isOpen={true} />)
+    })
+
+    await act(async () => {
+      rerender(<Harness isOpen={false} />)
+    })
+    expect(onClosed).not.toHaveBeenCalled()
+
+    await act(async () => {
+      completePendingClose()
+    })
+
+    expect(onClose).not.toHaveBeenCalled()
+    expect(onClosed).toHaveBeenCalledTimes(1)
   })
 
   describe('theme styling', () => {
@@ -834,6 +996,25 @@ describe('NativeSheet', () => {
         enumerable: true,
         value: 'ios',
       })
+    })
+
+    it('closes on neither a pan down nor a backdrop tap when not dismissible, and does again after', async () => {
+      const sheet = (dismissible: boolean) => (
+        <SheetProvider>
+          <View>
+            <NativeSheet isOpen={true} dismissible={dismissible} onClose={() => {}}>
+              <Text testID="sheet-content">Sheet content</Text>
+            </NativeSheet>
+          </View>
+        </SheetProvider>
+      )
+      const view = render(sheet(false))
+      expect(latestBottomSheetProps.enablePanDownToClose).toBe(false)
+      expect(renderLatestBackdrop()?.props.pressBehavior).toBe('none')
+
+      view.rerender(sheet(true))
+      expect(latestBottomSheetProps.enablePanDownToClose).toBe(true)
+      expect(renderLatestBackdrop()?.props.pressBehavior).toBe('close')
     })
 
     it('calls onDismissKeyboardStart once when the backdrop is pressed', async () => {

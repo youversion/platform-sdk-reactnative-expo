@@ -48,6 +48,8 @@ describe('getTokens', () => {
     expect(tokens.mutedForeground).toBe('#636161')
     expect(tokens.wj).toBe(palette.wj)
     expect(tokens.wj).toBe('#94000c')
+    expect(tokens.noteIndicator).toBe('#599edb')
+    expect(tokens.noteIndicatorOverHighlight).toBe(palette.gray50)
   })
 
   it('maps dark semantic colors from the web dark theme', () => {
@@ -61,6 +63,8 @@ describe('getTokens', () => {
     expect(tokens.mutedForeground).toBe('#edebeb')
     expect(tokens.wj).toBe(palette.wjDm)
     expect(tokens.wj).toBe('#e4bfc2')
+    expect(tokens.noteIndicator).toBe('#599edb')
+    expect(tokens.noteIndicatorOverHighlight).toBe(palette.white)
   })
 
   it('keeps token module source free of CSS color functions and rem units', () => {

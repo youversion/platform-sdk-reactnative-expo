@@ -10,8 +10,17 @@ import {
   type AccessTokenResult,
   type AuthContextValue,
   type GetAccessTokenOptions,
+  type SignInOptions,
 } from './auth-context'
-import { MMKV_AUTH_KEYS, REFRESH_LEEWAY_SECONDS } from './constants'
+import { DEFAULT_SCOPES, MMKV_AUTH_KEYS, NOTE_SCOPES, REFRESH_LEEWAY_SECONDS } from './constants'
+import {
+  clearGrantedScopes,
+  loadCachedGrantedScopes,
+  mergeSignInScopes,
+  resolveGrantedScopesAfterRefresh,
+  resolveGrantedScopesAfterSignIn,
+  saveGrantedScopes,
+} from './granted-scopes'
 import { requestDataExchange, type AuthIdentity, type DataExchangeOutcome } from './data-exchange'
 import { createDataExchangeApi } from './data-exchange-api'
 import {
@@ -52,6 +61,9 @@ export function AuthProvider({ config, appKey, apiHost, children }: AuthProvider
   // userInfo initializer above, which useHighlights also depends on.
   const [grantedPermissions, setGrantedPermissions] = useState<readonly string[] | null>(() =>
     loadCachedGrantedPermissions(userInfo?.id ?? null),
+  )
+  const [grantedScopes, setGrantedScopes] = useState<readonly string[] | null>(() =>
+    loadCachedGrantedScopes(userInfo?.id ?? null),
   )
   const [error, setError] = useState<Error | null>(null)
   const [isLoading, setIsLoading] = useState<boolean>(true)
@@ -131,6 +143,11 @@ export function AuthProvider({ config, appKey, apiHost, children }: AuthProvider
     setGrantedPermissions(null)
   }, [])
 
+  const invalidateGrantedScopes = useCallback(() => {
+    clearGrantedScopes()
+    setGrantedScopes(null)
+  }, [])
+
   /**
    * Ends the session: the secure-store tokens first, then every cached trace of
    * the user. Tokens lead either way — a cache that outlives the session is a
@@ -175,6 +192,8 @@ export function AuthProvider({ config, appKey, apiHost, children }: AuthProvider
         // Cached user info survived; the session is gone either way.
       }
       invalidatePermissions()
+      clearGrantedScopes()
+      setGrantedScopes(null)
       clearHighlightsCache()
       clearHighlightQueue()
       expiryRef.current = null
@@ -234,6 +253,14 @@ export function AuthProvider({ config, appKey, apiHost, children }: AuthProvider
             refreshToken: response.refresh_token,
             expiryDate: new Date(Date.now() + Number(response.expires_in) * 1000),
           })
+          // Omitting `scope` leaves the grant. A present string unions with the
+          // cache so a narrower refresh cannot drop note extras.
+          const userId = userInfoRef.current?.id ?? null
+          const nextScopes = resolveGrantedScopesAfterRefresh(response.scope, userId)
+          if (nextScopes !== null) {
+            saveGrantedScopes(userId, nextScopes)
+            setGrantedScopes(nextScopes)
+          }
           return 'ok'
         } catch (e) {
           const revoked = e instanceof TokenEndpointError && e.isRevoked
@@ -324,14 +351,20 @@ export function AuthProvider({ config, appKey, apiHost, children }: AuthProvider
     return () => sub.remove()
   }, [refreshToken])
 
-  const signIn = useCallback(async () => {
+  const signIn = useCallback(async (options?: SignInOptions) => {
     setError(null)
     try {
+      // Note scopes always ride along (Swift-style), even when the host set a
+      // custom list or this call only asked for extras.
+      const scopes = mergeSignInScopes(
+        mergeSignInScopes(config.scopes, options?.scopes),
+        NOTE_SCOPES,
+      )
       const result = await signInWithPKCE({
         apiHost,
         appKey,
         redirectUri: config.redirectUri,
-        scopes: config.scopes,
+        scopes,
         permissions: config.permissions,
       })
 
@@ -365,12 +398,32 @@ export function AuthProvider({ config, appKey, apiHost, children }: AuthProvider
         // user's previous grant.
         setGrantedPermissions(loadCachedGrantedPermissions(nextUserId))
       }
+      // Omitted token `scope` means the authorize request's scopes (RFC 6749),
+      // unioned with this user's cache so a host-only re-sign-in keeps extras.
+      const nextScopes = resolveGrantedScopesAfterSignIn(
+        result.tokens.scope,
+        nextUserId,
+        scopes ?? DEFAULT_SCOPES,
+      )
+      if (nextScopes === null) {
+        setGrantedScopes(null)
+      } else {
+        saveGrantedScopes(nextUserId, nextScopes)
+        setGrantedScopes(nextScopes)
+      }
     } catch (e) {
       const err = e instanceof Error ? e : new Error(String(e))
       setError(err)
       throw err
     }
-  }, [apiHost, appKey, config.redirectUri, config.scopes, config.permissions, setAuthState])
+  }, [
+    apiHost,
+    appKey,
+    config.redirectUri,
+    config.scopes,
+    config.permissions,
+    setAuthState,
+  ])
 
   // The one caller that opts into the loud abort. A user asked for this, so a
   // Keychain that refuses the token clear is theirs to hear about and retry —
@@ -580,8 +633,10 @@ export function AuthProvider({ config, appKey, apiHost, children }: AuthProvider
       isLoading,
       requestedPermissions,
       grantedPermissions,
+      grantedScopes,
       hasPermission,
       invalidatePermissions,
+      invalidateGrantedScopes,
       requestPermissions,
     }),
     [
@@ -595,8 +650,10 @@ export function AuthProvider({ config, appKey, apiHost, children }: AuthProvider
       isLoading,
       requestedPermissions,
       grantedPermissions,
+      grantedScopes,
       hasPermission,
       invalidatePermissions,
+      invalidateGrantedScopes,
       requestPermissions,
     ],
   )

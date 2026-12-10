@@ -23,6 +23,7 @@ import { chapterLabelForBook, type BookCatalogEntry } from '../lib/bible-book-ti
 import type { InternalLocaleProps } from '../types/locale-props'
 import type { InternalVersionFilterProps } from '../lib/version-filter-props'
 import { versionGate } from '../lib/version-usability'
+import { noteIndicatorStyle } from '../lib/note-indicator-style'
 import { READER_LINE_SPACING } from '../stores/types/reader-line-spacing'
 import { sansFace } from '../theme/fonts'
 import type { BibleReaderBodyProps } from './bible-reader-body-props'
@@ -32,6 +33,7 @@ import { usePassageStyle } from './scripture/passage-style'
 import { buildVerseSelection, parseFocusPassageId } from './scripture/selection'
 import { lineMultiple } from './scripture/styles'
 import { focusLineBox, focusScrollOffset, type LineBox } from './scripture/verse-line'
+import { resolveIndicators } from './scripture/verse-indicators'
 import {
   chapterRef,
   chapterReference,
@@ -44,7 +46,16 @@ import {
 
 type BibleReaderNativeProps = BibleReaderBodyProps &
   InternalVersionFilterProps &
-  InternalLocaleProps
+  InternalLocaleProps & {
+    /** Put these verses back after a cancelled note sign-in. `seq` changes once per restore. */
+    selectionRestore?: {
+      seq: number
+      verses: readonly number[]
+      versionId: number
+      book: string
+      chapter: string
+    } | null
+  }
 
 type BlockLayouts = {
   key: string | null
@@ -83,6 +94,7 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
     highlights,
     onVerseSelect,
     clearSelectionSignal = 0,
+    selectionRestore = null,
     verseFocus = DEFAULT_FOCUS,
     appliedFocusSeq = 0,
     focusStream = 0,
@@ -102,6 +114,8 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
     permittedVersionIds,
     excludedVersionIds,
     permittedLanguageTags,
+    hasNote,
+    onNoteIndicatorPress,
   } = props
   const tokens = useTokens()
   const { t } = useSdkTranslation()
@@ -150,9 +164,28 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
     fontFamily,
     direction: versionDirection,
     ink,
+    label: muted,
     background,
     isCurrent,
   })
+
+  // Only the current chapter carries markers; the dimmed previous chapter is not the notes' scope.
+  const noteIndicators = useMemo(() => {
+    if (!isCurrent || hasNote === undefined) {
+      return undefined
+    }
+    const scope = { versionId: passage.versionId, book, chapter }
+    return resolveIndicators(passage.parsed.blocks, scope, (target) =>
+      hasNote(target.verse)
+        ? noteIndicatorStyle({
+            tokens,
+            highlighted: paint.has(target.verse),
+            fontSize,
+            accessibilityLabel: t('notesVerseIndicatorAccessibilityLabel', { verse: target.verse }),
+          })
+        : null,
+    )
+  }, [isCurrent, hasNote, passage, book, chapter, tokens, paint, fontSize, t])
 
   // ---- Selection ----
   // The name hooks keep the previous version's label while the next one loads.
@@ -271,6 +304,27 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
       emit(EMPTY_SELECTION)
     }
   }, [clearSelectionSignal, emit])
+
+  const restoreRef = useRef(0)
+  useEffect(() => {
+    if (selectionRestore === null || restoreRef.current === selectionRestore.seq) {
+      return
+    }
+    restoreRef.current = selectionRestore.seq
+    if (latest.current.refused) {
+      return
+    }
+    if (
+      selectionRestore.versionId !== versionId ||
+      selectionRestore.book !== book ||
+      selectionRestore.chapter !== chapter
+    ) {
+      return
+    }
+    const next = new Set(selectionRestore.verses)
+    setSelected(next)
+    emit(next)
+  }, [selectionRestore, emit, versionId, book, chapter])
 
   // ---- Footnotes ----
   const onNotePress = useCallback((verse: number | null, html: string): void => {
@@ -559,6 +613,8 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
                 focus={focusDim}
                 onVersePress={onVersePress}
                 onNotePress={onNotePress}
+                indicators={noteIndicators}
+                onIndicatorPress={noteIndicators === undefined ? undefined : onNoteIndicatorPress}
                 onBlockLayout={onBlockLayout}
                 onBlockRef={onBlockRef}
                 probeVerses={probeVerses}

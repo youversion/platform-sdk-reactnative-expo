@@ -3,9 +3,10 @@ import { renderHook } from '@testing-library/react-native'
 import type { ComponentType, ReactNode } from 'react'
 
 import { INTER_FONT, UNTITLED_SERIF_FONT } from '../../../lib/reader-fonts'
-import { YouVersionProvider } from '../../youversion-provider'
 import { defaultHookOverrides, signedOutAuth } from '../../../test-utils/default-hook-overrides'
 import { youVersionProviderWrapper } from '../../../test-utils/youversion-provider-wrapper'
+import { getTokens } from '../../../theme'
+import { YouVersionProvider } from '../../youversion-provider'
 import { usePassageStyle } from '../passage-style'
 import { chapterRef, passageKey, type LoadedPassage } from '../use-passage'
 
@@ -47,6 +48,43 @@ function authWrapper(initial: AuthContextValue) {
 
 const CHAPTER_THREE = samplePassage('3')
 const JOHN_3_16 = [{ version_id: VERSION_ID, passage_id: 'JHN.3.16', color: 'fffe00' }] as const
+
+describe('usePassageStyle verse labels', () => {
+  it('paints verse numbers with muted foreground (Figma Text/Muted)', () => {
+    const { result } = renderHook(
+      () =>
+        usePassageStyle({
+          passage: null,
+          highlights: [],
+          fontSize: 16,
+          lineMultiple: 1.5,
+          fontFamily: undefined,
+        }),
+      { wrapper },
+    )
+
+    expect(result.current.look.label).toBe(getTokens('light').mutedForeground)
+    expect(result.current.look.label).toBe('#636161')
+  })
+
+  it('lets a host label override follow a custom foreground', () => {
+    const { result } = renderHook(
+      () =>
+        usePassageStyle({
+          passage: null,
+          highlights: [],
+          fontSize: 16,
+          lineMultiple: 1.5,
+          fontFamily: undefined,
+          ink: '#112233',
+          label: '#112233',
+        }),
+      { wrapper },
+    )
+
+    expect(result.current.look.label).toBe('#112233')
+  })
+})
 
 describe('usePassageStyle host fontFamily', () => {
   it('styles host italics with fontStyle, not a suffixed family name', () => {

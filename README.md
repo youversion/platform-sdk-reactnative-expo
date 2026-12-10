@@ -30,7 +30,7 @@ A React Native SDK for displaying Bible content in Expo apps on iOS and Android.
 - **Verse of the Day**: built-in `VerseOfTheDay` component
 - **Sign in**: optional PKCE OAuth via `YouVersionProvider` and `useYVAuth` (`@youversion/platform-react-native-expo-core`)
 - **Highlights**: `useHighlights` for optimistic highlight writes backed by an instant local cache (`@youversion/platform-react-native-expo-core`); a highlight made offline keeps its paint, survives a relaunch, and lands on its own
-- **Verse actions**: selecting a verse in `BibleReader` opens a native bottom sheet with highlight colors, Copy, and Share
+- **Verse actions**: selecting a verse in `BibleReader` opens a native bottom sheet with highlight colors, Save (note / saved passage), Copy, and Share
 - **Theming**: `light` / `dark` / `system` themes, with per-component overrides and `useTokens()` for the SDK's own color tokens
 - **Native presentation**: verse actions, footnotes, Search, and the chapter and version pickers open in native bottom sheets via `@gorhom/bottom-sheet`
 
@@ -188,11 +188,15 @@ function ReaderScreen() {
 
 #### Verse actions
 
-Tapping a verse opens a native bottom sheet with the reference, Copy, and Share. When `auth` is configured on `YouVersionProvider`, the sheet also shows the highlight colors. It is the same surface the [Swift](https://github.com/youversion/platform-sdk-swift) and [Kotlin](https://github.com/youversion/platform-sdk-kotlin) SDKs present. It is on by default and needs no props.
+Tapping a verse opens a native bottom sheet with the reference, Copy, and Share. When `auth` is configured on `YouVersionProvider`, the sheet also shows the highlight colors and Save. It is the same surface the [Swift](https://github.com/youversion/platform-sdk-swift) and [Kotlin](https://github.com/youversion/platform-sdk-kotlin) SDKs present. It is on by default and needs no props.
 
 The sheet has no backdrop, so a second verse tap reaches the passage and extends the selection. To dismiss the sheet, swipe down, deselect the verses, or act on the sheet.
 
 The highlight colors write through the same highlights service as `useHighlights`. They need an `auth` config that requests the `highlights` permission (see [Sign In](#sign-in)). Without that config the colors are omitted — there is no sign-in to offer, and a tap would do nothing. With `auth` configured, the sheet asks a signed-out user, or one without the permission, for exactly what is missing. It then applies their color choice, with no reselecting of the verse.
+
+Save opens the note composer for the selected passage. Typed text creates a note. Empty text is meant to save the passage alone, but the Platform API rejects that until a server fix ships. It needs `auth` on `YouVersionProvider` with the `read_notes` and `write_notes` scopes (see [Sign In](#sign-in)). Without `auth`, Save is omitted — same idea as the highlight colors, because there is no sign-in to offer. With `auth` configured, a signed-out user or one missing those scopes is asked to sign in or grant them, then the composer opens.
+
+With `read_notes`, the reader marks each verse that carries one of the user's notes: blue on a plain verse and a quiet neutral over a highlight. Tap a marker to open the composer for that verse with a Previously Saved list: every note on the verse, newest first, with its passage, text, visibility, and age. The list hides once the user starts typing. Tap a card to load that note into the composer and edit its text, visibility, or color; Cancel returns the composer to a new note. A long note shows More to expand it in place. Swipe a card toward its start to reveal Delete, which asks for confirmation first; screen readers delete through the card's own action. Edit and delete need `write_notes` and ask to sign in when it is missing. Markers reload after a note is saved and when the app returns to the foreground. They clear when the account changes or read access is lost.
 
 Copy and Share fall back to `expo-clipboard` and React Native's `Share`. To handle either one yourself, pass `onCopy` or `onShare`:
 
@@ -276,6 +280,62 @@ const [clearSelectionSignal, setClearSelectionSignal] = useState(0)
 
 Clearing the selection also closes the verse action sheet. Clears arrive on `onVerseSelect` as well, as a selection with `verses: []`. Type a handler with `BibleReaderVerseSelection` / `BibleReaderShareData`, both re-exported from this package.
 
+#### Verse actions
+
+`verseActions` sets the buttons on the verse action sheet, in order. The default is `['highlight', 'save', 'copy', 'share']`. Omit an entry to drop that button. `'save'` opens the note composer for the selected passage and needs `auth` with `read_notes` / `write_notes` (see above). Add an object to add your own button. Each `id` must be unique. If two entries share an `id`, the reader keeps the first and warns in development.
+
+```tsx
+<BibleReader
+  defaultVersionId={3034}
+  verseActions={[
+    'highlight',
+    {
+      id: 'bookmark',
+      label: 'Bookmark', // localize it yourself
+      icon: ({ color, size }) => <BookmarkIcon color={color} size={size} />,
+      onPress: (references) => {
+        // [{ versionId, book, chapter, verseStart, verseEnd, passageId: 'JHN.3.16-18' }]
+      },
+    },
+    'copy',
+    'share',
+  ]}
+/>
+```
+
+`onPress` runs after the sheet closes and the selection clears. `references` is sorted, and contiguous verses merge into one range. `'highlight'` and `'save'` show nothing when `auth` is not configured. An empty list opens no sheet, but `onVerseSelect` still reports the selection.
+
+#### Verse indicators
+
+`BibleTextView` takes `verseIndicatorStyle` to put a marker on a verse number. It is called once for each verse that shows a number. Return `null` to keep the plain number. `onVerseIndicatorPress` receives a tap on a marker. A marker tap does not select the verse. `BibleReader` does not take these props: reader markers are reserved for built-in Notes, as in the Swift and Kotlin SDKs.
+
+```tsx
+<BibleTextView
+  reference="JHN.3"
+  versionId={3034}
+  verseIndicatorStyle={({ passageId }) =>
+    bookmarked.has(passageId)
+      ? { backgroundColor: '#9ebce1', foregroundColor: '#636161', inlinePadding: true, accessibilityLabel: 'Bookmarked' }
+      : null
+  }
+  onVerseIndicatorPress={({ passageId }) => openBookmark(passageId)}
+/>
+```
+
+The marker draws over a highlight. Its tap target is at least `minimumHitSize` points square (default 44), and the marker itself does not grow. `foregroundColor` defaults to the verse-number color. The screen reader label defaults to the verse number. When verse numbers are hidden, no markers show. Pass a stable function, for example from `useCallback`: a new function asks for every marker again.
+
+To mark the signed-in user's notes instead, pass `onNoteIndicatorPress`. `BibleTextView` then loads the chapter's notes (it needs `read_notes`), draws the same markers as the reader, and reports a tap with every note on that verse, newest first. It replaces `verseIndicatorStyle` and `onVerseIndicatorPress`.
+
+```tsx
+<BibleTextView
+  reference="JHN.3"
+  versionId={3034}
+  onNoteIndicatorPress={(target, notes) => openNotes(target.passageId, notes)}
+/>
+```
+
+`useNotes` writes raise `onNotesChanged`. The markers and `useHighlights` both reload on it, so a colored note repaints its highlight. Each change carries the note's `passage`. Pass the note's passage to `delete(accessToken, noteId, passage)` as well; without it, `useHighlights` refreshes every verse in the chapter, not only the note's verses.
+
 #### Custom picker flows
 
 To present your own picker UI instead of the built-in sheets, pass `onChapterPickerPress` or `onVersionPickerPress`. The built-in sheet is suppressed and you receive the current selection. `languageId` is the Bible language tag (`en`, `es`), the same value the Web SDK picker uses. On native the trigger stays disabled until the version lookup settles, so the callback never fires mid-flight; if that lookup fails, `languageId` arrives as an empty string rather than a guess.
@@ -335,7 +395,11 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <YouVersionProvider
         appKey={appKey}
-        auth={{ redirectUri, scopes: ['profile', 'email'], permissions: ['highlights'] }}
+        auth={{
+          redirectUri,
+          scopes: ['profile', 'email', 'read_notes', 'write_notes'],
+          permissions: ['highlights'],
+        }}
       >
         {/* your app */}
       </YouVersionProvider>
@@ -344,9 +408,9 @@ export default function RootLayout() {
 }
 ```
 
-`permissions` lists YouVersion Platform permissions (`'bibles'`, `'highlights'`, `'votd'`, `'demographics'`, `'bible_activity'`) to ask for on the consent screen — these are not OIDC scopes, so keep them out of `scopes`.
+`permissions` lists YouVersion Platform permissions (`'bibles'`, `'highlights'`, `'votd'`, `'demographics'`, `'bible_activity'`) to ask for on the consent screen — these are not OIDC scopes, so keep them out of `scopes`. Every `signIn` also requests `'read_notes'` and `'write_notes'` (including Reader and host sign-in); listing them on `auth.scopes` is optional but keeps the example app explicit.
 
-Requesting a permission is not the same as being granted it: the user can decline and sign-in still succeeds. Read back what they actually granted from `useYVAuth()` — `hasPermission('highlights')` for one check, or `grantedPermissions` for the whole list (`null` when nothing was requested or nothing is known yet, `[]` when the user declined). The grant is cached per user and survives a cold start.
+Requesting a permission is not the same as being granted it: the user can decline and sign-in still succeeds. Read back what they actually granted from `useYVAuth()` — `hasPermission('highlights')` for one check, or `grantedPermissions` for the whole list (`null` when nothing was requested or nothing is known yet, `[]` when the user declined). The grant is cached per user and survives a cold start. For note scopes, read `grantedScopes` the same way.
 
 #### Asking for a permission later
 

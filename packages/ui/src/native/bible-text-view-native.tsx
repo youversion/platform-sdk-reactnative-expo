@@ -1,21 +1,34 @@
-import { useHighlightPaint, useYouVersion } from '@youversion/platform-react-native-expo-core'
+import {
+  useHighlightPaint,
+  useYouVersion,
+  type Note,
+} from '@youversion/platform-react-native-expo-core'
 import { useCallback, useMemo, useRef, type ReactNode } from 'react'
-import { ActivityIndicator, View } from 'react-native'
+import { ActivityIndicator, Platform, View } from 'react-native'
 
 import { Button, Text } from '../components/ui'
 import type { BibleTextViewPassageState, FootnoteData } from '../types/bible-ui-types'
+import type {
+  VerseIndicatorStyleResolver,
+  VerseIndicatorTarget,
+} from '../types/verse-hook-types'
 import { useBibleVersionAbbreviation } from '../hooks/use-bible-version-abbreviation'
+import { useTokens } from '../hooks/use-tokens'
 import { useSdkTranslation } from '../i18n/use-sdk-translation'
+import { noteIndicatorStyle } from '../lib/note-indicator-style'
+import { noteCoversVerse, notesForVerse } from '../lib/note-passages'
 import type { FontFamily } from '../lib/reader-fonts'
 import type { InternalVersionFilterProps } from '../lib/version-filter-props'
 import { versionGate, type VersionGate } from '../lib/version-usability'
 import { READER_LINE_SPACING } from '../stores/types/reader-line-spacing'
 import { highlightScopeFor } from './highlight-scope'
+import { useChapterNotes } from './hooks/use-chapter-notes'
 import { highlightEndRoom, Passage } from './scripture/passage'
 import { usePassageStyle } from './scripture/passage-style'
 import { visibleBlocks } from './scripture/parse-passage'
 import { normalizeVerses } from './scripture/selection'
 import { lineMultiple } from './scripture/styles'
+import { indicatorTarget, resolveIndicators } from './scripture/verse-indicators'
 import {
   footnoteFor,
   passageErrorKey,
@@ -48,7 +61,18 @@ export type BibleTextViewNativeProps = {
   versionDirections?: VersionDirections
   /** Supplied passage. Skips the fetch and the version gate. */
   passageState?: BibleTextViewPassageState
+  /** Draws a marker on a verse number. Hidden verse numbers draw none. */
+  verseIndicatorStyle?: VerseIndicatorStyleResolver
+  /** A marker's tap. Wins over `onVerseSelect` where the two overlap. */
+  onVerseIndicatorPress?: (target: VerseIndicatorTarget) => void
+  /**
+   * Loads the user's notes and marks noted verses.
+   * Replaces `verseIndicatorStyle` and `onVerseIndicatorPress`.
+   */
+  onNoteIndicatorPress?: (target: VerseIndicatorTarget, notes: readonly Note[]) => void
 }
+
+const NO_SCOPE = { versionId: 0, book: '', chapter: '' }
 
 /**
  * A USFM passage drawn with the reader's `Passage`. Grows with its text.
@@ -68,10 +92,14 @@ export function BibleTextViewNative({
   scriptureDirection,
   versionDirections,
   passageState,
+  verseIndicatorStyle,
+  onVerseIndicatorPress,
+  onNoteIndicatorPress,
 }: BibleTextViewNativeProps): ReactNode {
   const { fetchBibleContent, permittedVersionIds, excludedVersionIds, permittedLanguageTags } =
     useYouVersion()
   const { t } = useSdkTranslation()
+  const tokens = useTokens()
   const suppliedMode = passageState !== undefined
   const lookup = useBibleVersionAbbreviation(versionId, {
     enabled: !suppliedMode && permittedLanguageTags !== undefined,
@@ -101,7 +129,13 @@ export function BibleTextViewNative({
   const currentKey = address === null ? null : passageKey(versionId, address)
   const isCurrent = passage !== null && currentKey !== null && passage.key === currentKey
   // Intros load as passages but have no numeric chapter for paint.
-  const highlights = useHighlightPaint(highlightScopeFor(reference, versionId))
+  const scope = useMemo(() => highlightScopeFor(reference, versionId), [reference, versionId])
+  const highlights = useHighlightPaint(scope)
+  const noteMode = onNoteIndicatorPress !== undefined
+  const notes = useChapterNotes({
+    scope: scope ?? NO_SCOPE,
+    enabled: noteMode && scope !== null && Platform.OS !== 'web',
+  })
   const multiple = resolvedLineMultiple(lineHeight)
   // By the rendered passage's version: dimmed old text keeps its direction while the next loads.
   const versionDirection = passage ? versionDirections?.get(passage.versionId) : undefined
@@ -121,13 +155,58 @@ export function BibleTextViewNative({
     () => visibleBlocks(parsedBlocks ?? [], { verseNumbers: showVerseNumbers, notes: drawNotes }),
     [drawNotes, parsedBlocks, showVerseNumbers],
   )
+  const loaded = load.passage
+  const resolver = useMemo<VerseIndicatorStyleResolver | undefined>(() => {
+    if (!noteMode) {
+      return verseIndicatorStyle
+    }
+    if (notes.length === 0) {
+      return undefined
+    }
+    return (target) =>
+      notes.some((note) => noteCoversVerse(note, target, target.verse))
+        ? noteIndicatorStyle({
+            tokens,
+            highlighted: paint.has(target.verse),
+            fontSize,
+            accessibilityLabel: t('notesVerseIndicatorAccessibilityLabel', { verse: target.verse }),
+          })
+        : null
+  }, [noteMode, verseIndicatorStyle, notes, tokens, paint, fontSize, t])
+  const indicators = useMemo(
+    () => (loaded === null ? undefined : resolveIndicators(blocks, loaded, resolver)),
+    [blocks, loaded, resolver],
+  )
   const latest = useRef({
     passage: load.passage,
     onVerseSelect,
     onFootnotePress,
+    onVerseIndicatorPress,
+    onNoteIndicatorPress,
+    notes,
     selected,
   })
-  latest.current = { passage: load.passage, onVerseSelect, onFootnotePress, selected }
+  latest.current = {
+    passage: load.passage,
+    onVerseSelect,
+    onFootnotePress,
+    onVerseIndicatorPress,
+    onNoteIndicatorPress,
+    notes,
+    selected,
+  }
+  const pressIndicator = useCallback((verse: number): void => {
+    const now = latest.current
+    if (now.passage === null) {
+      return
+    }
+    const target = indicatorTarget(now.passage, verse)
+    if (now.onNoteIndicatorPress !== undefined) {
+      now.onNoteIndicatorPress(target, notesForVerse(now.notes, target, verse))
+    } else {
+      now.onVerseIndicatorPress?.(target)
+    }
+  }, [])
   const pressVerse = useCallback((verse: number): void => {
     const now = latest.current
     if (now.onVerseSelect === undefined) {
@@ -210,6 +289,10 @@ export function BibleTextViewNative({
         focus={null}
         onVersePress={onVerseSelect === undefined ? undefined : pressVerse}
         onNotePress={onNotePress}
+        indicators={indicators}
+        onIndicatorPress={
+          noteMode || onVerseIndicatorPress !== undefined ? pressIndicator : undefined
+        }
       />
     </View>
   )

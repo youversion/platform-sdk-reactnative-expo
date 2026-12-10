@@ -32,6 +32,8 @@ import type { Theme } from '../lib/resolve-theme'
 import { getImpl, registerDefault } from './component-impls'
 
 const HOST_NAME = 'native-sheet-host'
+/** Horizontal padding the sheet puts around its content. */
+export const SHEET_CONTENT_PADDING = 8
 let nextSheetId = 0
 
 type SheetState = {
@@ -51,6 +53,9 @@ export type NativeSheetProps = {
   onClose: () => void
   // Fired when a backdrop tap or pan-down close animation starts, before onClose.
   onDismissKeyboardStart?: () => void
+  // Fired when the sheet has finished dismissing (Gorhom index -1), after close
+  // animations. Callers that open another surface from a sheet action wait here.
+  onClosed?: () => void
   // false drops the backdrop entirely, so content behind the sheet stays bright
   // and interactive. The backdrop is removed instead of made transparent because
   // Gorhom reads `enableTouchThrough` only for the initial pointerEvents, then
@@ -58,6 +63,11 @@ export type NativeSheetProps = {
   // every tap. Tap-to-dismiss goes with the backdrop, so a non-modal caller owns
   // its own dismissal.
   modal?: boolean
+  // false stops a pan down, a backdrop tap, or displacement by another sheet
+  // from closing the sheet, so the caller's own buttons are the only way out.
+  // The sheet yields the host while covered, then reclaims it when the other
+  // sheet closes. Panning still drags it.
+  dismissible?: boolean
   // Vertical travel, in points, before the sheet's pan gesture may activate.
   // Unset by default, and that default is what breaks a horizontally scrolling
   // child on Android: RNGH's PanGestureHandler falls back to `minDist`, the
@@ -84,6 +94,8 @@ export type NativeSheetProps = {
   // Meant for full-bleed content (paddingHorizontal: 0) so it lines up with the
   // WebView's edge-to-edge surface. Absent → footer matches the sheet surface.
   bottomInsetColor?: string
+  keyboardBehavior?: 'interactive' | 'extend' | 'fillParent'
+  keyboardBlurBehavior?: 'none' | 'restore'
   showHeader?: boolean
   headerTitle?: string
 }
@@ -95,12 +107,16 @@ function NativeSheetImpl({
   enableContentPanningGesture,
   onClose,
   onDismissKeyboardStart,
+  onClosed,
   modal = true,
+  dismissible = true,
   panActiveOffsetY,
   children,
   theme,
   backgroundColor,
   bottomInsetColor,
+  keyboardBehavior,
+  keyboardBlurBehavior,
   showHeader = false,
   headerTitle,
 }: NativeSheetProps) {
@@ -110,7 +126,8 @@ function NativeSheetImpl({
   // is the older idiom for the same "compute once" intent).
   const [sheetId] = useState(() => nextSheetId++)
 
-  const isActive = useSheetStore((s) => s.activeSheetId === sheetId)
+  const activeSheetId = useSheetStore((s) => s.activeSheetId)
+  const isActive = activeSheetId === sheetId
 
   useEffect(() => {
     if (Platform.OS === 'web') return
@@ -120,6 +137,15 @@ function NativeSheetImpl({
       return state
     })
   }, [isOpen, sheetId])
+
+  // A locked sheet keeps isOpen through displacement. When the covering sheet
+  // clears the host, reclaim it so the locked sheet can snap back open.
+  useEffect(() => {
+    if (Platform.OS === 'web') return
+    if (isOpen && activeSheetId === null) {
+      useSheetStore.setState({ activeSheetId: sheetId })
+    }
+  }, [isOpen, activeSheetId, sheetId])
 
   useEffect(() => {
     return () => {
@@ -142,11 +168,15 @@ function NativeSheetImpl({
         enableContentPanningGesture={enableContentPanningGesture}
         onClose={onClose}
         onDismissKeyboardStart={onDismissKeyboardStart}
+        onClosed={onClosed}
         modal={modal}
+        dismissible={dismissible}
         panActiveOffsetY={panActiveOffsetY}
         theme={theme}
         backgroundColor={backgroundColor}
         bottomInsetColor={bottomInsetColor}
+        keyboardBehavior={keyboardBehavior}
+        keyboardBlurBehavior={keyboardBlurBehavior}
         showHeader={showHeader}
         headerTitle={headerTitle}
       >
@@ -164,12 +194,16 @@ function SheetHost({
   enableContentPanningGesture,
   onClose,
   onDismissKeyboardStart,
+  onClosed,
   modal,
+  dismissible,
   panActiveOffsetY,
   children,
   theme,
   backgroundColor,
   bottomInsetColor,
+  keyboardBehavior,
+  keyboardBlurBehavior,
   showHeader,
   headerTitle,
 }: {
@@ -180,12 +214,16 @@ function SheetHost({
   enableContentPanningGesture?: boolean
   onClose: () => void
   onDismissKeyboardStart?: () => void
+  onClosed?: () => void
   modal: boolean
+  dismissible: boolean
   panActiveOffsetY?: [number, number]
   children: ReactNode
   theme?: Theme
   backgroundColor?: string
   bottomInsetColor?: string
+  keyboardBehavior?: 'interactive' | 'extend' | 'fillParent'
+  keyboardBlurBehavior?: 'none' | 'restore'
   showHeader?: boolean
   headerTitle?: string
 }) {
@@ -196,6 +234,7 @@ function SheetHost({
   const wasActiveRef = useRef(false)
   const lastOpenKeyRef = useRef(openKey)
   const closingRef = useRef(false)
+  const showSafeAreaFooter = bottom > 0
   // Safe-area spacing is rendered as a dedicated footer inset (below) rather
   // than paddingBottom here, so it can carry its own color (bottomInsetColor)
   // independent of the sheet surface.
@@ -252,12 +291,13 @@ function SheetHost({
     } else if (!isActive && wasActiveRef.current) {
       closingRef.current = true
       sheetRef.current?.close()
-      // If another sheet displaced this one, call onClose to keep the parent's isOpen in sync (so it can re-open).
-      if (isOpen) onClose()
+      // Dismissible sheets sync the parent closed so a later open is a real
+      // state change. Locked sheets keep isOpen and reclaim the host later.
+      if (isOpen && dismissible) onClose()
     }
     wasActiveRef.current = isActive
     lastOpenKeyRef.current = openKey
-  }, [isActive, isOpen, openKey, onClose])
+  }, [isActive, isOpen, openKey, onClose, dismissible])
 
   const handleSheetChange = useCallback(
     (index: number) => {
@@ -265,11 +305,23 @@ function SheetHost({
         closingRef.current = false
         return
       }
+      // User pan/backdrop dismiss while the parent still thinks the sheet is open.
+      // Do not clear `closingRef` here — `handleSheetClosed` owns that so a
+      // parent-driven close still sees the guard when Gorhom fires `onClose`
+      // after `onChange(-1)`.
       if (!closingRef.current && wasActiveRef.current) onClose()
-      closingRef.current = false
     },
     [onClose],
   )
+
+  // Gorhom's `onClose` runs whenever a close animation finishes at -1, including
+  // when close interrupts an unfinished open (index never left -1, so
+  // `onChange(-1)` is skipped). That path is what drains pending verse actions.
+  const handleSheetClosed = useCallback(() => {
+    const finishedDismiss = closingRef.current || wasActiveRef.current
+    closingRef.current = false
+    if (finishedDismiss) onClosed?.()
+  }, [onClosed])
 
   const handleSheetAnimate = useCallback(
     (fromIndex: number, toIndex: number) => {
@@ -282,12 +334,12 @@ function SheetHost({
     (props: BottomSheetBackdropProps) => (
       <BottomSheetBackdrop
         {...props}
-        pressBehavior="close"
+        pressBehavior={dismissible ? 'close' : 'none'}
         appearsOnIndex={0}
         disappearsOnIndex={-1}
       />
     ),
-    [],
+    [dismissible],
   )
 
   return (
@@ -306,12 +358,14 @@ function SheetHost({
         detached={suppressInactiveSheet && bottom > 0}
         bottomInset={suppressInactiveSheet ? bottom : 0}
         containerStyle={suppressInactiveSheet ? styles.inactiveContainer : undefined}
-        enablePanDownToClose={!suppressInactiveSheet}
+        enablePanDownToClose={!suppressInactiveSheet && dismissible}
         enableDynamicSizing
         enableHandlePanningGesture={!suppressInactiveSheet}
         enableContentPanningGesture={
           suppressInactiveSheet ? false : (enableContentPanningGesture ?? true)
         }
+        keyboardBehavior={keyboardBehavior}
+        keyboardBlurBehavior={keyboardBlurBehavior}
         activeOffsetY={panActiveOffsetY}
         backdropComponent={suppressInactiveSheet || !modal ? renderNoBackdrop : renderSheetBackdrop}
         backgroundComponent={suppressInactiveSheet ? null : undefined}
@@ -321,6 +375,7 @@ function SheetHost({
         accessibilityElementsHidden={hideSheetFromAccessibility}
         importantForAccessibility={suppressInactiveSheet ? 'no-hide-descendants' : 'auto'}
         onChange={handleSheetChange}
+        onClose={handleSheetClosed}
         onAnimate={handleSheetAnimate}
         style={sheetStyle}
         handleIndicatorStyle={handleIndicatorStyle}
@@ -366,12 +421,12 @@ function SheetHost({
             </View>
           )}
           {children}
-          {bottom > 0 && (
+          {showSafeAreaFooter ? (
             <View
               testID="native-sheet-bottom-inset"
               style={{ height: bottom, backgroundColor: bottomInsetColor }}
             />
-          )}
+          ) : null}
         </BottomSheetView>
       </BottomSheet>
     </View>
@@ -408,6 +463,6 @@ const styles = StyleSheet.create({
     backgroundColor: SHEET_HANDLE.light,
   },
   content: {
-    paddingHorizontal: 8,
+    paddingHorizontal: SHEET_CONTENT_PADDING,
   },
 })

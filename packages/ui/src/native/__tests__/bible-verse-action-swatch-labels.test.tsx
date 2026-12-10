@@ -41,9 +41,9 @@ function renderSheet(swatches: VerseActionSwatch[], locale = 'en') {
         isOpen={true}
         reference="John 1:1"
         swatches={swatches}
+        items={[{ kind: 'swatches' }, { kind: 'copy' }, { kind: 'share' }]}
         onSwatchPress={() => undefined}
-        onCopyPress={() => undefined}
-        onSharePress={() => undefined}
+        onActionPress={() => undefined}
         onClose={() => undefined}
         theme="light"
       />

@@ -1,4 +1,4 @@
-import type { Highlight } from '@youversion/platform-core'
+import type { Highlight, NotePassage } from '@youversion/platform-core'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 
@@ -16,11 +16,14 @@ import {
 import { claimWrites } from './claims'
 import { isHighlightColor, NOT_SIGNED_IN_MESSAGE, type HighlightScope } from './constants'
 import { isValidHighlightHex } from './paint-projection'
+import { onNotesChanged } from '../notes/changes'
+import { passageSpansInChapter } from '../notes/passage-spans'
 import { notifyDrain } from './drain-signals'
 import {
   applyQueuedWrites,
   confirm,
   createOptimisticState,
+  forgetConfirmed,
   normalizeVerseSelection,
   paint,
   restore,
@@ -271,6 +274,30 @@ function revertInCache(
 type AuthSettleOutcome = 'settled' | 'aborted'
 
 /**
+ * The pending verses of `scope` a note's passage covers. `'all'` when the passage
+ * is unknown or a part in this book cannot be read.
+ */
+function noteVersesInScope(
+  passage: NotePassage | null,
+  scope: HighlightScope,
+  pending: Iterable<number>,
+): number[] | 'all' {
+  if (passage === null) {
+    return 'all'
+  }
+  if (passage.version_id !== scope.versionId) {
+    return []
+  }
+  const spans = passageSpansInChapter(passage.passage_id, scope.book, Number(scope.chapter))
+  if (spans === null) {
+    return 'all'
+  }
+  return [...pending].filter((verse) =>
+    spans.some((span) => verse >= span.start && verse <= span.end),
+  )
+}
+
+/**
  * Instant, optimistic, self-healing highlight state for one chapter.
  *
  * Paints from the MMKV cache synchronously on first render, applies and removes
@@ -432,8 +459,10 @@ function useHighlightsImplementation(
 
   // ── Fetch ──────────────────────────────────────────────────────────────────
   const inFlightRef = useRef<Promise<void> | null>(null)
+  const fetchSeqRef = useRef(0)
 
-  const runFetch = useCallback((): Promise<void> => {
+  // `force` skips joining an in-flight GET, which may predate a note write.
+  const runFetch = useCallback((force = false): Promise<void> => {
     // The app never asked for `highlights`, so a GET could only ever 403.
     // Deliberately does not clear `isRefreshing`: the exposed value is derived
     // against this same gate below, so a mid-fetch flip cannot strand it.
@@ -445,7 +474,7 @@ function useHighlightsImplementation(
     }
 
     const existing = inFlightRef.current
-    if (existing !== null) {
+    if (existing !== null && !force) {
       return existing
     }
 
@@ -460,6 +489,8 @@ function useHighlightsImplementation(
     }
 
     const captured = identityRef.current
+    fetchSeqRef.current += 1
+    const seq = fetchSeqRef.current
     setIsRefreshing(true)
 
     const promise: Promise<void> = api
@@ -477,6 +508,9 @@ function useHighlightsImplementation(
         // including the sign-out case, where writing the cache would repopulate
         // what `clearHighlightsCache()` just emptied.
         if (identityRef.current.key !== captured.key) {
+          return
+        }
+        if (fetchSeqRef.current !== seq) {
           return
         }
         if (!result.ok) {
@@ -511,6 +545,26 @@ function useHighlightsImplementation(
   }, [identityKey, accessToken, runFetch])
 
   const refresh = useCallback((): Promise<void> => runFetch(), [runFetch])
+
+  // A note can add, recolor, or clear a highlight — only those writes drop
+  // confirmed paint. Text-only edits still re-fetch; they must not clear a
+  // pending highlight echo waiting on the server.
+  useEffect(() => {
+    if (!live) {
+      return
+    }
+    return onNotesChanged(({ passage, affectsHighlights, userId: changeUserId }) => {
+      if (affectsHighlights && changeUserId === identityRef.current.userId) {
+        // The note may have recolored a verse a confirmed write still waits on.
+        // Skip when the write started under another account — a finish after
+        // switch must not drop this session's reconciliation protection.
+        setState((current) =>
+          forgetConfirmed(current, noteVersesInScope(passage, scope, current.reconcile.keys())),
+        )
+      }
+      void runFetch(true)
+    })
+  }, [live, runFetch, scope])
 
   // Highlights Refresh when the app returns to active — same rule as auth
   // refresh and the Highlight Write Queue drain. Do not clear inFlightRef:

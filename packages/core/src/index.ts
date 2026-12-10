@@ -3,11 +3,12 @@ export type { HookOverrides } from './hook-overrides'
 export type { YouVersionContextValue } from './youversion-context'
 export { default as YouVersionProvider } from './youversion-provider'
 
-export { useYVAuth, useYVAuthOptional } from './auth'
+export { NOTE_SCOPES, useYVAuth, useYVAuthOptional } from './auth'
 export type {
   AccessTokenResult,
   AuthContextValue,
   GetAccessTokenOptions,
+  SignInOptions,
   AuthConfig,
   AuthPermission,
   AuthScope,
@@ -95,6 +96,18 @@ export type {
   YouVersionImagePage,
 } from './images'
 
+export { onNotesChanged, useNotes } from './notes'
+export type {
+  CreateNote,
+  GetNotesOptions,
+  Note,
+  NotePage,
+  NotePassage,
+  NotesChange,
+  NotesChangeListener,
+  UpdateNote,
+  UseNotesResult,
+} from './notes'
 export type {
   ContentLibraryVideo,
   GetVideoOptions,

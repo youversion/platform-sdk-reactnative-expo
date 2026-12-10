@@ -10,6 +10,7 @@ import {
   collapseVerseRuns,
   confirm,
   createOptimisticState,
+  forgetConfirmed,
   formatPassageId,
   normalizeVerseSelection,
   paint,
@@ -100,6 +101,33 @@ describe('confirm', () => {
   it('returns the same state for an empty verse list', () => {
     const state = stateWith({ 16: YELLOW })
     expect(confirm(state, { op: 'apply', color: YELLOW, verses: [] })).toBe(state)
+  })
+})
+
+describe('forgetConfirmed', () => {
+  it('drops pending reconciliation on the given verses and keeps the paint until the next fetch', () => {
+    const painted = paint(stateWith(), [16, 17], YELLOW)
+    const confirmed = confirm(painted, { op: 'apply', color: YELLOW, verses: [16, 17] })
+    const forgotten = forgetConfirmed(confirmed, [16])
+
+    expect([...forgotten.reconcile.keys()]).toEqual([17])
+    expect(forgotten.colors).toEqual({ 16: YELLOW, 17: YELLOW })
+    expect(serverUpdated(forgotten, { 16: GREEN }, NO_QUEUE).colors).toEqual({
+      16: GREEN,
+      17: YELLOW,
+    })
+  })
+
+  it('drops every pending reconciliation for all', () => {
+    const confirmed = confirm(stateWith(), { op: 'remove', color: YELLOW, verses: [16, 17] })
+    expect(forgetConfirmed(confirmed, 'all').reconcile.size).toBe(0)
+  })
+
+  it('returns the same state when nothing it names is pending', () => {
+    const state = stateWith({ 16: YELLOW })
+    expect(forgetConfirmed(state, 'all')).toBe(state)
+    const confirmed = confirm(state, { op: 'apply', color: YELLOW, verses: [16] })
+    expect(forgetConfirmed(confirmed, [17])).toBe(confirmed)
   })
 })
 

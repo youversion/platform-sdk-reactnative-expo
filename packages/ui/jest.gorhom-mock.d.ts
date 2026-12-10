@@ -5,7 +5,7 @@ export type BackdropRenderProps = {
   animatedIndex: { value: number }
 }
 
-export type BackdropElement = ReactElement<{ onPress?: () => void }>
+export type BackdropElement = ReactElement<{ onPress?: () => void; pressBehavior?: string }>
 
 export type CapturedBottomSheetProps = {
   backdropComponent?: (props: BackdropRenderProps) => BackdropElement | null
@@ -27,9 +27,22 @@ export type CapturedBottomSheetProps = {
   activeOffsetY?: [number, number]
 }
 
-export const latestBottomSheetProps: CapturedBottomSheetProps
+export const latestBottomSheetProps: CapturedBottomSheetProps & {
+  onChange?: (index: number) => void
+  onClose?: () => void
+  onAnimate?: (fromIndex: number, toIndex: number) => void
+}
 
 export function resetLatestBottomSheetProps(): void
+
+/** When true, `snapToIndex` starts an open without firing `onChange`. */
+export function setDeferOpenCompletion(value: boolean): void
+
+/** When true, `close()` waits for `completePendingClose()` to fire `onChange` / `onClose`. */
+export function setDeferCloseCompletion(value: boolean): void
+
+/** Finish a deferred close, as Gorhom does when the close animation ends. */
+export function completePendingClose(): void
 
 export function createGorhomMock(): {
   __esModule: true

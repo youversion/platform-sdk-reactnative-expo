@@ -44,6 +44,24 @@ import {
   type HighlightWriteError,
 } from '../lib/report-highlight-write-error'
 import { buildVerseActionSwatches, type VerseActionSwatch } from '../lib/verse-action-swatches'
+import { DEFAULT_VERSE_ACTIONS, mergeVerseRanges, resolveVerseActions } from '../lib/verse-actions'
+import type { NoteDraft } from '../lib/note-draft'
+import { BibleNoteComposer, type SavedNoteItem } from './bible-note-composer'
+import { useNoteDraft } from './hooks/use-note-draft'
+import { useNoteEditor } from './hooks/use-note-editor'
+import { useChapterNotes } from './hooks/use-chapter-notes'
+import { buildVerseReference } from './scripture/selection'
+import {
+  countNotesOnVerses,
+  formatNotePassage,
+  noteCoversVerse,
+  notesForVerse,
+} from '../lib/note-passages'
+import type {
+  BibleReaderCustomVerseAction,
+  BibleReaderVerseAction,
+  BibleReaderVerseRange,
+} from '../types/verse-hook-types'
 import { useReaderLocationStore } from '../stores/reader-location-store'
 import { useReaderSettingsStore } from '../stores/reader-settings-store'
 import {
@@ -61,7 +79,7 @@ import type { BibleReaderBodyProps } from './bible-reader-body-props'
 import { BibleReaderSearchSheet } from './bible-reader-search-sheet'
 import { BibleReaderSettingsSheet } from './bible-reader-settings-sheet'
 import { BibleReaderToolbar } from './bible-reader-toolbar'
-import { BibleVerseActionSheet } from './bible-verse-action-sheet'
+import { BibleVerseActionSheet, type VerseActionTile } from './bible-verse-action-sheet'
 import { BibleVersionPickerSheet } from './bible-version-picker-sheet'
 import { HighlightConsentSheet } from './highlight-consent-sheet'
 import { NativeSheet } from './native-sheet'
@@ -99,6 +117,23 @@ type PendingSwatchIntent = { color: HighlightColor; verses: number[]; scope: Hig
 type PromptState = { kind: 'none' } | { kind: 'sign-in'; scope: HighlightScope }
 
 type AuthGate = 'unconfigured' | 'settling' | 'signed-out' | 'ready'
+
+const IDLE_NOTE_DRAFT: NoteDraft = {
+  ranges: [],
+  title: '',
+  versionId: 0,
+  passageId: '',
+  verses: [],
+  text: '',
+  visibility: 'private',
+  color: null,
+  requestId: '',
+  account: null,
+  writeOnSave: false,
+  authRetried: false,
+}
+
+const NO_DELETED: ReadonlySet<string> = new Set()
 
 function resolveAuthGate(auth: ReturnType<typeof useYVAuthOptional>): AuthGate {
   if (auth === null) return 'unconfigured'
@@ -153,6 +188,9 @@ export type BibleReaderProps = Omit<
   | 'bottomScrollPadding'
   | 'verseFocus'
   | 'focusStream'
+  // The reader loads its own notes and opens the composer from a marker tap.
+  | 'hasNote'
+  | 'onNoteIndicatorPress'
   // `onVerseSelect` and `clearSelectionSignal` are deliberately kept. They are
   // the consumer's only handle on a selection. The reader taps both on the way
   // past: it mirrors the payload to raise the native verse action sheet, and it
@@ -178,6 +216,16 @@ export type BibleReaderProps = Omit<
   onCopy?: (data: BibleReaderShareData) => void | Promise<void>
   /** Share's counterpart to {@link BibleReaderProps.onCopy}. Falls back to RN's `Share.share`. */
   onShare?: (data: BibleReaderShareData) => void | Promise<void>
+  /**
+   * The verse action sheet's row, in order. Built-ins are `'highlight'` (the
+   * swatch tray), `'save'`, `'copy'`, and `'share'`; omit one to drop it.
+   * `'highlight'` and `'save'` also drop when `auth` is not configured. A custom
+   * action gets the selection as sorted, contiguous-merged ranges after the
+   * sheet closes. Ids must be unique; a duplicate is ignored. `[]` shows no sheet.
+   *
+   * @default ['highlight', 'save', 'copy', 'share']
+   */
+  verseActions?: readonly BibleReaderVerseAction[]
   /**
    * A highlight has not reached the server yet — queued and retrying, or a
    * transient failure the write queue will keep retrying. The paint stays on
@@ -239,6 +287,7 @@ export function BibleReader({
   clearSelectionSignal = 0,
   onCopy: consumerOnCopy,
   onShare: consumerOnShare,
+  verseActions = DEFAULT_VERSE_ACTIONS,
   onHighlightError,
   backgroundColor,
   foregroundColor,
@@ -426,6 +475,18 @@ export function BibleReader({
   const resolvedVersionId = appliedVersionId ?? DEFAULT_BIBLE_VERSION_ID
   const resolvedBook = appliedBook ?? DEFAULT_BOOK
   const showNativeToolbar = Platform.OS !== 'web' && showToolbar
+  const currentScope: HighlightScope = useMemo(
+    () => ({
+      versionId: appliedVersionId,
+      book: appliedBook,
+      chapter: appliedChapter,
+    }),
+    [appliedVersionId, appliedBook, appliedChapter],
+  )
+  const chapterNotes = useChapterNotes({
+    scope: currentScope,
+    enabled: Platform.OS !== 'web' && auth !== null,
+  })
   const {
     abbreviation: versionAbbreviation,
     languageId: versionLanguageId,
@@ -440,7 +501,8 @@ export function BibleReader({
     isLoading: isBookTitleLoading,
     catalog: bookCatalog,
   } = useBibleBookTitle(resolvedVersionId, resolvedBook, {
-    enabled: showNativeToolbar,
+    // Marker drafts and saved-note labels name the book even with the toolbar hidden.
+    enabled: showNativeToolbar || chapterNotes.length > 0,
   })
   const bookLabel = bookTitle ?? ''
   const resolvedChapter = appliedChapter ?? DEFAULT_CHAPTER
@@ -530,21 +592,44 @@ export function BibleReader({
   // The stale intent on the ref is left alone. Closing the sheet means nothing
   // can fire `onConfirm`, the next swatch press overwrites the intent, and the
   // confirm handler re-checks the scope anyway.
-  const currentScope: HighlightScope = useMemo(
-    () => ({
-      versionId: appliedVersionId,
-      book: appliedBook,
-      chapter: appliedChapter,
-    }),
-    [appliedVersionId, appliedBook, appliedChapter],
-  )
+  const [composerOpenKey, setComposerOpenKey] = useState(0)
+  const scopeRef = useRef(currentScope)
+  scopeRef.current = currentScope
   let renderedPrompt = prompt
   if (prompt.kind === 'sign-in' && !sameScope(prompt.scope, currentScope)) {
     renderedPrompt = NO_PROMPT
     setPrompt(NO_PROMPT)
   }
 
+  // Held until the verse sheet's dismiss animation finishes (`onClosed`), so a
+  // host action or Save cannot stack another surface on the still-visible sheet.
+  const pendingCustomActionRef = useRef<{
+    action: BibleReaderCustomVerseAction
+    ranges: BibleReaderVerseRange[]
+  } | null>(null)
+  const pendingSaveRef = useRef<{
+    ranges: ReturnType<typeof mergeVerseRanges>
+    title: string
+    verses: number[]
+    writeOnSave?: boolean
+  } | null>(null)
+  const startNoteRef = useRef<
+    (input: {
+      ranges: ReturnType<typeof mergeVerseRanges>
+      title: string
+      verses: number[]
+      writeOnSave?: boolean
+    }) => boolean
+  >(() => false)
+
   const handleVerseSelect = async (next: BibleReaderVerseSelection) => {
+    if (
+      next.verses.length > 0 &&
+      (pendingCustomActionRef.current !== null || pendingSaveRef.current !== null)
+    ) {
+      setInternalClearCount((count) => count + 1)
+      return
+    }
     // A new non-empty selection is the user picking other verses. Drop a
     // held tap so settle cannot prompt for the old ones. An empty payload is
     // our own `closeVerseActions` after the swatch press — keep the hold.
@@ -560,8 +645,113 @@ export function BibleReader({
     setInternalClearCount((count) => count + 1)
   }
 
+  // True from the verse sheet opening until its close animation ends.
+  const verseSheetShownRef = useRef(false)
+  const pendingHandoffTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const clearPendingHandoffTimer = useCallback(() => {
+    if (pendingHandoffTimerRef.current !== null) {
+      clearTimeout(pendingHandoffTimerRef.current)
+      pendingHandoffTimerRef.current = null
+    }
+  }, [])
+  const releasePendingVerseSheetHandoff = useCallback(() => {
+    clearPendingHandoffTimer()
+    verseSheetShownRef.current = false
+    const save = pendingSaveRef.current
+    if (save !== null) {
+      pendingSaveRef.current = null
+      const range = save.ranges[0]
+      const scope = scopeRef.current
+      if (
+        range !== undefined &&
+        range.versionId === scope.versionId &&
+        range.book === scope.book &&
+        range.chapter === scope.chapter
+      ) {
+        startNoteRef.current(save)
+      }
+      return
+    }
+    const pending = pendingCustomActionRef.current
+    if (pending === null) {
+      return
+    }
+    pendingCustomActionRef.current = null
+    const { action, ranges } = pending
+    void (async () => {
+      try {
+        await action.onPress(ranges)
+      } catch (error) {
+        console.error(`BibleReader verse action "${action.id}" failed:`, error)
+      }
+    })()
+  }, [clearPendingHandoffTimer])
+  const schedulePendingHandoffFallback = useCallback(() => {
+    clearPendingHandoffTimer()
+    pendingHandoffTimerRef.current = setTimeout(() => {
+      pendingHandoffTimerRef.current = null
+      if (pendingSaveRef.current !== null || pendingCustomActionRef.current !== null) {
+        releasePendingVerseSheetHandoff()
+      }
+    }, 500)
+  }, [clearPendingHandoffTimer, releasePendingVerseSheetHandoff])
+  const handleVerseSheetClosed = useCallback(() => {
+    releasePendingVerseSheetHandoff()
+  }, [releasePendingVerseSheetHandoff])
+
+  useEffect(() => {
+    pendingSaveRef.current = null
+    pendingCustomActionRef.current = null
+    verseSheetShownRef.current = false
+    clearPendingHandoffTimer()
+  }, [appliedVersionId, appliedBook, appliedChapter, clearPendingHandoffTimer])
+
   const applyHighlight = highlightPermissionFlow.apply
   const authGate = resolveAuthGate(auth)
+  const notes = useNoteDraft({
+    gate: authGate,
+    scope: currentScope,
+  })
+  startNoteRef.current = notes.start
+
+  const notesUserId = auth?.isAuthenticated === true ? (auth.userInfo?.id ?? null) : null
+  const deletedNotesScopeKey = useMemo(
+    () =>
+      `${notesUserId ?? ''}|${currentScope.versionId}|${currentScope.book}|${currentScope.chapter}`,
+    [notesUserId, currentScope],
+  )
+  // Deleted notes leave the list at once instead of waiting for the reload.
+  const [deletedNoteIds, setDeletedNoteIds] = useState<ReadonlySet<string>>(NO_DELETED)
+  useEffect(() => {
+    setDeletedNoteIds(NO_DELETED)
+  }, [deletedNotesScopeKey])
+
+  const visibleChapterNotes = useMemo(() => {
+    if (deletedNoteIds.size === 0) {
+      return chapterNotes
+    }
+    return chapterNotes.filter((note) => !deletedNoteIds.has(note.id))
+  }, [chapterNotes, deletedNoteIds])
+
+  const hasNote = useMemo(() => {
+    if (visibleChapterNotes.length === 0) {
+      return undefined
+    }
+    return (verse: number) =>
+      visibleChapterNotes.some((note) => noteCoversVerse(note, currentScope, verse))
+  }, [visibleChapterNotes, currentScope])
+  // The verse whose marker opened the drawer. Null when Save on a selection opened it.
+  const [savedVerse, setSavedVerse] = useState<number | null>(null)
+
+  // A tapped saved note loads into the composer; Cancel returns it to the new note.
+  const editor = useNoteEditor({ scope: currentScope })
+  const composerOpen = notes.composing && notes.draft !== null
+  const editing = composerOpen ? editor.session : null
+  // An edit never outlives the composer it was opened in.
+  const cancelEdit = editor.cancel
+  useEffect(() => {
+    if (!composerOpen) cancelEdit()
+  }, [composerOpen, cancelEdit])
 
   // Which circles the tray shows, projected from the painted highlights.
   // A swatch can never disagree with the passage behind it.
@@ -745,6 +935,155 @@ export function BibleReader({
     if (data) void handleShare(data)
   }
 
+  const verseActionItems = useMemo(
+    () =>
+      resolveVerseActions(verseActions, {
+        hasSwatches: swatches.length > 0,
+        canSave: authGate !== 'unconfigured',
+      }),
+    [verseActions, swatches, authGate],
+  )
+  // Yielded, not displaced. A prompt that takes over the sheet host would fire
+  // this sheet's `onClose`, which clears the selection the prompt's answer needs.
+  // An empty row shows no sheet (Swift); selection still reaches `onVerseSelect`.
+  const verseSheetOpen =
+    verseSelection !== null &&
+    verseActionItems.length > 0 &&
+    renderedPrompt.kind === 'none' &&
+    !highlightPermissionFlow.isConfirming
+  if (verseSheetOpen) {
+    verseSheetShownRef.current = true
+  }
+
+  const handleSavePress = () => {
+    if (pendingCustomActionRef.current !== null || pendingSaveRef.current !== null) {
+      return
+    }
+    // Composer, auth wait, or in-flight save already owns a draft.
+    if (notes.draft !== null) {
+      return
+    }
+    const selection = verseSelection
+    if (selection === null || selection.verses.length === 0) {
+      return
+    }
+    const ranges = mergeVerseRanges(selection)
+    if (ranges.length === 0) {
+      return
+    }
+    setSavedVerse(null)
+    pendingSaveRef.current = {
+      ranges,
+      title: selection.reference,
+      verses: selection.verses,
+    }
+    schedulePendingHandoffFallback()
+    closeVerseActions()
+  }
+
+  const noteIndicatorPressRef = useRef<(verse: number) => void>(() => undefined)
+  noteIndicatorPressRef.current = (verse: number) => {
+    if (
+      pendingCustomActionRef.current !== null ||
+      pendingSaveRef.current !== null ||
+      notes.draft !== null
+    ) {
+      return
+    }
+    const { versionId, book, chapter } = currentScope
+    const input = {
+      ranges: [
+        {
+          versionId,
+          book,
+          chapter,
+          verseStart: verse,
+          verseEnd: verse,
+          passageId: `${book}.${chapter}.${verse}`,
+        },
+      ],
+      title: buildVerseReference(bookLabel || book, chapter, [verse], ''),
+      // No selection to restore when the drawer closes.
+      verses: [],
+      writeOnSave: true,
+    }
+    setSavedVerse(verse)
+    // Same hand-off as Save, also while the sheet is still sliding closed:
+    // the composer opens once the verse sheet has closed.
+    if (verseSheetShownRef.current) {
+      pendingSaveRef.current = input
+      schedulePendingHandoffFallback()
+      if (verseSheetOpen) {
+        closeVerseActions()
+      }
+      return
+    }
+    // A sheet that never opened never fires `onClosed`, so start the draft now.
+    if (verseSelection !== null) {
+      closeVerseActions()
+    }
+    if (!notes.start(input)) {
+      setSavedVerse(null)
+    }
+  }
+  // Stable: blocks compare this by identity, so a new closure per render repaints the chapter.
+  const handleNoteIndicatorPress = useCallback(
+    (verse: number) => noteIndicatorPressRef.current(verse),
+    [],
+  )
+
+  const savedNotes = useMemo(() => {
+    if (savedVerse === null || notes.draft === null) {
+      return undefined
+    }
+    const { book } = currentScope
+    return notesForVerse(visibleChapterNotes, currentScope, savedVerse).map((note) => ({
+      note,
+      passage: formatNotePassage(note.passage?.passage_id ?? '', book, bookLabel || book),
+    }))
+  }, [savedVerse, notes.draft, visibleChapterNotes, currentScope, bookLabel])
+
+  // Save's badge: saved notes on any selected verse, each counted once.
+  const selectionNoteCount = useMemo(
+    () =>
+      countNotesOnVerses(visibleChapterNotes, currentScope, verseSelection?.verses ?? []),
+    [visibleChapterNotes, currentScope, verseSelection],
+  )
+
+  const dismissComposer = () => {
+    if (notes.requestDismiss()) {
+      setComposerOpenKey((key) => key + 1)
+    }
+  }
+
+  const handleEditSaved = (item: SavedNoteItem) => {
+    if (editor.deletingId === null) {
+      editor.start(item.note, item.passage)
+    }
+  }
+
+  const handleDeleteSaved = async (item: SavedNoteItem): Promise<boolean> => {
+    const deleted = await editor.deleteNote(item.note)
+    if (deleted) {
+      setDeletedNoteIds((current) => new Set(current).add(item.note.id))
+    }
+    return deleted
+  }
+
+  const handleActionPress = (item: VerseActionTile) => {
+    // The sheet can still take a tap while it slides closed. Keep the first action.
+    if (pendingCustomActionRef.current !== null || pendingSaveRef.current !== null) return
+    if (item.kind === 'copy') return handleCopyPress()
+    if (item.kind === 'share') return handleSharePress()
+    if (item.kind === 'save') return handleSavePress()
+    // Snapshot before clear; `onPress` waits for `handleVerseSheetClosed`.
+    const ranges = verseSelection ? mergeVerseRanges(verseSelection) : []
+    if (ranges.length > 0) {
+      pendingCustomActionRef.current = { action: item.action, ranges }
+    }
+    closeVerseActions()
+  }
+
   const onExternalLinkPress = async (url: string) => {
     try {
       await WebBrowser.openBrowserAsync(url, {
@@ -837,6 +1176,7 @@ export function BibleReader({
               highlights={highlights}
               onVerseSelect={handleVerseSelect}
               clearSelectionSignal={clearSelectionSignal + internalClearCount}
+              selectionRestore={notes.restore}
               verseFocus={verseFocus}
               appliedFocusSeq={appliedFocusSeq}
               focusStream={focusStream}
@@ -853,6 +1193,8 @@ export function BibleReader({
               backgroundColor={backgroundColor}
               foregroundColor={foregroundColor}
               bottomScrollPadding={bottomScrollPadding}
+              hasNote={hasNote}
+              onNoteIndicatorPress={handleNoteIndicatorPress}
             />
           </View>
         </ThemeContext.Provider>
@@ -880,28 +1222,85 @@ export function BibleReader({
       )}
       {Platform.OS !== 'web' && (
         <BibleVerseActionSheet
-          // Yielded, not displaced. A prompt that takes over the sheet host
-          // would fire this sheet's `onClose`, which clears the selection the
-          // prompt's own answer still needs.
-          isOpen={
-            verseSelection !== null &&
-            renderedPrompt.kind === 'none' &&
-            !highlightPermissionFlow.isConfirming
-          }
+          isOpen={verseSheetOpen}
           reference={verseSelection?.reference ?? ''}
+          items={verseActionItems}
           swatches={swatches}
           onSwatchPress={handleSwatchPress}
-          onCopyPress={handleCopyPress}
-          onSharePress={handleSharePress}
+          onActionPress={handleActionPress}
           onClose={closeVerseActions}
+          onClosed={handleVerseSheetClosed}
+          saveNoteCount={selectionNoteCount}
           theme={resolvedTheme}
         />
       )}
       {Platform.OS !== 'web' && (
+        <BibleNoteComposer
+          // Stay mounted like the verse action sheet. Mounting already-open races
+          // Gorhom after the action sheet closes and the composer never appears.
+          isOpen={composerOpen}
+          mode={editing === null ? 'create' : 'edit'}
+          draft={
+            editing === null
+              ? (notes.draft ?? IDLE_NOTE_DRAFT)
+              : { title: editing.passage, ...editing.fields }
+          }
+          saving={editing === null ? notes.saving : editing.saving}
+          canSave={editing === null ? undefined : editor.canSave}
+          theme={resolvedTheme}
+          onChangeText={editing === null ? notes.setText : editor.setText}
+          onToggleVisibility={() => {
+            const current = editing === null ? notes.draft?.visibility : editing.fields.visibility
+            const next = current === 'public' ? 'private' : 'public'
+            if (editing === null) {
+              notes.setVisibility(next)
+            } else {
+              editor.setVisibility(next)
+            }
+          }}
+          onSelectColor={editing === null ? notes.setColor : editor.setColor}
+          openKey={composerOpenKey}
+          onCancel={() => {
+            if (editing === null) {
+              dismissComposer()
+            } else {
+              editor.requestDismiss()
+            }
+          }}
+          // Same path as Cancel: a locked edit must not fall through to the create draft.
+          onDismiss={() => {
+            if (editing === null) {
+              dismissComposer()
+            } else {
+              editor.requestDismiss()
+            }
+          }}
+          onSave={() => {
+            void (editing === null ? notes.save() : editor.save())
+          }}
+          savedNotes={savedNotes}
+          onEditSaved={handleEditSaved}
+          onDeleteSaved={handleDeleteSaved}
+          deletingId={editor.deletingId}
+        />
+      )}
+      {Platform.OS !== 'web' && (
         <SignInWithYouVersionSheet
-          isOpen={renderedPrompt.kind === 'sign-in'}
-          onConfirm={handleSignInConfirm}
-          onDismiss={handleSignInDismiss}
+          isOpen={renderedPrompt.kind === 'sign-in' || notes.signInPromptOpen}
+          onConfirm={() => {
+            if (notes.signInPromptOpen) {
+              void notes.confirmSignIn()
+              return
+            }
+            handleSignInConfirm()
+          }}
+          onDismiss={() => {
+            if (notes.signInPromptOpen) {
+              notes.cancelSignIn()
+              return
+            }
+            handleSignInDismiss()
+          }}
           theme={resolvedTheme}
         />
       )}
