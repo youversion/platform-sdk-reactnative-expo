@@ -158,7 +158,8 @@ export function BibleNoteComposer({
       openKey={openKey}
       onClose={onDismiss}
       // A loaded note leaves through Cancel or Save only, so a swipe cannot strand its discard prompt.
-      dismissible={mode !== 'edit'}
+      // Create cannot dismiss mid-save; closing while a request runs bounces the sheet back open.
+      dismissible={mode !== 'edit' && !saving}
       onDismissKeyboardStart={() => {
         Keyboard.dismiss()
       }}
