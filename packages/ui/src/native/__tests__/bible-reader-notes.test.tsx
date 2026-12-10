@@ -718,7 +718,7 @@ describe('BibleReader saved notes', () => {
       screen.getByTestId('bible-verse-action-save-badge', { includeHiddenElements: true }),
     ).toHaveTextContent('3')
     expect(screen.getByTestId('bible-verse-action-save').props.accessibilityLabel).toBe(
-      'Save, 3 notes',
+      'Save, Notes: 3',
     )
   })
 

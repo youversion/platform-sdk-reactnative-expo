@@ -63,10 +63,10 @@ describe('BibleVerseActionSheet Save badge', () => {
   })
 
   it.each([
-    [1, '1', 'Save, 1 note'],
-    [12, '12', 'Save, 12 notes'],
-    [99, '99', 'Save, 99 notes'],
-    [100, '99+', 'Save, 100 notes'],
+    [1, '1', 'Save, Notes: 1'],
+    [12, '12', 'Save, Notes: 12'],
+    [99, '99', 'Save, Notes: 99'],
+    [100, '99+', 'Save, Notes: 100'],
   ])('shows %i as %s', async (count, shown, label) => {
     renderSheet(count)
     const badge = await screen.findByTestId('bible-verse-action-save-badge', HIDDEN)

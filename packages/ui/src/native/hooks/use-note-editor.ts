@@ -319,9 +319,11 @@ export function useNoteEditor(options: { scope: HighlightScope }): NoteEditorCon
           }
           resolve(deleted)
         }
+        // Saved-note delete runs from the list in create mode with an empty composer
+        // (`bible-note-composer.tsx`); edit mode blocks delete while a session is open.
         Alert.alert(
           t('notesDeleteTitle'),
-          t('notesDeleteMessage'),
+          t('notesDeletePermanentMessage'),
           [
             {
               text: t('cancel'),
