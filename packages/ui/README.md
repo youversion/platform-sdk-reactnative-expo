@@ -40,12 +40,14 @@ export default function App() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <YouVersionProvider appKey="YOUR_APP_KEY">
-        <BibleCard reference="JHN.3.16" versionId={3034} />
+        <BibleCard reference="JHN.3.16" versionId={3034} audioPlayback />
       </YouVersionProvider>
     </GestureHandlerRootView>
   )
 }
 ```
+
+`audioPlayback` shows a play/pause control once a timed recording exists for the passage. Pass `true` or an options object. `audioBibleSelection` picks and orders catalog recordings. Wrap a scrolling list of cards in `BibleCardAudioPlaybackScope` so audio keeps playing when a card scrolls offscreen. Add the `expo-audio` config plugin next to your other Expo plugins.
 
 The UI `YouVersionProvider` forwards the same optional version filter lists as core (`permittedVersionIds`, `excludedVersionIds`, `permittedLanguageTags`). See the core package README for unset vs `[]`, exclusion wins, and native refuse behavior.
 

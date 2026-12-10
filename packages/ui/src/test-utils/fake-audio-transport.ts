@@ -1,0 +1,67 @@
+import type { AudioTransport, AudioTransportListener } from '../native/bible-audio-types'
+
+export class FakeAudioTransport implements AudioTransport {
+  loadCalls = 0
+  playCalls = 0
+  pauseCalls = 0
+  unloadCalls = 0
+  url: string | null = null
+  startSeconds = 0
+  endSeconds = 0
+  positionSeconds = 0
+  loadGate: Promise<void> | null = null
+  private loadEpoch = 0
+  private listener: AudioTransportListener | null = null
+
+  async load(url: string, startSeconds: number, endSeconds: number): Promise<void> {
+    const epoch = ++this.loadEpoch
+    this.loadCalls += 1
+    if (this.loadGate !== null) {
+      await this.loadGate
+    }
+    if (epoch !== this.loadEpoch) {
+      return
+    }
+    this.url = url
+    this.startSeconds = startSeconds
+    this.endSeconds = endSeconds
+    this.positionSeconds = startSeconds
+  }
+
+  async play(): Promise<void> {
+    this.playCalls += 1
+    this.listener?.onProgress(this.positionSeconds)
+  }
+
+  async pause(): Promise<void> {
+    this.pauseCalls += 1
+  }
+
+  async unload(): Promise<void> {
+    this.loadEpoch += 1
+    this.unloadCalls += 1
+    this.url = null
+  }
+
+  subscribe(listener: AudioTransportListener): () => void {
+    this.listener = listener
+    return () => {
+      if (this.listener === listener) {
+        this.listener = null
+      }
+    }
+  }
+
+  setPosition(positionSeconds: number): void {
+    this.positionSeconds = positionSeconds
+    this.listener?.onProgress(positionSeconds)
+  }
+
+  end(): void {
+    this.listener?.onEnded()
+  }
+
+  fail(): void {
+    this.listener?.onFailed()
+  }
+}

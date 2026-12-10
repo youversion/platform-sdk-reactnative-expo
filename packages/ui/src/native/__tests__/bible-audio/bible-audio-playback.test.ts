@@ -1,0 +1,133 @@
+import { BibleAudioPlayback } from '../../bible-audio-playback'
+import type { BibleAudioClip } from '../../bible-audio-types'
+import { FakeAudioTransport } from '../../../test-utils/fake-audio-transport'
+
+const clip: BibleAudioClip = {
+  url: 'https://example.test/chapter.mp3',
+  startSeconds: 0,
+  endSeconds: 10,
+}
+
+describe('BibleAudioPlayback', () => {
+  it('cancels a prior request when another owner takes over', async () => {
+    const transport = new FakeAudioTransport()
+    let releaseLoad: () => void = () => {}
+    transport.loadGate = new Promise((resolve) => {
+      releaseLoad = resolve
+    })
+    const playback = new BibleAudioPlayback(transport)
+    const firstCard = 'card-1'
+    const secondCard = 'card-2'
+    let starts = 0
+    let stops = 0
+    const onStarted = () => {
+      starts += 1
+    }
+    const onStopped = () => {
+      stops += 1
+    }
+
+    playback.toggle(clip, firstCard, 'scope-1', onStarted, onStopped)
+    expect(playback.getSnapshot().status).toBe('playing')
+    expect(transport.loadCalls).toBe(1)
+
+    playback.toggle(clip, secondCard, 'scope-2', onStarted, onStopped)
+    playback.stopScope('scope-1')
+    playback.stopOwner(firstCard)
+    expect(playback.getSnapshot()).toMatchObject({
+      status: 'playing',
+      ownerId: secondCard,
+    })
+
+    releaseLoad()
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(starts).toBe(0)
+    expect(stops).toBe(0)
+
+    playback.stopScope('scope-2')
+    expect(playback.getSnapshot()).toEqual({ status: 'idle' })
+    expect(starts).toBe(0)
+    expect(stops).toBe(0)
+  })
+
+  it('pauses and resumes without seeking again', async () => {
+    const transport = new FakeAudioTransport()
+    const playback = new BibleAudioPlayback(transport)
+    const ownerId = 'card-1'
+    let starts = 0
+    let stops = 0
+
+    playback.toggle(
+      clip,
+      ownerId,
+      ownerId,
+      () => {
+        starts += 1
+      },
+      () => {
+        stops += 1
+      },
+    )
+    await flush()
+    expect(starts).toBe(1)
+    transport.setPosition(3)
+    expect(playback.getSnapshot()).toMatchObject({ status: 'playing', progress: 0.3 })
+
+    playback.toggle(clip, ownerId, ownerId, undefined, () => {
+      stops += 1
+    })
+    expect(stops).toBe(1)
+    expect(playback.getSnapshot()).toMatchObject({ status: 'paused', progress: 0.3, ownerId })
+    expect(transport.loadCalls).toBe(1)
+
+    playback.toggle(
+      clip,
+      ownerId,
+      ownerId,
+      () => {
+        starts += 1
+      },
+      () => {
+        stops += 1
+      },
+    )
+    await flush()
+    expect(starts).toBe(2)
+    expect(transport.loadCalls).toBe(1)
+    expect(transport.playCalls).toBe(2)
+    expect(playback.getSnapshot()).toMatchObject({ status: 'playing', progress: 0.3 })
+  })
+
+  it('ignores stopScope for an inactive scope', async () => {
+    const transport = new FakeAudioTransport()
+    const playback = new BibleAudioPlayback(transport)
+    playback.toggle(clip, 'card-1', 'scope-a', undefined, undefined)
+    await flush()
+    playback.stopScope('scope-b')
+    expect(playback.getSnapshot()).toMatchObject({
+      status: 'playing',
+      ownerId: 'card-1',
+      scopeId: 'scope-a',
+    })
+  })
+
+  it('clears the owner on natural end', async () => {
+    const transport = new FakeAudioTransport()
+    const playback = new BibleAudioPlayback(transport)
+    let stops = 0
+    playback.toggle(clip, 'card-1', 'scope-a', undefined, () => {
+      stops += 1
+    })
+    await flush()
+    transport.end()
+    expect(playback.getSnapshot()).toEqual({ status: 'idle' })
+    expect(stops).toBe(1)
+  })
+})
+
+async function flush(): Promise<void> {
+  await Promise.resolve()
+  await Promise.resolve()
+}

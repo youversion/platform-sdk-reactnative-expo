@@ -1,0 +1,248 @@
+import type { AudioTransport, BibleAudioClip, PlaybackSnapshot } from './bible-audio-types'
+
+type InternalPlaybackEvent =
+  | { kind: 'started' }
+  | { kind: 'paused' }
+  | { kind: 'resumed' }
+  | { kind: 'completed' }
+  | { kind: 'failed' }
+
+export class BibleAudioPlayback {
+  private readonly transport: AudioTransport
+  private readonly listeners = new Set<() => void>()
+  private current: PlaybackSnapshot = { status: 'idle' }
+  private generation = 0
+  private activeOwnerId: string | null = null
+  private activeScopeId: string | null = null
+  private isPlaybackRequested = false
+  private ready = false
+  private hasStarted = false
+  private seeking = false
+  private progress: number | null = null
+  private clipStart = 0
+  private clipEnd = 0
+  private onStarted: (() => void) | undefined
+  private onStopped: (() => void) | undefined
+
+  constructor(transport: AudioTransport) {
+    this.transport = transport
+    transport.subscribe({
+      onProgress: (positionSeconds) => {
+        if (this.hasStarted && this.isPlaybackRequested && !this.seeking) {
+          this.updateProgress(positionSeconds)
+        }
+      },
+      onEnded: () => {
+        if (!this.seeking) {
+          this.handle({ kind: 'completed' })
+          this.endPlayback()
+        }
+      },
+      onFailed: () => {
+        this.handle({ kind: 'failed' })
+        this.endPlayback()
+      },
+    })
+  }
+
+  readonly subscribe = (onStoreChange: () => void): (() => void) => {
+    this.listeners.add(onStoreChange)
+    return () => {
+      this.listeners.delete(onStoreChange)
+    }
+  }
+
+  readonly getSnapshot = (): PlaybackSnapshot => this.current
+
+  toggle(
+    clip: BibleAudioClip,
+    ownerId: string,
+    scopeId: string,
+    onStarted: (() => void) | undefined,
+    onStopped: (() => void) | undefined,
+  ): void {
+    if (this.activeOwnerId === ownerId && this.isPlaybackRequested) {
+      this.pause()
+      return
+    }
+
+    if (this.activeOwnerId !== ownerId) {
+      this.endPlayback()
+      if (this.activeOwnerId !== null) {
+        return
+      }
+      this.activeOwnerId = ownerId
+      this.activeScopeId = scopeId
+    }
+
+    const resuming = this.ready
+    this.onStarted = onStarted
+    this.onStopped = onStopped
+    this.isPlaybackRequested = true
+    this.clipStart = clip.startSeconds
+    this.clipEnd = clip.endSeconds
+    this.publish()
+    this.schedulePlayback(clip, resuming)
+  }
+
+  stopOwner(ownerId: string): void {
+    if (this.activeOwnerId === ownerId) {
+      this.endPlayback()
+    }
+  }
+
+  stopScope(scopeId: string): void {
+    if (this.activeScopeId === scopeId) {
+      this.endPlayback()
+    }
+  }
+
+  private schedulePlayback(clip: BibleAudioClip, resuming: boolean): void {
+    this.generation += 1
+    const generation = this.generation
+    this.seeking = !this.ready
+    void this.preparePlayback(clip, resuming, generation)
+  }
+
+  private async preparePlayback(
+    clip: BibleAudioClip,
+    resuming: boolean,
+    generation: number,
+  ): Promise<void> {
+    try {
+      if (!this.ready) {
+        await this.transport.load(clip.url, clip.startSeconds, clip.endSeconds)
+        if (generation !== this.generation) {
+          return
+        }
+      }
+      this.ready = true
+      this.seeking = false
+      if (!this.isPlaybackRequested) {
+        return
+      }
+      await this.transport.play()
+      if (generation !== this.generation || !this.isPlaybackRequested) {
+        return
+      }
+      if (!this.hasStarted) {
+        this.hasStarted = true
+        this.handle({ kind: resuming ? 'resumed' : 'started' })
+        if (!resuming) {
+          this.updateProgress(this.clipStart)
+        }
+      }
+    } catch {
+      if (generation === this.generation) {
+        this.handle({ kind: 'failed' })
+        this.endPlayback()
+      }
+    }
+  }
+
+  private pause(): void {
+    if (!this.ready) {
+      this.endPlayback()
+      return
+    }
+    this.isPlaybackRequested = false
+    void this.transport.pause()
+    if (this.hasStarted) {
+      this.hasStarted = false
+      this.handle({ kind: 'paused' })
+    }
+    this.publish()
+  }
+
+  private endPlayback(): void {
+    const didStop = this.hasStarted ? this.onStopped : undefined
+    this.generation += 1
+    void this.transport.unload()
+    this.isPlaybackRequested = false
+    this.ready = false
+    this.hasStarted = false
+    this.activeOwnerId = null
+    this.activeScopeId = null
+    this.progress = null
+    this.seeking = false
+    this.onStarted = undefined
+    this.onStopped = undefined
+    this.publish()
+    didStop?.()
+  }
+
+  private handle(event: InternalPlaybackEvent): void {
+    switch (event.kind) {
+      case 'started':
+      case 'resumed':
+        this.onStarted?.()
+        break
+      case 'paused':
+        this.onStopped?.()
+        break
+      case 'completed':
+      case 'failed':
+        break
+    }
+  }
+
+  private updateProgress(positionSeconds: number): void {
+    const duration = this.clipEnd - this.clipStart
+    if (!Number.isFinite(positionSeconds) || duration <= 0) {
+      return
+    }
+    const next = Math.min(Math.max((positionSeconds - this.clipStart) / duration, 0), 1)
+    if (this.progress === next) {
+      return
+    }
+    this.progress = next
+    this.publish()
+  }
+
+  private buildSnapshot(): PlaybackSnapshot {
+    if (this.activeOwnerId === null || this.activeScopeId === null) {
+      return { status: 'idle' }
+    }
+    const progress = this.progress ?? 0
+    if (this.isPlaybackRequested) {
+      return {
+        status: 'playing',
+        ownerId: this.activeOwnerId,
+        scopeId: this.activeScopeId,
+        progress,
+      }
+    }
+    return {
+      status: 'paused',
+      ownerId: this.activeOwnerId,
+      scopeId: this.activeScopeId,
+      progress,
+    }
+  }
+
+  private publish(): void {
+    const next = this.buildSnapshot()
+    if (sameSnapshot(this.current, next)) {
+      return
+    }
+    this.current = next
+    for (const listener of this.listeners) {
+      listener()
+    }
+  }
+}
+
+function sameSnapshot(left: PlaybackSnapshot, right: PlaybackSnapshot): boolean {
+  if (left.status === 'idle' && right.status === 'idle') {
+    return true
+  }
+  if (left.status === 'idle' || right.status === 'idle') {
+    return false
+  }
+  return (
+    left.status === right.status &&
+    left.ownerId === right.ownerId &&
+    left.scopeId === right.scopeId &&
+    left.progress === right.progress
+  )
+}

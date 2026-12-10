@@ -32,6 +32,7 @@
         }
       ],
       "expo-video",
+      "expo-audio",
       "expo-screen-orientation"
     ],
     "experiments": {
