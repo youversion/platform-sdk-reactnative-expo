@@ -54,4 +54,8 @@ export type BibleReaderBodyProps = {
   backgroundColor?: string
   foregroundColor?: string
   bottomScrollPadding?: number
+  /** Whether a verse of this chapter carries a saved note. Marked only on the current chapter. */
+  hasNote?: (verse: number) => boolean
+  /** Tap on a note marker. Without it the markers still draw but do not respond. */
+  onNoteIndicatorPress?: (verse: number) => void
 }

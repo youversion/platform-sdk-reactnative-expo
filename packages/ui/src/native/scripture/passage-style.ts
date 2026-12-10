@@ -74,6 +74,11 @@ export type PassageStyleInput = {
   direction?: TextDirection
   /** `#rrggbb`. Defaults to the scheme's foreground. */
   ink?: string
+  /**
+   * Verse number color (`#rrggbb`). Defaults to muted foreground (Figma Text/Muted).
+   * Pass the same value as `ink` when a host foreground should tint the numbers too.
+   */
+  label?: string
   /** `#rrggbb` under the text. Highlight covers paint it. Defaults to the scheme's background. */
   background?: string
   /** False while an outgoing passage stays on screen during navigation. Default true. */
@@ -123,6 +128,7 @@ export function usePassageStyle({
   fontFamily,
   direction,
   ink: inkOverride,
+  label: labelOverride,
   background: backgroundOverride,
   isCurrent = true,
 }: PassageStyleInput): PassageStyle {
@@ -130,6 +136,7 @@ export function usePassageStyle({
   const tokens = useTokens()
   const serifFaceFor = useSerifFace()
   const ink = inkOverride ?? tokens.foreground
+  const label = labelOverride ?? tokens.mutedForeground
   const background = backgroundOverride ?? tokens.background
   const cssKind = fontFamily === undefined ? null : cssFontKind(fontFamily)
   const isSans = fontFamily === INTER_FONT || cssKind === 'sans'
@@ -159,11 +166,12 @@ export function usePassageStyle({
       },
       labelFace: sansFace(tokens.fontFamily.sans, 400),
       ink,
+      label,
       wj: tokens.wj,
       underline: tokens.border,
       background,
     }),
-    [fontSize, lineMultiple, rtl, isSans, hostFamily, tokens, serifFaceFor, ink, background],
+    [fontSize, lineMultiple, rtl, isSans, hostFamily, tokens, serifFaceFor, ink, label, background],
   )
 
   const authKey = authIdentityKey(useYVAuthOptional())

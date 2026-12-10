@@ -52,6 +52,7 @@ export const palette = {
   yellow50: '#4c2d08',
 
   blue10: '#e7f2fd',
+  blue25: '#599edb',
   blue20: '#9ebce1',
   blue30Dm: '#2a85f4',
   blue30: '#3d79c2',

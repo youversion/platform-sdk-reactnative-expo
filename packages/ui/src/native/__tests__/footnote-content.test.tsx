@@ -58,8 +58,7 @@ describe('FootnoteContent', () => {
       fontSize: 16,
       lineHeight: DEFAULT_LINE_HEIGHT,
     })
-    // Swift's sheet paints words of Jesus in the text color.
-    expect(flattened('"Very truly I tell you,"')).toMatchObject({ color: light.foreground })
+    expect(flattened('"Very truly I tell you,"')).toMatchObject({ color: '#94000c' })
     const marker = screen.getByText('a')
     expect(marker.props.allowFontScaling).toBe(false)
     expect(StyleSheet.flatten(marker.props.style)).toMatchObject({
@@ -123,6 +122,22 @@ describe('FootnoteContent', () => {
     expect(flattened('He then added, ')).toMatchObject({ color: dark.foreground })
     expect(flattened('John 1:5')).toMatchObject({ color: dark.foreground })
     expect(flattened('Or')).toMatchObject({ color: dark.foreground })
+    expect(flattened('"Very truly I tell you,"')).toMatchObject({ color: '#e4bfc2' })
+  })
+
+  it('keeps words of Jesus in a note in the text color', () => {
+    render(
+      <FootnoteContent
+        {...sheetProps({
+          ...johnNote,
+          notes: ['<span class="ft">Or </span><span class="wj">Amen, amen</span>'],
+        })}
+      />,
+      { wrapper: youVersionProviderWrapper() },
+    )
+
+    expect(flattened('"Very truly I tell you,"')).toMatchObject({ color: '#94000c' })
+    expect(flattened('Amen, amen')).toMatchObject({ color: light.foreground })
   })
 
   it('lays the sheet out right to left for rtl scripture', () => {

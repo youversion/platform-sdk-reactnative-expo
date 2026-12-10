@@ -3,6 +3,7 @@ import type { UseHighlightPermissionFlowResult } from './highlights/use-highligh
 import type { UseHighlightsOptions, UseHighlightsResult } from './highlights/use-highlights'
 import type { UseAudioBiblesResult } from './audio-bibles/use-audio-bibles'
 import type { UseImagesResult } from './images/use-images'
+import type { UseNotesResult } from './notes/use-notes'
 import type { UsePlaylistsResult } from './playlists/use-playlists'
 import type { UseSearchResult } from './search/use-search'
 import type { UseVerseOfTheDayResult } from './verse-of-the-day/use-verse-of-the-day'
@@ -31,6 +32,7 @@ export type HookOverrides = {
   ) => UseUnifiedSearchResult
   useImages?: () => UseImagesResult
   useAudioBibles?: () => UseAudioBiblesResult
+  useNotes?: () => UseNotesResult
   useVideos?: () => UseVideosResult
   usePlaylists?: () => UsePlaylistsResult
   useVerseOfTheDay?: () => UseVerseOfTheDayResult

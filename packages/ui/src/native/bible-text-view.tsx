@@ -1,4 +1,4 @@
-import { useYouVersion } from '@youversion/platform-react-native-expo-core'
+import { useYouVersion, type Note } from '@youversion/platform-react-native-expo-core'
 import type { DOMProps } from 'expo/dom'
 import { useState, type ReactNode } from 'react'
 import { Platform } from 'react-native'
@@ -6,6 +6,10 @@ import { Platform } from 'react-native'
 import { ThemeContext, useTheme } from '../hooks/use-theme'
 import { BIBLE_READER_FONT } from '../lib/bible-reader-settings'
 import type { FootnoteData, TextDirection } from '../types/bible-ui-types'
+import type {
+  VerseIndicatorStyleResolver,
+  VerseIndicatorTarget,
+} from '../types/verse-hook-types'
 import type { FontFamily } from '../lib/reader-fonts'
 import { BibleTextViewNative, type BibleTextViewPassageState } from './bible-text-view-native'
 import { getImpl } from './component-impls'
@@ -34,6 +38,15 @@ export type BibleTextViewProps = {
   onVerseSelect?: (verses: number[]) => Promise<void>
   onFootnotePress?: (data: FootnoteData) => Promise<void>
   passageState?: BibleTextViewPassageState
+  /** Draws a marker on a verse number; return `null` for a plain number. */
+  verseIndicatorStyle?: VerseIndicatorStyleResolver
+  /** A marker's tap. Wins over `onVerseSelect` where the two overlap. */
+  onVerseIndicatorPress?: (target: VerseIndicatorTarget) => void
+  /**
+   * Marks verses that carry the signed-in user's notes (needs `read_notes`) and reports a
+   * marker's tap with every note on that verse, newest first. Replaces `verseIndicatorStyle`.
+   */
+  onNoteIndicatorPress?: (target: VerseIndicatorTarget, notes: readonly Note[]) => void
   /**
    * @deprecated Ignored. The signed-in user's cached highlights paint the passage.
    * This was already true under Expo DOM, where cached highlights won.

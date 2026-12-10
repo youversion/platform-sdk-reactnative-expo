@@ -61,6 +61,10 @@ describe('core package exports', () => {
     expect(names).not.toContain('ApiClient')
   })
 
+  it('exposes NOTE_SCOPES on the barrel', () => {
+    expect(core.NOTE_SCOPES).toEqual(['read_notes', 'write_notes'])
+  })
+
   it('exposes DEFAULT_API_HOST on the default-api-host subpath only', () => {
     expect(defaultApiHost.DEFAULT_API_HOST).toBe('api.youversion.com')
     expect(Object.keys(defaultApiHost)).toEqual(['DEFAULT_API_HOST'])

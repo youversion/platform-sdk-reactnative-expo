@@ -27,8 +27,10 @@ function signedInAuth(overrides: Partial<AuthContextValue> = {}): AuthContextVal
     isLoading: false,
     requestedPermissions: [],
     grantedPermissions: null,
+    grantedScopes: null,
     hasPermission: jest.fn(() => false),
     invalidatePermissions: jest.fn(),
+    invalidateGrantedScopes: jest.fn(),
     requestPermissions: jest.fn(),
     ...overrides,
   }

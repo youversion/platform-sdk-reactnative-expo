@@ -124,8 +124,10 @@ function authValue(): AuthContextValue {
     isLoading: false,
     requestedPermissions: ['highlights'],
     grantedPermissions: cachedGrant(),
+    grantedScopes: null,
     hasPermission,
     invalidatePermissions: mockInvalidatePermissions,
+    invalidateGrantedScopes: jest.fn(),
     requestPermissions,
   }
 }
