@@ -1,8 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import type { AudioBible, UseAudioBiblesResult } from '@youversion/platform-react-native-expo-core'
 import { Platform, StyleSheet, View, type TextStyle } from 'react-native'
-import type { ReactTestInstance } from 'react-test-renderer'
-
 import { defaultHookOverrides } from '../../test-utils/default-hook-overrides'
 import { resetImpls, setImpl } from '../../test-utils/install-test-impls'
 import { installBibleContentFetch } from '../../test-utils/stub-bible-content-fetch'
@@ -414,9 +412,8 @@ function iconHasSize(size: number): boolean {
 }
 
 function glyphSlotsAreOverlaid(): boolean {
-  const slots = screen
-    .getByTestId('bible-card-audio-icon')
-    .children.filter((child): child is ReactTestInstance => typeof child !== 'string')
+  const icon = screen.getByTestId('bible-card-audio-icon')
+  const slots = icon.findAll((node) => node.parent === icon)
   if (slots.length !== 2) {
     return false
   }
