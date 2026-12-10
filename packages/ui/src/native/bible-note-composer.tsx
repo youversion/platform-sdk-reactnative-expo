@@ -315,21 +315,23 @@ export function BibleNoteComposer({
                   {savedNotes.map((item) => {
                     const { note, passage } = item
                     const card = (
-                      <SavedNoteCard
-                        note={note}
-                        passage={passage}
-                        now={now}
-                        theme={theme}
-                        disabled={listBusy}
-                        onEdit={onEditSaved === undefined ? undefined : () => onEditSaved(item)}
-                        onDelete={
-                          onDeleteSaved === undefined
-                            ? undefined
-                            : () => {
-                                void onDeleteSaved(item)
-                              }
-                        }
-                      />
+                      <View style={styles.savedRow}>
+                        <SavedNoteCard
+                          note={note}
+                          passage={passage}
+                          now={now}
+                          theme={theme}
+                          disabled={listBusy}
+                          onEdit={onEditSaved === undefined ? undefined : () => onEditSaved(item)}
+                          onDelete={
+                            onDeleteSaved === undefined
+                              ? undefined
+                              : () => {
+                                  void onDeleteSaved(item)
+                                }
+                          }
+                        />
+                      </View>
                     )
                     return (
                       <Animated.View key={note.id} exiting={cardExit} layout={listLayout}>
@@ -339,7 +341,6 @@ export function BibleNoteComposer({
                           <SwipeToDelete
                             testID={`saved-note-swipe-${note.id}`}
                             label={t('notesDelete')}
-                            edgeInset={EDGE_INSET}
                             disabled={listBusy}
                             keepOpen={swipedId === null || swipedId === note.id}
                             onSwipeStart={() => setSwipedId(note.id)}
@@ -441,13 +442,16 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   // Edge to edge, so a swiped card runs off the sheet edge as on iOS.
+  // Horizontal inset lives on each row so the Delete slot stays inside hit bounds.
   savedScroll: {
     marginHorizontal: -EDGE_INSET,
   },
   savedList: {
     gap: 16,
-    paddingHorizontal: EDGE_INSET,
     paddingVertical: 14,
+  },
+  savedRow: {
+    paddingHorizontal: EDGE_INSET,
   },
   saveText: {
     fontSize: 15,

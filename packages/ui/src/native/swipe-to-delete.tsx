@@ -28,16 +28,15 @@ const BUTTON_SPRING = { mass: 1, stiffness: 400, damping: 28 }
 
 /**
  * Swipe the row toward its start to reveal a round Delete button, as iOS list
- * swipe actions do. `edgeInset` is the space between the row and the sheet edge;
- * the button centers in the revealed space, measured from that edge. Like iOS,
- * only one row stays open: `onSwipeStart` reports a new swipe, and the list sets
- * `keepOpen` false on every other row to close it.
+ * swipe actions do. The button centers in the revealed trailing slot. Put any
+ * horizontal inset on the row children so the slot stays inside this view's
+ * hit-test bounds. Like iOS, only one row stays open: `onSwipeStart` reports a
+ * new swipe, and the list sets `keepOpen` false on every other row to close it.
  */
 export function SwipeToDelete({
   label,
   disabled = false,
   onDelete,
-  edgeInset = 0,
   keepOpen = true,
   onSwipeStart,
   testID,
@@ -46,7 +45,6 @@ export function SwipeToDelete({
   label: string
   disabled?: boolean
   onDelete: () => Promise<boolean>
-  edgeInset?: number
   keepOpen?: boolean
   onSwipeStart?: () => void
   testID?: string
@@ -117,7 +115,7 @@ export function SwipeToDelete({
     <View testID={testID}>
       {/* Screen readers delete through the row's own accessibility action. */}
       <View
-        style={[styles.slot, { end: -edgeInset }]}
+        style={styles.slot}
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
       >
@@ -164,6 +162,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 0,
     bottom: 0,
+    end: 0,
     width: SWIPE_ACTION_WIDTH,
     alignItems: 'center',
     justifyContent: 'center',
