@@ -1,25 +1,18 @@
 import { palette } from './palette'
 
-/** Figma Immersive FAB — 38px control on the Bible card header. */
-export const BIBLE_CARD_AUDIO_DEFAULT_DIAMETER = 38
+/** Figma Themed Button (5930:6655) — 40px control when the version picker is hidden. */
+export const BIBLE_CARD_AUDIO_DEFAULT_DIAMETER = 40
 
-/** Figma `Icon` frame inside the 38px Immersive FAB (node 5459:13161). */
-export const BIBLE_CARD_AUDIO_ICON_SIZE = 15.418
+/**
+ * Button default height. Audio matches the picker when both are shown.
+ * Picker fill and size stay as they are.
+ */
+export const BIBLE_CARD_AUDIO_PICKER_ALIGNED_DIAMETER = 36
 
-/** Figma `--button/primary` idle fill on a light card; matches the secondary version pill. */
-export const BIBLE_CARD_AUDIO_BUTTON_BACKGROUND = {
-  light: palette.gray10,
-  /** Dark card: same `muted` family as the version pill; glyph stays white. */
-  dark: palette.gray40,
-} as const
+/** Figma pause Combined Shape height inside the 40px themed button. */
+export const BIBLE_CARD_AUDIO_ICON_SIZE = BIBLE_CARD_AUDIO_DEFAULT_DIAMETER / 3
 
-/** Figma Immersive FAB while audio is playing (5794:6669 light / 5794:6670 dark). */
-export const BIBLE_CARD_AUDIO_BUTTON_PLAYING_BACKGROUND = {
-  light: palette.white,
-  dark: palette.gray40,
-} as const
-
-/** Ink play/pause on light gray10 / white faces. */
+/** Ink play/pause on the version picker’s muted fill. */
 export const BIBLE_CARD_AUDIO_BUTTON_INK = palette.gray50
 
 /** Themed / host brand fill — Figma Themed Button & 4227:2984 use UI Dark/Text on the glyph. */

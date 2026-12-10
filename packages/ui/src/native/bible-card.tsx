@@ -39,6 +39,7 @@ import {
 } from './bible-audio-types'
 import {
   BIBLE_CARD_AUDIO_DEFAULT_DIAMETER,
+  BIBLE_CARD_AUDIO_PICKER_ALIGNED_DIAMETER,
   BibleCardAudioButton,
 } from './bible-card-audio-button'
 import { useBibleCardAudioScopeId } from './bible-card-audio-scope'
@@ -79,11 +80,7 @@ export type BibleCardProps = {
   audioBibleSelection?: AudioBibleSelection
 }
 
-export type {
-  AudioBiblePassage,
-  AudioBibleSelection,
-  BibleCardAudioPlaybackOptions,
-}
+export type { AudioBiblePassage, AudioBibleSelection, BibleCardAudioPlaybackOptions }
 
 type BibleCardBodyProps = Omit<
   BibleCardProps,
@@ -362,7 +359,8 @@ function BibleCardHeader({
   audioScopeId,
 }: BibleCardHeaderProps): ReactNode {
   const tokens = useTokens()
-  const diameter = BIBLE_CARD_AUDIO_DEFAULT_DIAMETER
+  const [pickerHeight, setPickerHeight] = useState(BIBLE_CARD_AUDIO_PICKER_ALIGNED_DIAMETER)
+  const diameter = showVersionPicker ? pickerHeight : BIBLE_CARD_AUDIO_DEFAULT_DIAMETER
 
   return (
     <Card.Header style={styles.header}>
@@ -398,6 +396,12 @@ function BibleCardHeader({
           disabled={versionPickerDisabled}
           onPress={onVersionPress}
           testID="bible-card-version"
+          onLayout={(event) => {
+            const { height } = event.nativeEvent.layout
+            if (height > 0 && height !== pickerHeight) {
+              setPickerHeight(height)
+            }
+          }}
         >
           <Button.Text>{abbreviation ?? versionLabel}</Button.Text>
         </Button>
