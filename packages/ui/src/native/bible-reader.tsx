@@ -685,13 +685,32 @@ export function BibleReader({
   })
   startNoteRef.current = notes.start
 
+  const notesUserId = auth?.isAuthenticated === true ? (auth.userInfo?.id ?? null) : null
+  const deletedNotesScopeKey = useMemo(
+    () =>
+      `${notesUserId ?? ''}|${currentScope.versionId}|${currentScope.book}|${currentScope.chapter}`,
+    [notesUserId, currentScope],
+  )
+  // Deleted notes leave the list at once instead of waiting for the reload.
+  const [deletedNoteIds, setDeletedNoteIds] = useState<ReadonlySet<string>>(NO_DELETED)
+  useEffect(() => {
+    setDeletedNoteIds(NO_DELETED)
+  }, [deletedNotesScopeKey])
+
+  const visibleChapterNotes = useMemo(() => {
+    if (deletedNoteIds.size === 0) {
+      return chapterNotes
+    }
+    return chapterNotes.filter((note) => !deletedNoteIds.has(note.id))
+  }, [chapterNotes, deletedNoteIds])
+
   const hasNote = useMemo(() => {
-    if (chapterNotes.length === 0) {
+    if (visibleChapterNotes.length === 0) {
       return undefined
     }
     return (verse: number) =>
-      chapterNotes.some((note) => noteCoversVerse(note, currentScope, verse))
-  }, [chapterNotes, currentScope])
+      visibleChapterNotes.some((note) => noteCoversVerse(note, currentScope, verse))
+  }, [visibleChapterNotes, currentScope])
   // The verse whose marker opened the drawer. Null when Save on a selection opened it.
   const [savedVerse, setSavedVerse] = useState<number | null>(null)
 
@@ -704,8 +723,6 @@ export function BibleReader({
   useEffect(() => {
     if (!composerOpen) cancelEdit()
   }, [composerOpen, cancelEdit])
-  // Deleted notes leave the list at once instead of waiting for the reload.
-  const [deletedNoteIds, setDeletedNoteIds] = useState<ReadonlySet<string>>(NO_DELETED)
 
   // Which circles the tray shows, projected from the painted highlights.
   // A swatch can never disagree with the passage behind it.
@@ -989,19 +1006,17 @@ export function BibleReader({
       return undefined
     }
     const { book } = currentScope
-    return notesForVerse(chapterNotes, currentScope, savedVerse)
-      .filter((note) => !deletedNoteIds.has(note.id))
-      .map((note) => ({
-        note,
-        passage: formatNotePassage(note.passage?.passage_id ?? '', book, bookLabel || book),
-      }))
-  }, [savedVerse, notes.draft, chapterNotes, currentScope, bookLabel, deletedNoteIds])
+    return notesForVerse(visibleChapterNotes, currentScope, savedVerse).map((note) => ({
+      note,
+      passage: formatNotePassage(note.passage?.passage_id ?? '', book, bookLabel || book),
+    }))
+  }, [savedVerse, notes.draft, visibleChapterNotes, currentScope, bookLabel])
 
   // Save's badge: saved notes on any selected verse, each counted once.
   const selectionNoteCount = useMemo(
     () =>
-      countNotesOnVerses(chapterNotes, currentScope, verseSelection?.verses ?? [], deletedNoteIds),
-    [chapterNotes, currentScope, verseSelection, deletedNoteIds],
+      countNotesOnVerses(visibleChapterNotes, currentScope, verseSelection?.verses ?? []),
+    [visibleChapterNotes, currentScope, verseSelection],
   )
 
   const dismissComposer = () => {
