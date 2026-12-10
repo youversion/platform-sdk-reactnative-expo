@@ -3,6 +3,12 @@ name: Major Release Signoff Gate
 # workflow_run and issue_comment both run the default branch's copy of a workflow, so this
 # file and the evaluation it calls cannot be rewritten by the PR being judged. The trigger
 # run tells us only that something changed: which PRs to evaluate comes from the API.
+#
+# A Version Packages PR is opened by the Release workflow with GITHUB_TOKEN. GitHub starts
+# that PR's pull_request workflows after approval, but it does not fire workflow_run for
+# the completion — that event is not a GITHUB_TOKEN recursion exception. This gate therefore
+# never sees that PR from the waiting-then-approved trigger. Release calls the evaluation
+# directly for it.
 on:
   workflow_run:
     workflows: ['Major Release Signoff']

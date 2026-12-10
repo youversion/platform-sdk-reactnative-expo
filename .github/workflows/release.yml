@@ -23,6 +23,8 @@ jobs:
   release:
     name: Release
     runs-on: ubuntu-latest
+    outputs:
+      pull_request_number: ${{ steps.changesets.outputs.pullRequestNumber }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -80,3 +82,24 @@ jobs:
           echo "The following packages were published to NPM:" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo '${{ steps.changesets.outputs.publishedPackages }}' | jq -r '.[] | "- \(.name)@\(.version)"' >> $GITHUB_STEP_SUMMARY
+
+  # The Version Packages PR is opened with GITHUB_TOKEN. GitHub will start its
+  # pull_request workflows after a maintainer approves them, but it will not
+  # fire workflow_run for that completion — that event is not in the GITHUB_TOKEN
+  # recursion exceptions. The signoff gate therefore never sees this PR until a
+  # human closes and reopens it (so the trigger runs as that human). Evaluate
+  # it here, in the same trusted main run that opened it.
+  evaluate-version-pr:
+    name: Evaluate Version Packages PR
+    needs: release
+    if: needs.release.outputs.pull_request_number != ''
+    concurrency:
+      group: major-release-signoff-${{ needs.release.outputs.pull_request_number }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      pull-requests: write
+      statuses: write
+    uses: ./.github/workflows/major-release-signoff.yml
+    with:
+      pr_number: ${{ fromJSON(needs.release.outputs.pull_request_number) }}
