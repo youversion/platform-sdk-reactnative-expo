@@ -34,22 +34,15 @@ export type UseAudioBiblesResult = {
   ) => Promise<AudioBiblesApiResult<AudioBibleChapter | null>>
 }
 
-type TelemetryAuthSnapshot = {
-  accessToken: string | null
-  getAccessToken: AuthContextValue['getAccessToken'] | null
-}
-
-async function resolveTelemetryBearer(auth: TelemetryAuthSnapshot): Promise<string | undefined> {
-  const getToken = auth.getAccessToken
-  if (getToken) {
-    const result = await getToken()
-    if (result.status === 'ok') {
-      return result.token
-    }
+async function resolveTelemetryBearer(
+  getToken: AuthContextValue['getAccessToken'] | null,
+): Promise<string | undefined> {
+  if (!getToken) {
     return undefined
   }
-  if (auth.accessToken) {
-    return auth.accessToken
+  const result = await getToken()
+  if (result.status === 'ok') {
+    return result.token
   }
   return undefined
 }
@@ -59,14 +52,8 @@ export function useAudioBibles(): UseAudioBiblesResult {
   const auth = useYVAuthOptional()
   const override = hookOverrides?.useAudioBibles
 
-  const authRef = useRef<TelemetryAuthSnapshot>({
-    accessToken: auth?.accessToken ?? null,
-    getAccessToken: auth?.getAccessToken ?? null,
-  })
-  authRef.current = {
-    accessToken: auth?.accessToken ?? null,
-    getAccessToken: auth?.getAccessToken ?? null,
-  }
+  const authRef = useRef<AuthContextValue['getAccessToken'] | null>(auth?.getAccessToken ?? null)
+  authRef.current = auth?.getAccessToken ?? null
 
   const api = useMemo(
     () => createAudioBiblesApi({ appKey, apiHost, installationId }),

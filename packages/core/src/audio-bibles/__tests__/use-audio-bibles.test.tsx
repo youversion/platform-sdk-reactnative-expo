@@ -59,7 +59,7 @@ describe('useAudioBibles', () => {
     )
   })
 
-  it('sends Authorization when auth exposes an access token', async () => {
+  it('sends Authorization when getAccessToken returns a token', async () => {
     mockFetch.mockResolvedValue(
       new Response(
         JSON.stringify({
@@ -88,7 +88,7 @@ describe('useAudioBibles', () => {
     expect(headers.get('Authorization')).toBe('Bearer user-token')
   })
 
-  it('sends Authorization on list when auth exposes an access token', async () => {
+  it('sends Authorization on list when getAccessToken returns a token', async () => {
     mockFetch.mockResolvedValue(
       new Response(
         JSON.stringify({ data: [], next_page_token: null, total_size: 0 }),
