@@ -98,6 +98,13 @@ export class BibleAudioPlayback {
     }
   }
 
+  stopAll(): void {
+    if (this.activeOwnerId === null) {
+      return
+    }
+    this.endPlayback()
+  }
+
   private schedulePlayback(clip: BibleAudioClip, resuming: boolean): void {
     this.generation += 1
     const generation = this.generation
