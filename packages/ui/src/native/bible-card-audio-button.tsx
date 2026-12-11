@@ -124,11 +124,7 @@ function BibleCardAudioControl({
     <Pressable
       testID="bible-card-audio"
       accessibilityRole="button"
-      accessibilityLabel={
-        isPlaying
-          ? t('audio.pause', { defaultValue: 'Pause' })
-          : t('audio.play', { defaultValue: 'Play' })
-      }
+      accessibilityLabel={isPlaying ? t('audio.pause') : t('audio.play')}
       accessibilityValue={percent === undefined ? undefined : { text: percent }}
       onPress={() => {
         playback.toggle(

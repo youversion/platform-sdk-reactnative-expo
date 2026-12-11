@@ -28,6 +28,10 @@ import { YouVersionProvider } from '../youversion-provider'
 import * as bibleCardMetadata from '../bible-card-metadata'
 import { clearBibleVersionAbbreviationCache } from '../../hooks/use-bible-version-abbreviation'
 import { FakeAudioTransport } from '../../test-utils/fake-audio-transport'
+import en from '../../i18n/locales/en.json'
+
+const audioPlayLabel = en['audio.play']
+const audioPauseLabel = en['audio.pause']
 
 const sampleMetadata = {
   reference: 'John 1:1',
@@ -218,7 +222,7 @@ describe('BibleCard audio', () => {
     )
     await act(async () => {})
     expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('playing')
-    expect(screen.getByLabelText('Pause')).toBeTruthy()
+    expect(screen.getByLabelText(audioPauseLabel)).toBeTruthy()
     expect(getChapter.mock.calls.length).toBe(chapterCallsBeforeRerender)
     expect(list.mock.calls.length).toBe(listCallsBeforeRerender)
     expect(renderCount).toBeGreaterThan(0)
@@ -251,7 +255,7 @@ describe('BibleCard audio', () => {
       progress: expect.any(Number),
     })
     expect(list.mock.calls.length).toBe(listCalls)
-    expect(screen.getByLabelText('Pause')).toBeTruthy()
+    expect(screen.getByLabelText(audioPauseLabel)).toBeTruthy()
   })
 
   it('stops playback when selection returns no recordings', async () => {
@@ -372,7 +376,7 @@ describe('BibleCard audio', () => {
 
     rerender(<Harness audio={audio2} appKey="second-key" />)
     await waitFor(() => {
-      expect(screen.getByLabelText('Play')).toBeTruthy()
+      expect(screen.getByLabelText(audioPlayLabel)).toBeTruthy()
     })
     fireEvent.press(screen.getByTestId('bible-card-audio'))
     await act(async () => {})
@@ -600,8 +604,8 @@ describe('BibleCard audio', () => {
     if (!afterFirstLeft || !afterFirstRight) {
       throw new Error('expected two audio buttons after first press')
     }
-    expect(afterFirstLeft.props.accessibilityLabel).toBe('Pause')
-    expect(afterFirstRight.props.accessibilityLabel).toBe('Play')
+    expect(afterFirstLeft.props.accessibilityLabel).toBe(audioPauseLabel)
+    expect(afterFirstRight.props.accessibilityLabel).toBe(audioPlayLabel)
     fireEvent.press(afterFirstRight)
     await act(async () => {})
     const afterSecond = screen.getAllByTestId('bible-card-audio')
@@ -610,8 +614,8 @@ describe('BibleCard audio', () => {
     if (!afterSecondLeft || !afterSecondRight) {
       throw new Error('expected two audio buttons after second press')
     }
-    expect(afterSecondLeft.props.accessibilityLabel).toBe('Play')
-    expect(afterSecondRight.props.accessibilityLabel).toBe('Pause')
+    expect(afterSecondLeft.props.accessibilityLabel).toBe(audioPlayLabel)
+    expect(afterSecondRight.props.accessibilityLabel).toBe(audioPauseLabel)
   })
 
   it('uses Figma button colors and foreground icon by default in light and dark', async () => {
@@ -719,10 +723,10 @@ describe('BibleCard audio', () => {
 
   it('exposes Play and Pause labels', async () => {
     await renderCard(<BibleCard reference="JHN.1.1" versionId={111} audioPlayback />)
-    const button = await screen.findByLabelText('Play')
+    const button = await screen.findByLabelText(audioPlayLabel)
     fireEvent.press(button)
     await act(async () => {})
-    expect(screen.getByLabelText('Pause')).toBeTruthy()
+    expect(screen.getByLabelText(audioPauseLabel)).toBeTruthy()
   })
 
   it('shows the progress overlay only while playing', async () => {
@@ -804,10 +808,10 @@ describe('BibleCard audio', () => {
     }
     fireEvent.press(first)
     await act(async () => {})
-    expect(first.props.accessibilityLabel).toBe('Pause')
+    expect(first.props.accessibilityLabel).toBe(audioPauseLabel)
     rerender(<Scoped showSecond={false} />)
     await act(async () => {})
-    expect(screen.getByLabelText('Pause')).toBeTruthy()
+    expect(screen.getByLabelText(audioPauseLabel)).toBeTruthy()
   })
 
   it('stops playback when the scope becomes inactive', async () => {
@@ -828,7 +832,7 @@ describe('BibleCard audio', () => {
     rerender(<Scoped active={false} />)
     await act(async () => {})
     expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('idle')
-    expect(screen.getByLabelText('Play')).toBeTruthy()
+    expect(screen.getByLabelText(audioPlayLabel)).toBeTruthy()
   })
 
   describe('when the app leaves the active state', () => {
@@ -860,7 +864,7 @@ describe('BibleCard audio', () => {
         changeHandler?.('background')
       })
       expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('idle')
-      expect(screen.getByLabelText('Play')).toBeTruthy()
+      expect(screen.getByLabelText(audioPlayLabel)).toBeTruthy()
     })
   })
 
@@ -877,7 +881,7 @@ describe('BibleCard audio', () => {
     const button = await screen.findByTestId('bible-card-audio')
     fireEvent.press(button)
     await act(async () => {})
-    expect(button.props.accessibilityLabel).toBe('Pause')
+    expect(button.props.accessibilityLabel).toBe(audioPauseLabel)
     rerender(<Scoped showPlaying={false} />)
     await act(async () => {})
     expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('idle')
