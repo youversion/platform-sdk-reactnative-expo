@@ -21,6 +21,7 @@ export class BibleAudioPlayback {
   private progress: number | null = null
   private clipStart = 0
   private clipEnd = 0
+  private loadedClip: BibleAudioClip | null = null
   private onStarted: (() => void) | undefined
   private onStopped: (() => void) | undefined
 
@@ -75,7 +76,8 @@ export class BibleAudioPlayback {
       this.activeScopeId = scopeId
     }
 
-    const resuming = this.ready
+    const resuming =
+      this.ready && this.loadedClip !== null && sameClip(this.loadedClip, clip)
     this.onStarted = onStarted
     this.onStopped = onStopped
     this.isPlaybackRequested = true
@@ -100,21 +102,25 @@ export class BibleAudioPlayback {
   private schedulePlayback(clip: BibleAudioClip, resuming: boolean): void {
     this.generation += 1
     const generation = this.generation
-    this.seeking = !this.ready
-    void this.preparePlayback(clip, resuming, generation)
+    const needsLoad =
+      !this.ready || this.loadedClip === null || !sameClip(this.loadedClip, clip)
+    this.seeking = needsLoad
+    void this.preparePlayback(clip, resuming, needsLoad, generation)
   }
 
   private async preparePlayback(
     clip: BibleAudioClip,
     resuming: boolean,
+    needsLoad: boolean,
     generation: number,
   ): Promise<void> {
     try {
-      if (!this.ready) {
+      if (needsLoad) {
         await this.transport.load(clip.url, clip.startSeconds, clip.endSeconds)
         if (generation !== this.generation) {
           return
         }
+        this.loadedClip = clip
       }
       this.ready = true
       this.seeking = false
@@ -164,6 +170,7 @@ export class BibleAudioPlayback {
     this.activeOwnerId = null
     this.activeScopeId = null
     this.progress = null
+    this.loadedClip = null
     this.seeking = false
     this.onStarted = undefined
     this.onStopped = undefined
@@ -230,6 +237,14 @@ export class BibleAudioPlayback {
       listener()
     }
   }
+}
+
+function sameClip(left: BibleAudioClip, right: BibleAudioClip): boolean {
+  return (
+    left.url === right.url &&
+    left.startSeconds === right.startSeconds &&
+    left.endSeconds === right.endSeconds
+  )
 }
 
 function sameSnapshot(left: PlaybackSnapshot, right: PlaybackSnapshot): boolean {

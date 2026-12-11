@@ -100,6 +100,32 @@ describe('BibleAudioPlayback', () => {
     expect(playback.getSnapshot()).toMatchObject({ status: 'playing', progress: 0.3 })
   })
 
+  it('reloads when the same owner resumes a different clip', async () => {
+    const transport = new FakeAudioTransport()
+    const playback = new BibleAudioPlayback(transport)
+    const ownerId = 'card-1'
+    const otherClip: BibleAudioClip = {
+      url: 'https://example.test/other.mp3',
+      startSeconds: 1,
+      endSeconds: 8,
+    }
+
+    playback.toggle(clip, ownerId, ownerId, undefined, undefined)
+    await flush()
+    expect(transport.url).toBe(clip.url)
+
+    playback.toggle(clip, ownerId, ownerId, undefined, undefined)
+    expect(playback.getSnapshot().status).toBe('paused')
+
+    playback.toggle(otherClip, ownerId, ownerId, undefined, undefined)
+    await flush()
+
+    expect(transport.loadCalls).toBe(2)
+    expect(transport.url).toBe(otherClip.url)
+    expect(transport.startSeconds).toBe(otherClip.startSeconds)
+    expect(transport.endSeconds).toBe(otherClip.endSeconds)
+  })
+
   it('ignores stopScope for an inactive scope', async () => {
     const transport = new FakeAudioTransport()
     const playback = new BibleAudioPlayback(transport)
