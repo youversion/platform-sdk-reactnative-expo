@@ -11,6 +11,7 @@ import {
 import Svg, { Circle } from 'react-native-svg'
 
 import { useTheme, useTokens } from '../hooks'
+import { useSdkTranslation } from '../i18n/use-sdk-translation'
 import type { Tokens } from '../theme'
 import {
   BIBLE_CARD_AUDIO_BUTTON_INK,
@@ -40,11 +41,6 @@ const RING_WIDTH = 2
 const MIN_HIT_SIZE = 44
 const ICON_CROSSFADE_MS = 350
 
-// TODO(platform-localization): Use t('audio.play') and t('audio.pause') after
-// https://github.com/youversion/platform-localization/pull/133 syncs into en.json.
-const BIBLE_CARD_AUDIO_PLAY_ACCESSIBILITY_LABEL = 'Play'
-const BIBLE_CARD_AUDIO_PAUSE_ACCESSIBILITY_LABEL = 'Pause'
-
 const AnimatedCircle = Animated.createAnimatedComponent(Circle)
 
 type BibleCardAudioButtonProps = {
@@ -66,6 +62,7 @@ export function BibleCardAudioButton({
   scopeId,
   diameter,
 }: BibleCardAudioButtonProps): ReactNode {
+  const { t } = useSdkTranslation()
   const tokens = useTokens()
   const theme = useTheme()
   const playback = getSharedBibleAudioPlayback()
@@ -96,8 +93,8 @@ export function BibleCardAudioButton({
       accessibilityRole="button"
       accessibilityLabel={
         isPlaying
-          ? BIBLE_CARD_AUDIO_PAUSE_ACCESSIBILITY_LABEL
-          : BIBLE_CARD_AUDIO_PLAY_ACCESSIBILITY_LABEL
+          ? t('audio.pause', { defaultValue: 'Pause' })
+          : t('audio.play', { defaultValue: 'Play' })
       }
       accessibilityValue={percent === undefined ? undefined : { text: percent }}
       onPress={() => {
