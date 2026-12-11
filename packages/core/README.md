@@ -17,7 +17,7 @@ Use `@youversion/platform-react-native-expo-core` when you need:
 - ✅ Paged image search (`useSearch().images`), image records (`useImages`), and Verse of the Day reads (`useVerseOfTheDay`)
 - ✅ Signed-in notes (`useNotes`): list, read, create, update, and delete
 - ✅ Videos (`useVideos`), organization playlists (`usePlaylists`), and video search (`useSearch().videos`)
-- ✅ Audio Bible catalog and playable chapters (`useAudioBibles`) on the Platform beta routes
+- ✅ Audio Bible catalog and playable chapters (`useAudioBibles`)
 
 ❌ Want ready-made Bible UI instead? Use [@youversion/platform-react-native-expo-ui](https://www.npmjs.com/package/@youversion/platform-react-native-expo-ui).
 
@@ -319,7 +319,7 @@ function useFirstPlaylistVideo(organizationId: string) {
 
 ### Audio Bibles
 
-`useAudioBibles()` returns `{ list, get, getIndex, getBooks, getBook, getChapters, getChapter }` for the current provider. Call it under `YouVersionProvider`. Each call returns `{ ok: true, value }` or `{ ok: false, error }`. Requests go to `/v1-beta/audio-bibles`. Catalog and playback work signed out with the app key. When the user is signed in, the hook awaits `getAccessToken` on the send path and sends `Authorization: Bearer` for request telemetry only; it is not required to read audio.
+`useAudioBibles()` returns `{ list, get, getIndex, getBooks, getBook, getChapters, getChapter }` for the current provider. Call it under `YouVersionProvider`. Each call returns `{ ok: true, value }` or `{ ok: false, error }`. Catalog and playback work signed out with the app key. When the user is signed in, the hook awaits `getAccessToken` on the send path and sends `Authorization: Bearer` for request telemetry only; it is not required to read audio.
 
 `getChapters` returns index chapters (`BibleChapter`: titles and passage ids). `getChapter` returns playable audio (`AudioBibleChapter`: `playback_sources`, optional `timings`) or `null` when the chapter has no audio.
 

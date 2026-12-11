@@ -24,7 +24,7 @@ import { object } from './schemas/object'
 
 export type { GetAudioBiblesOptions }
 
-const AUDIO_BIBLES_PATH = '/v1-beta/audio-bibles'
+export const AUDIO_BIBLES_PATH = '/v1-beta/audio-bibles'
 
 const BookCollectionSchema = object({ data: z.array(BibleBookSchema) })
 const ChapterCollectionSchema = object({ data: z.array(BibleChapterSchema) })

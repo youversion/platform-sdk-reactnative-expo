@@ -234,7 +234,7 @@ packages/core/src/
   passage-anchor.ts  biblePassageAnchorFromPassageId
   search/    useSearch
   images/    useImages
-  audio-bibles/  useAudioBibles (beta routes)
+  audio-bibles/  useAudioBibles
   interim/   Vendored platform-core slices until published (delete with YPE-6941)
   storage/   MMKV and SecureStore adapters
 
