@@ -78,7 +78,6 @@
     "@gorhom/bottom-sheet": ">=5.2.14",
     "expo": ">=57.0.0 <58.0.0",
     "expo-application": ">=57.0.0 <58.0.0",
-    "expo-audio": ">=57.0.0 <58.0.0",
     "expo-clipboard": ">=57.0.0 <58.0.0",
     "expo-font": ">=57.0.0 <58.0.0",
     "expo-web-browser": ">=57.0.0 <58.0.0",

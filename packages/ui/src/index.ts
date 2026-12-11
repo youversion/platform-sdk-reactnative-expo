@@ -4,7 +4,6 @@ ensureDomImpls()
 
 export {
   BibleCard,
-  BibleCardAudioPlaybackScope,
   BibleChapterPicker,
   BibleChapterPickerSheet,
   BibleReader,
@@ -18,9 +17,6 @@ export {
   createBibleReaderNavigation,
 } from './native'
 export type {
-  AudioBiblePassage,
-  AudioBibleSelection,
-  BibleCardAudioPlaybackOptions,
   BibleCardProps,
   BibleChapterPickerProps,
   BibleChapterPickerSheetProps,
