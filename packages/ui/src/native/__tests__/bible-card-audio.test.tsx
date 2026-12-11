@@ -279,6 +279,96 @@ describe('BibleCard audio', () => {
     expect(screen.queryByTestId('bible-card-audio')).toBeNull()
   })
 
+  it('shows Play when a later catalog page fails after a playable selection', async () => {
+    const audio = playableAudioBibles({
+      list: jest.fn(async (options) => {
+        if (options?.page_token != null) {
+          return {
+            ok: false as const,
+            error: { kind: 'transient' as const, status: 500, message: 'later page' },
+          }
+        }
+        return {
+          ok: true as const,
+          value: {
+            data: [recording('exact', 111)],
+            next_page_token: 'page-2',
+            total_size: 2,
+          },
+        }
+      }),
+    })
+    await renderCard(
+      <BibleCard
+        reference="JHN.1.1"
+        versionId={111}
+        audioPlayback
+        audioBibleSelection={(_passage, recordings) => recordings}
+      />,
+      'light',
+      audio,
+    )
+    expect(await screen.findByTestId('bible-card-audio')).toBeTruthy()
+  })
+
+  it('reloads audio when the provider API instance changes', async () => {
+    const audio1 = playableAudioBibles({
+      getChapter: jest.fn(async (_id, bookId, chapterId) => ({
+        ok: true as const,
+        value: {
+          id: chapterId,
+          passage_id: `${bookId}.${chapterId}`,
+          duration_ms: 6000,
+          playback_sources: [{ format: 'mp3' as const, url: 'https://example.test/first.mp3' }],
+          timings: [{ passage_id: `${bookId}.${chapterId}.1`, start_ms: 0, end_ms: 3250 }],
+        },
+      })),
+    })
+    const audio2 = playableAudioBibles({
+      getChapter: jest.fn(async (_id, bookId, chapterId) => ({
+        ok: true as const,
+        value: {
+          id: chapterId,
+          passage_id: `${bookId}.${chapterId}`,
+          duration_ms: 6000,
+          playback_sources: [{ format: 'mp3' as const, url: 'https://example.test/second.mp3' }],
+          timings: [{ passage_id: `${bookId}.${chapterId}.1`, start_ms: 0, end_ms: 3250 }],
+        },
+      })),
+    })
+    function Harness({ audio }: { audio: UseAudioBiblesResult }) {
+      return (
+        <YouVersionProvider
+          appKey="test-key"
+          theme="light"
+          hookOverrides={{
+            ...defaultHookOverrides,
+            useAudioBibles: () => audio,
+          }}
+        >
+          <BibleCard
+            reference="JHN.1.1"
+            versionId={111}
+            audioPlayback
+            audioBibleSelection={(_passage, recordings) => recordings}
+          />
+        </YouVersionProvider>
+      )
+    }
+    const { rerender } = render(<Harness audio={audio1} />)
+    fireEvent.press(await screen.findByTestId('bible-card-audio'))
+    await act(async () => {})
+    expect(transport.url).toBe('https://example.test/first.mp3')
+
+    rerender(<Harness audio={audio2} />)
+    await waitFor(() => {
+      expect(screen.getByLabelText('Play')).toBeTruthy()
+    })
+    fireEvent.press(screen.getByTestId('bible-card-audio'))
+    await act(async () => {})
+    expect(transport.url).toBe('https://example.test/second.mp3')
+  })
+
   it('stops playback when selection leaves only untimed recordings', async () => {
     const untimed: AudioBible = { ...recording('untimed', 111), has_timings: false }
     const audio = playableAudioBibles({

@@ -93,6 +93,7 @@ export async function loadVersionCatalog(
   api: AudioBiblesClipApi,
   passage: AudioBiblePassage,
   signal: AbortSignal | undefined,
+  onProgress?: (catalog: readonly AudioBible[]) => void,
 ): Promise<AudioBible[] | null> {
   let nextPageToken: string | undefined
   const usedPageTokens = new Set<string>()
@@ -111,16 +112,17 @@ export async function loadVersionCatalog(
       return null
     }
     if (!page.ok) {
-      return null
+      return catalog.length > 0 ? catalog : null
     }
     catalog.push(
       ...page.value.data.filter((recording) => recording.bible_ids.includes(passage.versionId)),
     )
+    onProgress?.(catalog)
     const token = page.value.next_page_token
     nextPageToken = token == null || token === '' ? undefined : token
     if (nextPageToken !== undefined) {
       if (usedPageTokens.has(nextPageToken)) {
-        return null
+        return catalog.length > 0 ? catalog : null
       }
       usedPageTokens.add(nextPageToken)
     }

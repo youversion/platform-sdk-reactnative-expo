@@ -112,6 +112,29 @@ describe('catalog clip helpers', () => {
     expect(api.listCalls).toHaveLength(2)
   })
 
+  it('keeps earlier pages when a later page fails', async () => {
+    const api = fakeApi()
+    const originalList = api.list.bind(api)
+    api.list = async (options) => {
+      if (options?.page_token === 'page+2/=') {
+        return fail('transient', 500)
+      }
+      return originalList(options)
+    }
+    const pages: string[][] = []
+    const catalog = await loadVersionCatalog(api, versePassage(111), undefined, (loaded) => {
+      pages.push(loaded.map((entry) => entry.id))
+    })
+    expect(pages).toEqual([['missing', 'combined', 'invalid', 'untimed', 'unavailable']])
+    expect(catalog?.map((entry) => entry.id)).toEqual([
+      'missing',
+      'combined',
+      'invalid',
+      'untimed',
+      'unavailable',
+    ])
+  })
+
   it('joins selected recording ids', () => {
     const catalog = [
       recording('first', 333),

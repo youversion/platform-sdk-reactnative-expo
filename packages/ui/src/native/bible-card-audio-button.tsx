@@ -216,10 +216,17 @@ function useResolvedClip(
   const passageKey = `${reference}|${versionId}|${bookId}|${chapter}|${verseStart}|${verseEnd}`
   const [catalog, setCatalog] = useState<{
     passageKey: string
+    list: AudioBiblesClipApi['list']
+    getChapter: AudioBiblesClipApi['getChapter']
     recordings: readonly AudioBible[]
   } | null>(null)
   const recordings =
-    catalog !== null && catalog.passageKey === passageKey ? catalog.recordings : null
+    catalog !== null &&
+    catalog.passageKey === passageKey &&
+    catalog.list === api.list &&
+    catalog.getChapter === api.getChapter
+      ? catalog.recordings
+      : null
   const catalogRef = useRef(recordings)
   catalogRef.current = recordings
   const hasSelection = selection !== undefined
@@ -230,7 +237,8 @@ function useResolvedClip(
 
   useEffect(() => {
     setClip(null)
-  }, [passageKey])
+    getSharedBibleAudioPlayback().stopOwner(ownerId)
+  }, [passageKey, api.list, api.getChapter, ownerId])
 
   useEffect(() => {
     if (Platform.OS === 'web') {
@@ -246,28 +254,34 @@ function useResolvedClip(
       verseEnd,
     }
     if (!hasSelection) {
-      void resolvePlayableClip(apiRef.current, current, undefined, controller.signal).then(
-        (resolved) => {
-          if (controller.signal.aborted) {
-            return
-          }
-          applyResolvedClip(clipRef.current, resolved, ownerId, setClip)
-        },
-      )
+      void resolvePlayableClip(api, current, undefined, controller.signal).then((resolved) => {
+        if (controller.signal.aborted) {
+          return
+        }
+        applyResolvedClip(clipRef.current, resolved, ownerId, setClip)
+      })
       return () => {
         controller.abort()
       }
     }
-    void loadVersionCatalog(apiRef.current, current, controller.signal).then((loaded) => {
-      if (controller.signal.aborted || loaded === null) {
+    const publishCatalog = (recordings: readonly AudioBible[]): void => {
+      if (controller.signal.aborted) {
         return
       }
-      setCatalog({ passageKey, recordings: loaded })
-    })
+      setCatalog({
+        passageKey,
+        list: api.list,
+        getChapter: api.getChapter,
+        recordings,
+      })
+    }
+    void loadVersionCatalog(api, current, controller.signal, publishCatalog)
     return () => {
       controller.abort()
     }
   }, [
+    api.list,
+    api.getChapter,
     passageKey,
     hasSelection,
     ownerId,
@@ -316,6 +330,8 @@ function useResolvedClip(
       controller.abort()
     }
   }, [
+    api.list,
+    api.getChapter,
     passageKey,
     recordingKey,
     ownerId,
