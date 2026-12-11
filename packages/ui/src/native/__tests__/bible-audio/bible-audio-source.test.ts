@@ -30,10 +30,23 @@ describe('resolvePlayableClip', () => {
     const clip = await resolvePlayableClip(api, passage, (selectedPassage, recordings) => {
       expect(selectedPassage).toEqual(passage)
       catalogs.push(recordings.map((recording) => recording.id))
-      return [...recordings].reverse()
+      return recordings.filter((recording) => recording.id === 'preferred')
     })
-    expect(catalogs).toEqual([['first', 'untimed', 'preferred']])
+    expect(catalogs).toEqual([
+      ['first', 'untimed'],
+      ['first', 'untimed', 'preferred'],
+    ])
+    expect(api.listCalls).toHaveLength(2)
     expect(clip?.url).toBe('https://example.test/preferred.mp3')
+  })
+
+  it('stops catalog pagination once selection yields a playable clip', async () => {
+    const api = fakeApi()
+    const clip = await resolvePlayableClip(api, versePassage(222), (_passage, recordings) =>
+      recordings.filter((recording) => recording.id === 'exact'),
+    )
+    expect(clip?.url).toBe('https://example.test/exact.mp3')
+    expect(api.listCalls).toHaveLength(1)
   })
 
   it.each([true, false])(

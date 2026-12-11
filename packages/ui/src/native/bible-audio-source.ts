@@ -52,6 +52,16 @@ export async function resolvePlayableClip(
       }
     } else {
       catalog.push(...entries)
+      const clip = await playableClipFromSelection(
+        api,
+        passage,
+        selection,
+        catalog,
+        signal,
+      )
+      if (clip !== null) {
+        return clip
+      }
     }
     const token = page.value.next_page_token
     nextPageToken = token == null || token === '' ? undefined : token
@@ -63,10 +73,17 @@ export async function resolvePlayableClip(
     }
   } while (nextPageToken !== undefined)
 
+  return null
+}
+
+async function playableClipFromSelection(
+  api: AudioBiblesClipApi,
+  passage: AudioBiblePassage,
+  selection: AudioBibleSelection,
+  catalog: readonly AudioBible[],
+  signal: AbortSignal | undefined,
+): Promise<BibleAudioClip | null> {
   if (signal?.aborted) {
-    return null
-  }
-  if (!hasSelection || selection === undefined) {
     return null
   }
   const requested = selection(passage, catalog)
