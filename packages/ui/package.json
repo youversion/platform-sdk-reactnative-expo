@@ -93,6 +93,9 @@
     "react-native-worklets": ">=0.9.1"
   },
   "peerDependenciesMeta": {
+    "expo-audio": {
+      "optional": true
+    },
     "react-native-webview": {
       "optional": true
     },

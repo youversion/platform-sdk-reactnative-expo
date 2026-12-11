@@ -30,19 +30,19 @@ import { HighlightsPaint } from './highlights-paint'
 import { highlightScopeFor } from './highlight-scope'
 import { NativeSheet } from './native-sheet'
 import { audioPassageFromReference } from './bible-audio-clip'
-import { getSharedBibleAudioPlayback } from './bible-audio-session'
 import {
   audioPlaybackOptions,
   type AudioBiblePassage,
   type AudioBibleSelection,
   type BibleCardAudioPlaybackOptions,
 } from './bible-audio-types'
+import { loadBibleCardAudioButton } from './bible-card-audio-button-runtime'
+import { useBibleCardAudioScopeId } from './bible-card-audio-scope'
+import { loadBibleAudioSession } from './bible-audio-session-runtime'
 import {
   BIBLE_CARD_AUDIO_DEFAULT_DIAMETER,
   BIBLE_CARD_AUDIO_PICKER_ALIGNED_DIAMETER,
-  BibleCardAudioButton,
-} from './bible-card-audio-button'
-import { useBibleCardAudioScopeId } from './bible-card-audio-scope'
+} from '../theme/bible-card-audio'
 import { PassageEmbed } from './scripture/passage-embed'
 
 const DEFAULT_FONT_SIZE = 16
@@ -343,6 +343,37 @@ type BibleCardHeaderProps = {
   audioScopeId: string
 }
 
+function BibleCardAudioButtonSlot({
+  api,
+  passage,
+  selection,
+  options,
+  ownerId,
+  scopeId,
+  diameter,
+}: {
+  api: BibleCardHeaderProps['audioApi']
+  passage: AudioBiblePassage
+  selection: AudioBibleSelection | undefined
+  options: BibleCardAudioPlaybackOptions
+  ownerId: string
+  scopeId: string
+  diameter: number
+}): ReactNode {
+  const AudioButton = loadBibleCardAudioButton()
+  return (
+    <AudioButton
+      api={api}
+      passage={passage}
+      selection={selection}
+      options={options}
+      ownerId={ownerId}
+      scopeId={scopeId}
+      diameter={diameter}
+    />
+  )
+}
+
 function BibleCardHeader({
   title,
   abbreviation,
@@ -379,7 +410,7 @@ function BibleCardHeader({
         ) : null}
       </View>
       {audioOptions !== null && audioPassage !== null ? (
-        <BibleCardAudioButton
+        <BibleCardAudioButtonSlot
           api={audioApi}
           passage={audioPassage}
           selection={audioSelection}
@@ -486,18 +517,21 @@ export function BibleCard({
     if (!audioEnabled) {
       return
     }
-    getSharedBibleAudioPlayback().stopOwner(audioOwnerId)
+    loadBibleAudioSession().getSharedBibleAudioPlayback().stopOwner(audioOwnerId)
   }, [props.reference, versionId, audioOwnerId, audioEnabled])
   useEffect(() => {
     const live = audioEnabled && !versionRefused
     if (!live && audioLiveRef.current) {
-      getSharedBibleAudioPlayback().stopOwner(audioOwnerId)
+      loadBibleAudioSession().getSharedBibleAudioPlayback().stopOwner(audioOwnerId)
     }
     audioLiveRef.current = live
   }, [audioEnabled, versionRefused, audioOwnerId])
   useEffect(() => {
     return () => {
-      getSharedBibleAudioPlayback().stopOwner(audioOwnerId)
+      if (!audioLiveRef.current) {
+        return
+      }
+      loadBibleAudioSession().stopOwnerIfInitialized(audioOwnerId)
     }
   }, [audioOwnerId])
   const [isVersionPickerOpen, setIsVersionPickerOpen] = useState(false)

@@ -1,6 +1,6 @@
 import { createContext, use, useEffect, useId, type ReactNode } from 'react'
 
-import { getSharedBibleAudioPlayback } from './bible-audio-session'
+import { loadBibleAudioSession } from './bible-audio-session-runtime'
 
 const BibleCardAudioScopeContext = createContext<string | null>(null)
 
@@ -8,7 +8,7 @@ export function BibleCardAudioPlaybackScope({ children }: { children: ReactNode 
   const scopeId = useId()
   useEffect(() => {
     return () => {
-      getSharedBibleAudioPlayback().stopScope(scopeId)
+      loadBibleAudioSession().stopScopeIfInitialized(scopeId)
     }
   }, [scopeId])
   return (
