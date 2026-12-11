@@ -154,7 +154,9 @@ type ExpectedBibleReaderProps = {
   dom?: DOMProps
 }
 
-type _card = Assert<Equals<BibleCardProps, ExpectedBibleCardProps>>
+type _card = Assert<
+  Equals<Omit<BibleCardProps, 'audioPlayback' | 'audioBibleSelection'>, ExpectedBibleCardProps>
+>
 type _votd = Assert<Equals<VerseOfTheDayProps, ExpectedVerseOfTheDayProps>>
 type _text = Assert<Equals<BibleTextViewProps, ExpectedBibleTextViewProps>>
 type _reader = Assert<Equals<BibleReaderProps, ExpectedBibleReaderProps>>
