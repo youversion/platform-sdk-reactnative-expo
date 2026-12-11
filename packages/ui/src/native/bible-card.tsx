@@ -16,10 +16,11 @@ import { Platform, StyleSheet, View } from 'react-native'
 import { useShallow } from 'zustand/react/shallow'
 import { Button, Card, Text } from '../components/ui'
 import { ThemeContext, useTheme, useTokens, type Theme } from '../hooks'
+import { useBibleVersionAbbreviation } from '../hooks/use-bible-version-abbreviation'
 import { useSdkTranslation } from '../i18n/use-sdk-translation'
 import { DEFAULT_BIBLE_VERSION_ID } from '../lib/constants'
 import { sameVersionFilters, type InternalVersionFilterProps } from '../lib/version-filter-props'
-import { isVersionIdDecidablyUnusable } from '../lib/version-usability'
+import { isVersionIdDecidablyUnusable, versionGate } from '../lib/version-usability'
 import { useBibleCardVersionStore } from '../stores/bible-card-version-store'
 import { sansFace } from '../theme/fonts'
 import { BibleAppWordmark } from './bible-app-wordmark'
@@ -486,11 +487,22 @@ export function BibleCard({
   const [footnoteOpenKey, setFootnoteOpenKey] = useState(0)
   // A note belongs to the passage it was opened from; close it when that passage changes.
   // Compare filter values / refusal, not array identity — hosts often pass inline lists.
-  const versionRefused = isVersionIdDecidablyUnusable(versionId, {
+  const filters: InternalVersionFilterProps = {
     permittedVersionIds: context.permittedVersionIds,
     excludedVersionIds: context.excludedVersionIds,
     permittedLanguageTags: context.permittedLanguageTags,
+  }
+  const versionRefused = isVersionIdDecidablyUnusable(versionId, filters)
+  // Lookup only when a language list can still refuse this id — same gate as PassageEmbed.
+  const needsLanguage =
+    versionId !== undefined &&
+    context.permittedLanguageTags !== undefined &&
+    !versionRefused
+  const lookup = useBibleVersionAbbreviation(versionId ?? DEFAULT_BIBLE_VERSION_ID, {
+    enabled: needsLanguage,
   })
+  const audioAllowed =
+    versionId !== undefined && versionGate(versionId, filters, lookup) === 'open'
   // Omitted and [] must differ: [] refuses every language, omitted does not.
   const languageFilterKey =
     context.permittedLanguageTags === undefined
@@ -501,7 +513,7 @@ export function BibleCard({
   }, [props.reference, versionId, versionRefused, languageFilterKey])
   const audioEnabled = audioPlayback !== false && audioPlayback !== undefined
   const audioPassage =
-    versionId === undefined || versionRefused || !audioEnabled
+    !audioAllowed || !audioEnabled
       ? null
       : audioPassageFromReference(props.reference, versionId)
   const audioLiveRef = useRef(false)
@@ -512,12 +524,12 @@ export function BibleCard({
     loadBibleAudioSession().getSharedBibleAudioPlayback().stopOwner(audioOwnerId)
   }, [props.reference, versionId, audioOwnerId, audioEnabled, audioBibleSelection])
   useEffect(() => {
-    const live = audioEnabled && !versionRefused
+    const live = audioEnabled && audioAllowed
     if (!live && audioLiveRef.current) {
       loadBibleAudioSession().getSharedBibleAudioPlayback().stopOwner(audioOwnerId)
     }
     audioLiveRef.current = live
-  }, [audioEnabled, versionRefused, audioOwnerId])
+  }, [audioEnabled, audioAllowed, audioOwnerId])
   useEffect(() => {
     return () => {
       if (!audioLiveRef.current) {

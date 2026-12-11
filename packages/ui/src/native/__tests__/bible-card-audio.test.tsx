@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import type { AudioBible, UseAudioBiblesResult } from '@youversion/platform-react-native-expo-core'
+import type { ReactNode } from 'react'
 import { Platform, StyleSheet, View, type TextStyle } from 'react-native'
 import { defaultHookOverrides } from '../../test-utils/default-hook-overrides'
 import { resetImpls, setImpl } from '../../test-utils/install-test-impls'
@@ -17,6 +18,7 @@ import { BibleAudioPlayback } from '../bible-audio-playback'
 import { getSharedBibleAudioPlayback, setSharedBibleAudioPlayback } from '../bible-audio-session'
 import { BibleCard } from '../bible-card'
 import { BibleCardAudioPlaybackScope } from '../bible-card-audio-scope'
+import { YouVersionProvider } from '../youversion-provider'
 import * as bibleCardMetadata from '../bible-card-metadata'
 import { FakeAudioTransport } from '../../test-utils/fake-audio-transport'
 
@@ -424,6 +426,33 @@ describe('BibleCard audio', () => {
     expect(screen.queryByTestId('bible-card-audio-progress')).toBeNull()
   })
 
+  it('hides the button when permittedLanguageTags refuses every language', async () => {
+    render(<LanguageFilterCard permittedLanguageTags={[]} />)
+    await act(async () => {})
+    await act(async () => {})
+    expect(screen.queryByTestId('bible-card-audio')).toBeNull()
+  })
+
+  it('hides the button when the version language is not permitted', async () => {
+    render(<LanguageFilterCard permittedLanguageTags={['es']} />)
+    await act(async () => {})
+    await act(async () => {})
+    expect(screen.queryByTestId('bible-card-audio')).toBeNull()
+  })
+
+  it('stops playback when permitted languages refuse the version', async () => {
+    const { rerender } = render(<LanguageFilterCard />)
+    const button = await screen.findByTestId('bible-card-audio')
+    fireEvent.press(button)
+    await act(async () => {})
+    expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('playing')
+
+    rerender(<LanguageFilterCard permittedLanguageTags={[]} />)
+    await act(async () => {})
+    expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('idle')
+    expect(screen.queryByTestId('bible-card-audio')).toBeNull()
+  })
+
   it('hides the button on web', async () => {
     Object.defineProperty(Platform, 'OS', {
       configurable: true,
@@ -478,6 +507,26 @@ describe('BibleCard audio', () => {
     expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('idle')
   })
 })
+
+function LanguageFilterCard({
+  permittedLanguageTags,
+}: {
+  permittedLanguageTags?: string[]
+}): ReactNode {
+  return (
+    <YouVersionProvider
+      appKey="test-key"
+      theme="light"
+      hookOverrides={{
+        ...defaultHookOverrides,
+        useAudioBibles: () => playableAudioBibles(),
+      }}
+      permittedLanguageTags={permittedLanguageTags}
+    >
+      <BibleCard reference="JHN.1.1" versionId={111} audioPlayback />
+    </YouVersionProvider>
+  )
+}
 
 function iconHasFill(color: string): boolean {
   return screen.getByTestId('bible-card-audio-icon').findAllByProps({ fill: color }).length > 0
