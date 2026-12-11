@@ -151,39 +151,8 @@ function isSyncPullRequest(env) {
   return false
 }
 
-/** @returns {Record<string, unknown> | null} */
-function readGithubEvent() {
-  const eventPath = process.env.GITHUB_EVENT_PATH
-  if (!eventPath) {
-    return null
-  }
-  try {
-    return JSON.parse(readFileSync(eventPath, 'utf8'))
-  } catch {
-    return null
-  }
-}
-
 /** @param {string} baseRef */
 function listChangedLocaleJsonFiles(baseRef) {
-  const event = readGithubEvent()
-  const pullRequest = event?.pull_request
-  if (
-    pullRequest &&
-    typeof pullRequest === 'object' &&
-    pullRequest.base?.sha &&
-    pullRequest.head?.sha
-  ) {
-    const diffOutput = execSync(
-      `git diff --name-only ${pullRequest.base.sha}...${pullRequest.head.sha}`,
-      { encoding: 'utf8' },
-    )
-    return diffOutput
-      .split('\n')
-      .map((line) => line.trim())
-      .filter((path) => LOCALE_JSON_PATTERN.test(path))
-  }
-
   /** @type {string} */
   let diffOutput
   try {
@@ -200,22 +169,8 @@ function listChangedLocaleJsonFiles(baseRef) {
     .filter((path) => LOCALE_JSON_PATTERN.test(path))
 }
 
-/** @returns {string} */
-function resolvePullRequestBaseRef() {
-  if (process.env.GITHUB_BASE_REF) {
-    return process.env.GITHUB_BASE_REF
-  }
-
-  const pullRequest = readGithubEvent()?.pull_request
-  if (pullRequest?.base?.ref) {
-    return pullRequest.base.ref
-  }
-
-  return 'main'
-}
-
 function checkGuard() {
-  const baseRef = resolvePullRequestBaseRef()
+  const baseRef = process.env.GITHUB_BASE_REF || 'main'
   const changedLocaleJson = listChangedLocaleJsonFiles(baseRef)
 
   if (changedLocaleJson.length === 0) {
