@@ -143,7 +143,7 @@ describe('package exports', () => {
     } satisfies AudioBiblePassage
     const options = {
       buttonBackgroundColor: '#008080',
-      onPlaybackStarted: () => undefined,
+      onPlaybackStart: () => undefined,
     } satisfies BibleCardAudioPlaybackOptions
     const selection = ((_, recordings) => recordings) satisfies AudioBibleSelection
     expect(passage.bookId).toBe('JHN')

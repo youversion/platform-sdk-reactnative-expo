@@ -102,8 +102,8 @@ export function BibleCardAudioButton({
           clip,
           ownerId,
           scopeId,
-          options.onPlaybackStarted,
-          options.onPlaybackStopped,
+          options.onPlaybackStart,
+          options.onPlaybackStop,
         )
       }}
       style={[styles.hit, { width: Math.max(MIN_HIT_SIZE, diameter) }]}
