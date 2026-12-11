@@ -53,7 +53,7 @@ Install the required peer dependencies (Expo will pick versions compatible with 
 
 ```bash
 npx expo install @gorhom/bottom-sheet @expo/dom-webview \
-  expo-application expo-clipboard expo-crypto expo-font expo-network expo-secure-store expo-web-browser \
+  expo-application expo-audio expo-clipboard expo-crypto expo-font expo-network expo-secure-store expo-web-browser \
   react-dom \
   react-native-gesture-handler react-native-mmkv \
   react-native-nitro-modules react-native-reanimated@4.5.3 \
@@ -141,6 +141,14 @@ function CardScreen() {
   return <BibleCard reference="JHN.3.16" defaultVersionId={3034} />
 }
 ```
+
+Optional audio — pass `audioPlayback` (or an options object) when you want the play/pause control:
+
+```tsx
+<BibleCard reference="JHN.3.16" defaultVersionId={3034} audioPlayback />
+```
+
+`audioPlayback` adds an opt-in play/pause control. `audioBibleSelection` chooses a recording from the catalog. Wrap a list of cards in `BibleCardAudioPlaybackScope` so they share one playback session; audio stops when the playing card unmounts, the scope unmounts, or `active` becomes false (pass `active={useIsFocused()}` when tabs or stack screens stay mounted). Off-screen rows that stay mounted (for example in a `ScrollView`) keep playing until pause, natural end, or another card starts. The UI package requires the `expo-audio` peer (listed above) and its config plugin in `app.json` / `app.config`, for example `["expo-audio", { "microphonePermission": false, "recordAudioAndroid": false, "enableBackgroundPlayback": false }]` — rebuild the native app after installing. Expo web does not show the control yet and skips catalog lookups.
 
 See `BibleCard` in the [component reference](https://developers.youversion.com/sdks/react-native-expo/components) for its props.
 

@@ -1,5 +1,6 @@
 import { useControllableState } from '@radix-ui/react-use-controllable-state'
 import {
+  useAudioBibles,
   useYouVersion,
   type FetchBibleContent,
   type Highlight,
@@ -10,15 +11,16 @@ import type {
   TextDirection,
 } from '../types/bible-ui-types'
 import type { DOMProps } from 'expo/dom'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Platform, StyleSheet, View } from 'react-native'
 import { useShallow } from 'zustand/react/shallow'
 import { Button, Card, Text } from '../components/ui'
 import { ThemeContext, useTheme, useTokens, type Theme } from '../hooks'
+import { useBibleVersionAbbreviation } from '../hooks/use-bible-version-abbreviation'
 import { useSdkTranslation } from '../i18n/use-sdk-translation'
 import { DEFAULT_BIBLE_VERSION_ID } from '../lib/constants'
 import { sameVersionFilters, type InternalVersionFilterProps } from '../lib/version-filter-props'
-import { isVersionIdDecidablyUnusable } from '../lib/version-usability'
+import { isVersionIdDecidablyUnusable, versionGate } from '../lib/version-usability'
 import { useBibleCardVersionStore } from '../stores/bible-card-version-store'
 import { sansFace } from '../theme/fonts'
 import { BibleAppWordmark } from './bible-app-wordmark'
@@ -28,6 +30,20 @@ import { getImpl } from './component-impls'
 import { HighlightsPaint } from './highlights-paint'
 import { highlightScopeFor } from './highlight-scope'
 import { NativeSheet } from './native-sheet'
+import { audioPassageFromReference } from './bible-audio-clip'
+import {
+  audioPlaybackOptions,
+  type AudioBiblePassage,
+  type AudioBibleSelection,
+  type BibleCardAudioPlaybackOptions,
+} from './bible-audio-types'
+import { loadBibleCardAudioButton } from './bible-card-audio-button-runtime'
+import { useBibleCardAudioScopeId } from './bible-card-audio-scope'
+import { loadBibleAudioSession } from './bible-audio-session-runtime'
+import {
+  BIBLE_CARD_AUDIO_DEFAULT_DIAMETER,
+  BIBLE_CARD_AUDIO_PICKER_ALIGNED_DIAMETER,
+} from '../theme/bible-card-audio'
 import { PassageEmbed } from './scripture/passage-embed'
 
 const DEFAULT_FONT_SIZE = 16
@@ -61,7 +77,11 @@ export type BibleCardProps = {
   onVersionChange?: (versionId: number) => void
   onVersionPickerPress?: (data: BibleVersionPickerPressData) => Promise<void>
   onFootnotePress?: (data: FootnoteData) => Promise<void>
+  audioPlayback?: boolean | BibleCardAudioPlaybackOptions
+  audioBibleSelection?: AudioBibleSelection
 }
+
+export type { AudioBiblePassage, AudioBibleSelection, BibleCardAudioPlaybackOptions }
 
 type BibleCardBodyProps = Omit<
   BibleCardProps,
@@ -73,6 +93,8 @@ type BibleCardBodyProps = Omit<
   | 'onFootnotePress'
   | 'showVersionPicker'
   | 'background'
+  | 'audioPlayback'
+  | 'audioBibleSelection'
 > &
   InternalVersionFilterProps & {
     highlights: Highlight[]
@@ -91,6 +113,12 @@ type BibleCardBodyProps = Omit<
     footnoteData: FootnoteData | null
     footnoteOpenKey: number
     onCloseFootnote: () => void
+    audioOptions: BibleCardAudioPlaybackOptions | null
+    audioSelection: AudioBibleSelection | undefined
+    audioPassage: AudioBiblePassage | null
+    audioOwnerId: string
+    audioScopeId: string
+    onRetry?: () => void
   }
 
 type BibleCardMetadataKey = {
@@ -185,6 +213,12 @@ function BibleCardBody({
   footnoteData,
   footnoteOpenKey,
   onCloseFootnote,
+  audioOptions,
+  audioSelection,
+  audioPassage,
+  audioOwnerId,
+  audioScopeId,
+  onRetry,
   reference,
   scriptureDirection,
   maxWidth = DEFAULT_MAX_WIDTH,
@@ -229,6 +263,11 @@ function BibleCardBody({
                 languageId: metadata?.languageTag ?? '',
               })
             }}
+            audioOptions={audioOptions}
+            audioSelection={audioSelection}
+            audioPassage={audioPassage}
+            audioOwnerId={audioOwnerId}
+            audioScopeId={audioScopeId}
           />
           <Card.Content>
             {versionId === undefined ? null : (
@@ -241,6 +280,7 @@ function BibleCardBody({
                 headings
                 direction={scriptureDirection}
                 onFootnotePress={onFootnotePress}
+                onRetry={onRetry}
               />
             )}
           </Card.Content>
@@ -296,6 +336,41 @@ type BibleCardHeaderProps = {
   versionAriaLabel: string
   versionPickerDisabled: boolean
   onVersionPress: () => void
+  audioOptions: BibleCardAudioPlaybackOptions | null
+  audioSelection: AudioBibleSelection | undefined
+  audioPassage: AudioBiblePassage | null
+  audioOwnerId: string
+  audioScopeId: string
+}
+
+function BibleCardAudioButtonSlot({
+  passage,
+  selection,
+  options,
+  ownerId,
+  scopeId,
+  diameter,
+}: {
+  passage: AudioBiblePassage
+  selection: AudioBibleSelection | undefined
+  options: BibleCardAudioPlaybackOptions
+  ownerId: string
+  scopeId: string
+  diameter: number
+}): ReactNode {
+  const audioApi = useAudioBibles()
+  const AudioButton = loadBibleCardAudioButton()
+  return (
+    <AudioButton
+      api={audioApi}
+      passage={passage}
+      selection={selection}
+      options={options}
+      ownerId={ownerId}
+      scopeId={scopeId}
+      diameter={diameter}
+    />
+  )
 }
 
 function BibleCardHeader({
@@ -306,8 +381,15 @@ function BibleCardHeader({
   versionAriaLabel,
   versionPickerDisabled,
   onVersionPress,
+  audioOptions,
+  audioSelection,
+  audioPassage,
+  audioOwnerId,
+  audioScopeId,
 }: BibleCardHeaderProps): ReactNode {
   const tokens = useTokens()
+  const [pickerHeight, setPickerHeight] = useState(BIBLE_CARD_AUDIO_PICKER_ALIGNED_DIAMETER)
+  const diameter = showVersionPicker ? pickerHeight : BIBLE_CARD_AUDIO_DEFAULT_DIAMETER
 
   return (
     <Card.Header style={styles.header}>
@@ -325,6 +407,16 @@ function BibleCardHeader({
           </Text>
         ) : null}
       </View>
+      {audioOptions !== null && audioPassage !== null ? (
+        <BibleCardAudioButtonSlot
+          passage={audioPassage}
+          selection={audioSelection}
+          options={audioOptions}
+          ownerId={audioOwnerId}
+          scopeId={audioScopeId}
+          diameter={diameter}
+        />
+      ) : null}
       {showVersionPicker ? (
         <Button
           variant="secondary"
@@ -332,6 +424,12 @@ function BibleCardHeader({
           disabled={versionPickerDisabled}
           onPress={onVersionPress}
           testID="bible-card-version"
+          onLayout={(event) => {
+            const { height } = event.nativeEvent.layout
+            if (height > 0 && height !== pickerHeight) {
+              setPickerHeight(height)
+            }
+          }}
         >
           <Button.Text>{abbreviation ?? versionLabel}</Button.Text>
         </Button>
@@ -350,10 +448,16 @@ export function BibleCard({
   onFootnotePress: consumerOnFootnotePress,
   // Matches the React Web SDK default (BibleCard hides the version picker unless opted in).
   showVersionPicker = false,
+  audioPlayback,
+  audioBibleSelection,
   dom: _dom,
   ...props
 }: BibleCardProps): ReactNode {
   const context = useYouVersion()
+  const audioOwnerId = useId()
+  const audioScopeFromContext = useBibleCardAudioScopeId()
+  const audioScopeId = audioScopeFromContext ?? audioOwnerId
+  const audioOptions = audioPlaybackOptions(audioPlayback)
   // Web SDK `background` forces the surface scheme when `theme` is omitted.
   const resolvedTheme = useTheme(themeOverride ?? background)
 
@@ -386,11 +490,22 @@ export function BibleCard({
   const [footnoteOpenKey, setFootnoteOpenKey] = useState(0)
   // A note belongs to the passage it was opened from; close it when that passage changes.
   // Compare filter values / refusal, not array identity — hosts often pass inline lists.
-  const versionRefused = isVersionIdDecidablyUnusable(versionId, {
+  const filters: InternalVersionFilterProps = {
     permittedVersionIds: context.permittedVersionIds,
     excludedVersionIds: context.excludedVersionIds,
     permittedLanguageTags: context.permittedLanguageTags,
+  }
+  const versionRefused = isVersionIdDecidablyUnusable(versionId, filters)
+  // Lookup only when a language list can still refuse this id — same gate as PassageEmbed.
+  const needsLanguage =
+    versionId !== undefined &&
+    context.permittedLanguageTags !== undefined &&
+    !versionRefused
+  const lookup = useBibleVersionAbbreviation(versionId ?? DEFAULT_BIBLE_VERSION_ID, {
+    enabled: needsLanguage,
   })
+  const audioAllowed =
+    versionId !== undefined && versionGate(versionId, filters, lookup) === 'open'
   // Omitted and [] must differ: [] refuses every language, omitted does not.
   const languageFilterKey =
     context.permittedLanguageTags === undefined
@@ -399,6 +514,33 @@ export function BibleCard({
   useEffect(() => {
     setFootnoteData(null)
   }, [props.reference, versionId, versionRefused, languageFilterKey])
+  const audioEnabled = audioPlayback !== false && audioPlayback !== undefined
+  const audioPassage =
+    !audioAllowed || !audioEnabled
+      ? null
+      : audioPassageFromReference(props.reference, versionId)
+  const audioLiveRef = useRef(false)
+  useEffect(() => {
+    if (!audioEnabled) {
+      return
+    }
+    loadBibleAudioSession().getSharedBibleAudioPlayback().stopOwner(audioOwnerId)
+  }, [props.reference, versionId, audioOwnerId, audioEnabled])
+  useEffect(() => {
+    const live = audioEnabled && audioAllowed
+    if (!live && audioLiveRef.current) {
+      loadBibleAudioSession().getSharedBibleAudioPlayback().stopOwner(audioOwnerId)
+    }
+    audioLiveRef.current = live
+  }, [audioEnabled, audioAllowed, audioOwnerId])
+  useEffect(() => {
+    return () => {
+      if (!audioLiveRef.current) {
+        return
+      }
+      loadBibleAudioSession().stopOwnerIfInitialized(audioOwnerId)
+    }
+  }, [audioOwnerId])
   const [isVersionPickerOpen, setIsVersionPickerOpen] = useState(false)
 
   // NativeSheet / BibleVersionPickerSheet are no-ops on web. Keep the consumer
@@ -455,6 +597,12 @@ export function BibleCard({
           footnoteData={footnoteData}
           footnoteOpenKey={footnoteOpenKey}
           onCloseFootnote={() => setFootnoteData(null)}
+          audioOptions={audioOptions}
+          audioSelection={audioBibleSelection}
+          audioPassage={audioPassage}
+          audioOwnerId={audioOwnerId}
+          audioScopeId={audioScopeId}
+          onRetry={lookup.retry}
         />
       )}
     </HighlightsPaint>
