@@ -27,8 +27,10 @@ export type BibleCardAudioPlaybackOptions = {
   progressTrackColor?: string
   /** Fired when clip playback starts or resumes after pause. */
   onPlaybackStart?: () => void
-  /** Fired when the user pauses or playback ends (takeover, unmount, clip end, error). */
+  /** Fired when the user pauses or playback ends (takeover, unmount, clip end). */
   onPlaybackStop?: () => void
+  /** Fired when clip load or native playback fails. */
+  onPlaybackError?: () => void
 }
 
 export type PlaybackSnapshot =

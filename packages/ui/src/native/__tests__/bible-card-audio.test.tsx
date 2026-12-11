@@ -156,6 +156,66 @@ describe('BibleCard audio', () => {
     expect(screen.queryByTestId('bible-card-audio')).toBeNull()
   })
 
+  it('re-resolves when audioBibleSelection changes', async () => {
+    const audio = playableAudioBibles({
+      list: async () => ({
+        ok: true,
+        value: {
+          data: [recording('exact', 111), recording('anglicised', 111)],
+          next_page_token: null,
+          total_size: 2,
+        },
+      }),
+      getChapter: async (id, bookId, chapterId) => {
+        const url =
+          id === 'anglicised'
+            ? 'https://example.test/anglicised.mp3'
+            : 'https://example.test/exact.mp3'
+        return {
+          ok: true,
+          value: {
+            id: chapterId,
+            passage_id: `${bookId}.${chapterId}`,
+            duration_ms: 6000,
+            playback_sources: [{ format: 'mp3', url }],
+            timings: [{ passage_id: `${bookId}.${chapterId}.1`, start_ms: 0, end_ms: 3250 }],
+          },
+        }
+      },
+    })
+    const TestWrapper = wrapperWithAudio('light', audio)
+    const { rerender } = render(
+      <BibleCard
+        reference="JHN.1.1"
+        versionId={111}
+        audioPlayback
+        audioBibleSelection={(_passage, recordings) =>
+          recordings.filter((entry) => entry.id === 'exact')
+        }
+      />,
+      { wrapper: TestWrapper },
+    )
+    expect(await screen.findByTestId('bible-card-audio')).toBeTruthy()
+    fireEvent.press(screen.getByTestId('bible-card-audio'))
+    await act(async () => {})
+    expect(transport.url).toBe('https://example.test/exact.mp3')
+
+    rerender(
+      <BibleCard
+        reference="JHN.1.1"
+        versionId={111}
+        audioPlayback
+        audioBibleSelection={(_passage, recordings) =>
+          recordings.filter((entry) => entry.id === 'anglicised')
+        }
+      />,
+    )
+    await act(async () => {})
+    fireEvent.press(screen.getByTestId('bible-card-audio'))
+    await act(async () => {})
+    expect(transport.url).toBe('https://example.test/anglicised.mp3')
+  })
+
   it('ignores a stale lookup after the reference changes', async () => {
     let resolveGenesis: (
       value: Awaited<ReturnType<UseAudioBiblesResult['getChapter']>>,

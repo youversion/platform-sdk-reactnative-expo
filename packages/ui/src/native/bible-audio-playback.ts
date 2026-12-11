@@ -24,6 +24,7 @@ export class BibleAudioPlayback {
   private loadedClip: BibleAudioClip | null = null
   private onStarted: (() => void) | undefined
   private onStopped: (() => void) | undefined
+  private onError: (() => void) | undefined
 
   constructor(transport: AudioTransport) {
     this.transport = transport
@@ -40,8 +41,7 @@ export class BibleAudioPlayback {
         }
       },
       onFailed: () => {
-        this.handle({ kind: 'failed' })
-        this.endPlayback()
+        this.failPlayback()
       },
     })
   }
@@ -61,6 +61,7 @@ export class BibleAudioPlayback {
     scopeId: string,
     onStarted: (() => void) | undefined,
     onStopped: (() => void) | undefined,
+    onError?: () => void,
   ): void {
     if (this.activeOwnerId === ownerId && this.isPlaybackRequested) {
       this.pause()
@@ -69,9 +70,6 @@ export class BibleAudioPlayback {
 
     if (this.activeOwnerId !== ownerId) {
       this.endPlayback()
-      if (this.activeOwnerId !== null) {
-        return
-      }
       this.activeOwnerId = ownerId
       this.activeScopeId = scopeId
     }
@@ -80,6 +78,7 @@ export class BibleAudioPlayback {
       this.ready && this.loadedClip !== null && sameClip(this.loadedClip, clip)
     this.onStarted = onStarted
     this.onStopped = onStopped
+    this.onError = onError
     this.isPlaybackRequested = true
     this.clipStart = clip.startSeconds
     this.clipEnd = clip.endSeconds
@@ -140,10 +139,15 @@ export class BibleAudioPlayback {
       }
     } catch {
       if (generation === this.generation) {
-        this.handle({ kind: 'failed' })
-        this.endPlayback()
+        this.failPlayback()
       }
     }
+  }
+
+  private failPlayback(): void {
+    this.onError?.()
+    this.handle({ kind: 'failed' })
+    this.endPlayback()
   }
 
   private pause(): void {
@@ -174,6 +178,7 @@ export class BibleAudioPlayback {
     this.seeking = false
     this.onStarted = undefined
     this.onStopped = undefined
+    this.onError = undefined
     this.publish()
     didStop?.()
   }

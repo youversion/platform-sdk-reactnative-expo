@@ -139,6 +139,34 @@ describe('BibleAudioPlayback', () => {
     })
   })
 
+  it('calls onPlaybackError when the transport fails', async () => {
+    const transport = new FakeAudioTransport()
+    const playback = new BibleAudioPlayback(transport)
+    let errors = 0
+    playback.toggle(clip, 'card-1', 'scope-a', undefined, undefined, () => {
+      errors += 1
+    })
+    await flush()
+    transport.fail()
+    expect(errors).toBe(1)
+    expect(playback.getSnapshot()).toEqual({ status: 'idle' })
+  })
+
+  it('calls onPlaybackError when load throws', async () => {
+    const transport = new FakeAudioTransport()
+    transport.load = async () => {
+      throw new Error('load failed')
+    }
+    const playback = new BibleAudioPlayback(transport)
+    let errors = 0
+    playback.toggle(clip, 'card-1', 'scope-a', undefined, undefined, () => {
+      errors += 1
+    })
+    await flush()
+    expect(errors).toBe(1)
+    expect(playback.getSnapshot()).toEqual({ status: 'idle' })
+  })
+
   it('clears the owner on natural end', async () => {
     const transport = new FakeAudioTransport()
     const playback = new BibleAudioPlayback(transport)

@@ -104,6 +104,7 @@ export function BibleCardAudioButton({
           scopeId,
           options.onPlaybackStart,
           options.onPlaybackStop,
+          options.onPlaybackError,
         )
       }}
       style={[styles.hit, { width: Math.max(MIN_HIT_SIZE, diameter) }]}
@@ -174,8 +175,6 @@ function useResolvedClip(
   selection: AudioBibleSelection | undefined,
 ): BibleAudioClip | null {
   const [clip, setClip] = useState<BibleAudioClip | null>(null)
-  const selectionRef = useRef(selection)
-  selectionRef.current = selection
   const { reference, versionId, bookId, chapter, verseStart, verseEnd } = passage
 
   useEffect(() => {
@@ -192,17 +191,15 @@ function useResolvedClip(
       verseStart,
       verseEnd,
     }
-    void resolvePlayableClip(api, current, selectionRef.current, controller.signal).then(
-      (resolved) => {
-        if (!controller.signal.aborted) {
-          setClip(resolved)
-        }
-      },
-    )
+    void resolvePlayableClip(api, current, selection, controller.signal).then((resolved) => {
+      if (!controller.signal.aborted) {
+        setClip(resolved)
+      }
+    })
     return () => {
       controller.abort()
     }
-  }, [api, reference, versionId, bookId, chapter, verseStart, verseEnd])
+  }, [api, reference, versionId, bookId, chapter, verseStart, verseEnd, selection])
 
   return clip
 }
