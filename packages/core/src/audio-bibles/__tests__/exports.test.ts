@@ -1,6 +1,10 @@
 import * as core from '../../index'
 import type {
   AudioBible,
+  AudioBibleChapter,
+  AudioBibleIndex,
+  AudioBiblePlaybackSource,
+  AudioBibleTiming,
   AudioBiblesApiError,
   AudioBiblesApiResult,
   BibleBook,
@@ -21,6 +25,40 @@ describe('audio bibles package exports', () => {
     const chapter: BibleChapter = { id: '3', passage_id: 'JHN.3', title: '3' }
     expect(book.id).toBe('JHN')
     expect(chapter.id).toBe('3')
+  })
+
+  it('exposes playable chapter, index, playback source, and timing types', () => {
+    const source = {
+      url: 'https://cdn.example/JHN.3.m3u8',
+      format: 'hls',
+    } satisfies AudioBiblePlaybackSource
+    const timing = {
+      passage_id: 'JHN.3.16',
+      start_ms: 0,
+      end_ms: 1500,
+    } satisfies AudioBibleTiming
+    const playable = {
+      id: '3',
+      passage_id: 'JHN.3',
+      duration_ms: 1500,
+      playback_sources: [source],
+      timings: [timing],
+    } satisfies AudioBibleChapter
+    const index = {
+      books: [
+        {
+          id: 'JHN',
+          title: 'John',
+          full_title: 'John',
+          canon: 'new_testament',
+        },
+      ],
+    } satisfies AudioBibleIndex
+
+    expect(source.format).toBe('hls')
+    expect(timing.start_ms).toBe(0)
+    expect(playable.duration_ms).toBe(1500)
+    expect(index.books[0]?.id).toBe('JHN')
   })
 
   it('exposes the audio bibles hook', () => {
