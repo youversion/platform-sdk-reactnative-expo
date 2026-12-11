@@ -1,5 +1,11 @@
 export { BibleCard } from './bible-card'
-export type { BibleCardProps } from './bible-card'
+export type {
+  AudioBiblePassage,
+  AudioBibleSelection,
+  BibleCardAudioPlaybackOptions,
+  BibleCardProps,
+} from './bible-card'
+export { BibleCardAudioPlaybackScope } from './bible-card-audio-scope'
 export { BibleChapterPicker } from './bible-chapter-picker'
 export type { BibleChapterPickerProps } from './bible-chapter-picker'
 export { BibleChapterPickerSheet } from './bible-chapter-picker-sheet'

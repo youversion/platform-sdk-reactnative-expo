@@ -14,6 +14,9 @@
  */
 import * as ui from '../index'
 import type {
+  AudioBiblePassage,
+  AudioBibleSelection,
+  BibleCardAudioPlaybackOptions,
   BibleCardProps,
   BibleReaderBuiltInVerseAction,
   BibleReaderCustomVerseAction,
@@ -27,6 +30,7 @@ import type {
 
 const PUBLIC_COMPONENTS = [
   'BibleCard',
+  'BibleCardAudioPlaybackScope',
   'BibleChapterPicker',
   'BibleChapterPickerSheet',
   'BibleReader',
@@ -44,6 +48,7 @@ describe('package exports', () => {
   // the loop would pass on a name no longer exported.
   it('exposes the public components, reader navigation, the sign-out guard, getTokens, and useTokens', () => {
     expect(ui.BibleCard).toEqual(expect.any(Function))
+    expect(ui.BibleCardAudioPlaybackScope).toEqual(expect.any(Function))
     expect(ui.BibleChapterPicker).toEqual(expect.any(Function))
     expect(ui.BibleChapterPickerSheet).toEqual(expect.any(Function))
     expect(ui.BibleReader).toEqual(expect.any(Function))
@@ -125,6 +130,25 @@ describe('package exports', () => {
     expect(fromCustom.id).toBe('save')
     expect(range.passageId).toBe('JHN.3.16')
     expect(resolve(target)?.backgroundColor).toBe('#3366ff')
+  })
+
+  it('exports BibleCard audio types', () => {
+    const passage = {
+      reference: 'JHN.1.1',
+      versionId: 111,
+      bookId: 'JHN',
+      chapter: 1,
+      verseStart: 1,
+      verseEnd: 1,
+    } satisfies AudioBiblePassage
+    const options = {
+      buttonBackgroundColor: '#008080',
+      onPlaybackStart: () => undefined,
+    } satisfies BibleCardAudioPlaybackOptions
+    const selection = ((_, recordings) => recordings) satisfies AudioBibleSelection
+    expect(passage.bookId).toBe('JHN')
+    expect(options.buttonBackgroundColor).toBe('#008080')
+    expect(selection(passage, [])).toEqual([])
   })
 
   it('accepts theme system on BibleCard and VerseOfTheDay', () => {
