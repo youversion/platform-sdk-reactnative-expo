@@ -118,6 +118,7 @@ type BibleCardBodyProps = Omit<
     audioPassage: AudioBiblePassage | null
     audioOwnerId: string
     audioScopeId: string
+    onRetry?: () => void
   }
 
 type BibleCardMetadataKey = {
@@ -217,6 +218,7 @@ function BibleCardBody({
   audioPassage,
   audioOwnerId,
   audioScopeId,
+  onRetry,
   reference,
   scriptureDirection,
   maxWidth = DEFAULT_MAX_WIDTH,
@@ -278,6 +280,7 @@ function BibleCardBody({
                 headings
                 direction={scriptureDirection}
                 onFootnotePress={onFootnotePress}
+                onRetry={onRetry}
               />
             )}
           </Card.Content>
@@ -599,6 +602,7 @@ export function BibleCard({
           audioPassage={audioPassage}
           audioOwnerId={audioOwnerId}
           audioScopeId={audioScopeId}
+          onRetry={lookup.retry}
         />
       )}
     </HighlightsPaint>

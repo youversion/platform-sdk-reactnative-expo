@@ -426,6 +426,17 @@ describe('BibleCard audio', () => {
     expect(screen.queryByTestId('bible-card-audio-progress')).toBeNull()
   })
 
+  it('shows the button after retry when the language lookup failed', async () => {
+    const fetchStub = installBibleContentFetch({ versionStatus: 503 })
+    render(<LanguageFilterCard permittedLanguageTags={['en']} />)
+    expect(await screen.findByTestId('scripture-retry')).toBeTruthy()
+    expect(screen.queryByTestId('bible-card-audio')).toBeNull()
+
+    fetchStub.versionStatus = 200
+    fireEvent.press(screen.getByTestId('scripture-retry'))
+    expect(await screen.findByTestId('bible-card-audio')).toBeTruthy()
+  })
+
   it('hides the button when permittedLanguageTags refuses every language', async () => {
     render(<LanguageFilterCard permittedLanguageTags={[]} />)
     await act(async () => {})
