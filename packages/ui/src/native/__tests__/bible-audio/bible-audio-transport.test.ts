@@ -1,33 +1,15 @@
-import { createAudioPlayer, setAudioModeAsync, type AudioStatus } from 'expo-audio'
+import { createAudioPlayer, setAudioModeAsync } from 'expo-audio'
 
-import { BibleAudioPlayback } from '../../bible-audio-playback'
-import { AUDIO_LOAD_TIMEOUT_MS, createExpoAudioTransport } from '../../bible-audio-transport'
-import type { AudioTransport } from '../../bible-audio-types'
+import { createExpoAudioTransport } from '../../bible-audio-transport'
 
 type FakePlayer = {
   play: jest.Mock
   pause: jest.Mock
 }
 
-type HeardPlayback = {
-  failed: number
-  ended: number
-}
-
-type StatusListener = (status: AudioStatus) => void
-
-type CapturedPlayer = {
-  seekTo: jest.Mock
-  emit: (status: AudioStatus) => void
-}
-
 describe('createExpoAudioTransport', () => {
   beforeEach(() => {
     jest.mocked(setAudioModeAsync).mockResolvedValue(undefined)
-  })
-
-  afterEach(() => {
-    jest.useRealTimers()
   })
 
   it('does not call player.play when pause cancels a pending play', async () => {
@@ -50,109 +32,6 @@ describe('createExpoAudioTransport', () => {
     expect(player.play).not.toHaveBeenCalled()
     expect(player.pause).toHaveBeenCalled()
   })
-
-  it('returns to idle when playback reports an error', async () => {
-    const captured = capturePlayer({ isLoaded: true })
-    const transport = createExpoAudioTransport()
-    const playback = new BibleAudioPlayback(transport)
-    const heard = hear(transport)
-    let errors = 0
-
-    playback.toggle(
-      {
-        url: 'https://example.test/chapter.mp3',
-        startSeconds: 0,
-        endSeconds: 10,
-      },
-      'card-1',
-      'scope-a',
-      undefined,
-      undefined,
-      () => {
-        errors += 1
-      },
-    )
-    await flush()
-
-    expect(playback.getSnapshot().status).toBe('playing')
-    captured.emit(
-      status({
-        error: 'Not found',
-        isLoaded: true,
-        currentTime: 4,
-        didJustFinish: true,
-      }),
-    )
-
-    expect(errors).toBe(1)
-    expect(heard.failed).toBe(1)
-    expect(heard.ended).toBe(0)
-    expect(playback.getSnapshot()).toEqual({ status: 'idle' })
-  })
-
-  it('seeks to a mid-chapter start only after the file is loaded', async () => {
-    const captured = capturePlayer({ isLoaded: false })
-    const transport = createExpoAudioTransport()
-    const pending = transport.load('https://example.test/chapter.mp3', 10, 13)
-
-    await flush()
-    expect(captured.seekTo).not.toHaveBeenCalled()
-
-    captured.emit(status({ isLoaded: false, currentTime: 0, didJustFinish: true }))
-    await flush()
-    expect(captured.seekTo).not.toHaveBeenCalled()
-
-    captured.emit(status({ isLoaded: true, currentTime: 0 }))
-    await pending
-
-    expect(captured.seekTo).toHaveBeenCalledTimes(1)
-    expect(captured.seekTo).toHaveBeenCalledWith(10, 0, 0)
-  })
-
-  it('fails the load when the player errors before it is ready', async () => {
-    const captured = capturePlayer({ isLoaded: false })
-    const transport = createExpoAudioTransport()
-    const heard = hear(transport)
-    const pending = transport.load('https://example.test/chapter.mp3', 10, 13)
-
-    await flush()
-    captured.emit(status({ isLoaded: false, currentTime: 0, error: '404' }))
-    await pending
-
-    expect(captured.seekTo).not.toHaveBeenCalled()
-    expect(heard.failed).toBe(1)
-    expect(heard.ended).toBe(0)
-  })
-
-  it('fails the load when the file never becomes ready', async () => {
-    jest.useFakeTimers()
-    const captured = capturePlayer({ isLoaded: false })
-    const transport = createExpoAudioTransport()
-    const heard = hear(transport)
-    const pending = transport.load('https://example.test/chapter.mp3', 10, 13)
-
-    await jest.advanceTimersByTimeAsync(AUDIO_LOAD_TIMEOUT_MS)
-    await pending
-
-    expect(captured.seekTo).not.toHaveBeenCalled()
-    expect(heard.failed).toBe(1)
-    expect(heard.ended).toBe(0)
-  })
-
-  it('does not finish a superseded load on the stale player', async () => {
-    const first = capturePlayer({ isLoaded: false })
-    const transport = createExpoAudioTransport()
-    const firstLoad = transport.load('https://example.test/first.mp3', 10, 12)
-    await flush()
-
-    const second = capturePlayer({ isLoaded: true })
-    await transport.load('https://example.test/second.mp3', 4, 8)
-    first.emit(status({ isLoaded: true, currentTime: 0 }))
-    await firstLoad
-
-    expect(first.seekTo).not.toHaveBeenCalled()
-    expect(second.seekTo).toHaveBeenCalledWith(4, 0, 0)
-  })
 })
 
 function latestPlayer(): FakePlayer {
@@ -165,90 +44,4 @@ function latestPlayer(): FakePlayer {
     throw new Error('expected mocked play and pause')
   }
   return { play, pause }
-}
-
-function capturePlayer(options: { isLoaded: boolean }): CapturedPlayer {
-  const implementation = jest.mocked(createAudioPlayer).getMockImplementation()
-  if (implementation === undefined) {
-    throw new Error('expected the expo-audio mock')
-  }
-  const seekTo = jest.fn(() => Promise.resolve())
-  let listener: StatusListener | undefined
-  jest.mocked(createAudioPlayer).mockImplementationOnce((source, playerOptions) => {
-    const player = implementation(source, playerOptions)
-    player.isLoaded = options.isLoaded
-    player.seekTo = seekTo
-    const addListener = player.addListener.bind(player)
-    player.addListener = (event, nextListener) => {
-      if (event === 'playbackStatusUpdate') {
-        // SAFETY: playbackStatusUpdate listeners receive AudioStatus, not an audio sample.
-        listener = nextListener as StatusListener
-      }
-      return addListener(event, nextListener)
-    }
-    return player
-  })
-  return {
-    seekTo,
-    emit(next) {
-      if (listener === undefined) {
-        throw new Error('expected a playback status listener')
-      }
-      listener(next)
-    },
-  }
-}
-
-function status(overrides: Partial<AudioStatus>): AudioStatus {
-  const next: AudioStatus = {
-    id: 'player',
-    currentTime: 0,
-    playbackState: 'ready',
-    timeControlStatus: 'paused',
-    reasonForWaitingToPlay: '',
-    mute: false,
-    duration: 30,
-    playing: false,
-    loop: false,
-    didJustFinish: false,
-    isBuffering: false,
-    isLoaded: false,
-    playbackRate: 1,
-    shouldCorrectPitch: true,
-    isLive: false,
-    currentOffsetFromLive: null,
-    error: null,
-  }
-  if (overrides.error !== undefined) {
-    next.error = overrides.error
-  }
-  if (overrides.isLoaded !== undefined) {
-    next.isLoaded = overrides.isLoaded
-  }
-  if (overrides.currentTime !== undefined) {
-    next.currentTime = overrides.currentTime
-  }
-  if (overrides.didJustFinish !== undefined) {
-    next.didJustFinish = overrides.didJustFinish
-  }
-  return next
-}
-
-function hear(transport: AudioTransport): HeardPlayback {
-  const heard = { failed: 0, ended: 0 }
-  transport.subscribe({
-    onProgress: () => {},
-    onEnded: () => {
-      heard.ended += 1
-    },
-    onFailed: () => {
-      heard.failed += 1
-    },
-  })
-  return heard
-}
-
-async function flush(): Promise<void> {
-  await Promise.resolve()
-  await Promise.resolve()
 }

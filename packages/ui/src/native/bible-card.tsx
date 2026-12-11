@@ -11,7 +11,7 @@ import type {
   TextDirection,
 } from '../types/bible-ui-types'
 import type { DOMProps } from 'expo/dom'
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Platform, StyleSheet, View } from 'react-native'
 import { useShallow } from 'zustand/react/shallow'
 import { Button, Card, Text } from '../components/ui'
@@ -359,16 +359,10 @@ function BibleCardAudioButtonSlot({
   diameter: number
 }): ReactNode {
   const audioApi = useAudioBibles()
-  const { appKey, apiHost, installationId } = useYouVersion()
-  const source = useMemo(
-    () => ({ appKey, apiHost, installationId }),
-    [appKey, apiHost, installationId],
-  )
   const AudioButton = loadBibleCardAudioButton()
   return (
     <AudioButton
       api={audioApi}
-      source={source}
       passage={passage}
       selection={selection}
       options={options}
