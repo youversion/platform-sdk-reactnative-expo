@@ -3,6 +3,10 @@ name: Major Release Signoff
 # Only a trigger. A pull_request run executes the PR's own copy of this file, so nothing it
 # does can be trusted, and it does nothing. major-release-signoff-gate.yml runs from main
 # when this completes and does the whole evaluation there.
+#
+# A GITHUB_TOKEN-created PR (the Version Packages branch) is the exception: approving this
+# waiting run still completes it as github-actions[bot], and GitHub will not fire
+# workflow_run for that. Release evaluates that PR itself; see release.yml.
 on:
   pull_request:
     # `edited` covers a retarget: the same head evaluated against a feature base can be
