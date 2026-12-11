@@ -4,8 +4,11 @@ import type {
   UseAudioBiblesResult,
 } from '@youversion/platform-react-native-expo-core'
 
+import { loadCachedAudioBiblePage, loadCachedAudioChapter } from './bible-audio-catalog-cache'
 import { clipForPassage, type AudioTimingCue } from './bible-audio-clip'
 import type { AudioBiblePassage, AudioBibleSelection, BibleAudioClip } from './bible-audio-types'
+
+const CATALOG_PAGE_SIZE = 99
 
 export type AudioBiblesClipApi = Pick<UseAudioBiblesResult, 'list' | 'getChapter'>
 
@@ -27,11 +30,12 @@ export async function resolvePlayableClip(
     if (signal?.aborted) {
       return null
     }
-    const page = await api.list({
-      bible_id: passage.versionId,
-      page_size: 99,
-      page_token: nextPageToken,
-    })
+    const page = await loadCachedAudioBiblePage(
+      api.list,
+      passage.versionId,
+      CATALOG_PAGE_SIZE,
+      nextPageToken,
+    )
     if (signal?.aborted) {
       return null
     }
@@ -103,11 +107,12 @@ export async function loadVersionCatalog(
     if (signal?.aborted) {
       return null
     }
-    const page = await api.list({
-      bible_id: passage.versionId,
-      page_size: 99,
-      page_token: nextPageToken,
-    })
+    const page = await loadCachedAudioBiblePage(
+      api.list,
+      passage.versionId,
+      CATALOG_PAGE_SIZE,
+      nextPageToken,
+    )
     if (signal?.aborted) {
       return null
     }
@@ -192,7 +197,12 @@ async function recordingFor(
   passage: AudioBiblePassage,
   entry: AudioBible,
 ): Promise<{ url: string; cues: AudioTimingCue[] } | null> {
-  const result = await api.getChapter(entry.id, passage.bookId, String(passage.chapter))
+  const result = await loadCachedAudioChapter(
+    api.getChapter,
+    entry.id,
+    passage.bookId,
+    String(passage.chapter),
+  )
   if (!result.ok || result.value === null) {
     return null
   }

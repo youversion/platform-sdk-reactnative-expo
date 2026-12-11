@@ -15,6 +15,7 @@ import {
 } from '../../theme/bible-card-audio'
 import { getTokens } from '../../theme'
 import { palette } from '../../theme/palette'
+import { clearBibleAudioCatalogCache } from '../bible-audio-catalog-cache'
 import { BibleAudioPlayback } from '../bible-audio-playback'
 import {
   getSharedBibleAudioPlayback,
@@ -25,6 +26,7 @@ import { BibleCard } from '../bible-card'
 import { BibleCardAudioPlaybackScope } from '../bible-card-audio-scope'
 import { YouVersionProvider } from '../youversion-provider'
 import * as bibleCardMetadata from '../bible-card-metadata'
+import { clearBibleVersionAbbreviationCache } from '../../hooks/use-bible-version-abbreviation'
 import { FakeAudioTransport } from '../../test-utils/fake-audio-transport'
 
 const sampleMetadata = {
@@ -100,6 +102,8 @@ describe('BibleCard audio', () => {
 
   beforeEach(() => {
     resetBibleAudioSessionForTests()
+    clearBibleAudioCatalogCache()
+    clearBibleVersionAbbreviationCache()
     installBibleContentFetch()
     setImpl('FootnoteContent', () => <View testID="mock-footnote" />)
     setImpl('BibleVersionPickerSheet', () => <View testID="mock-version-picker-sheet-stub" />)
@@ -525,6 +529,35 @@ describe('BibleCard audio', () => {
     fireEvent.press(screen.getByTestId('bible-card-audio'))
     await act(async () => {})
     expect(transport.url).toBe('https://example.test/john.mp3')
+  })
+
+  it('fetches the catalog once for two cards of the same version', async () => {
+    const list = jest.fn(async () => ({
+      ok: true as const,
+      value: { data: [recording('exact', 111)], next_page_token: null, total_size: 1 },
+    }))
+    const getChapter = jest.fn(async (_id: string, bookId: string, chapterId: string) => ({
+      ok: true as const,
+      value: {
+        id: chapterId,
+        passage_id: `${bookId}.${chapterId}`,
+        duration_ms: 6000,
+        playback_sources: [{ format: 'mp3' as const, url: 'https://example.test/exact.mp3' }],
+        timings: [{ passage_id: `${bookId}.${chapterId}.1`, start_ms: 0, end_ms: 3250 }],
+      },
+    }))
+    await renderCard(
+      <>
+        <BibleCard reference="JHN.1.1" versionId={111} audioPlayback />
+        <BibleCard reference="JHN.1.1" versionId={111} audioPlayback />
+      </>,
+      'light',
+      playableAudioBibles({ list, getChapter }),
+    )
+    expect(await screen.findAllByTestId('bible-card-audio')).toHaveLength(2)
+    expect(list).toHaveBeenCalledTimes(1)
+    expect(getChapter).toHaveBeenCalledTimes(1)
+    expect(getChapter).toHaveBeenCalledWith('exact', 'JHN', '1')
   })
 
   it('lets a second card take over playback', async () => {

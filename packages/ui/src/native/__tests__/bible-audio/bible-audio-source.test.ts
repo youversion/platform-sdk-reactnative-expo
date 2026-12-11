@@ -4,6 +4,7 @@ import type {
   AudioBiblesApiResult,
 } from '@youversion/platform-react-native-expo-core'
 
+import { clearBibleAudioCatalogCache } from '../../bible-audio-catalog-cache'
 import {
   loadVersionCatalog,
   recordingKeyFromCatalog,
@@ -12,6 +13,10 @@ import {
   type AudioBiblesClipApi,
 } from '../../bible-audio-source'
 import type { AudioBiblePassage } from '../../bible-audio-types'
+
+beforeEach(() => {
+  clearBibleAudioCatalogCache()
+})
 
 describe('resolvePlayableClip', () => {
   it('skips missing and inexact chapters across catalog pages', async () => {
@@ -93,6 +98,48 @@ describe('resolvePlayableClip', () => {
       recordings.filter((recording) => recording.id === 'hls-only'),
     )
     expect(clip?.url).toBe('https://example.test/chapter.m3u8')
+  })
+
+  it('shares one list and chapter fetch for the same recording', async () => {
+    const api = fakeApi()
+    const getChapter = jest.spyOn(api, 'getChapter')
+    const first = await resolvePlayableClip(api, versePassage(222))
+    const second = await resolvePlayableClip(api, versePassage(222))
+    expect(first?.url).toBe('https://example.test/exact.mp3')
+    expect(second?.url).toBe(first?.url)
+    expect(api.listCalls).toHaveLength(1)
+    expect(getChapter).toHaveBeenCalledTimes(1)
+  })
+
+  it('fetches a catalog page again after that page fails', async () => {
+    const api = fakeApi()
+    const originalList = api.list.bind(api)
+    let failOnce = true
+    api.list = async (options) => {
+      if (failOnce && options?.bible_id === 222) {
+        failOnce = false
+        api.listCalls.push(options)
+        return fail('transient', 500)
+      }
+      return originalList(options)
+    }
+    expect(await resolvePlayableClip(api, versePassage(222))).toBeNull()
+    expect((await resolvePlayableClip(api, versePassage(222)))?.url).toBe(
+      'https://example.test/exact.mp3',
+    )
+    expect(api.listCalls).toHaveLength(2)
+  })
+
+  it('does not apply a cached clip when the request is already aborted', async () => {
+    const api = fakeApi()
+    const clip = await resolvePlayableClip(api, versePassage(222))
+    expect(clip).not.toBeNull()
+    const controller = new AbortController()
+    controller.abort()
+    expect(
+      await resolvePlayableClip(api, versePassage(222), undefined, controller.signal),
+    ).toBeNull()
+    expect(api.listCalls).toHaveLength(1)
   })
 
   it('cannot use a recording from another listing', async () => {
