@@ -88,6 +88,27 @@ describe('useAudioBibles', () => {
     expect(headers.get('Authorization')).toBe('Bearer user-token')
   })
 
+  it('sends Authorization on list when auth exposes an access token', async () => {
+    mockFetch.mockResolvedValue(
+      new Response(
+        JSON.stringify({ data: [], next_page_token: null, total_size: 0 }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    )
+
+    const { result } = renderHook(() => useAudioBibles(), {
+      wrapper: ({ children }) => (
+        <Wrapper hookOverrides={{ useYVAuth: signedInAuth() }}>{children}</Wrapper>
+      ),
+    })
+
+    await result.current.list({ bible_id: 111 })
+
+    expect(new Headers(mockFetch.mock.calls[0]?.[1]?.headers).get('Authorization')).toBe(
+      'Bearer user-token',
+    )
+  })
+
   it('resolves Authorization from getAccessToken at send time', async () => {
     mockFetch.mockResolvedValue(
       new Response(

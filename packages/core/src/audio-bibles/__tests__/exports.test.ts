@@ -18,9 +18,14 @@ describe('audio bibles package exports', () => {
     expect(core.useAudioBibles).toEqual(expect.any(Function))
   })
 
-  it('keeps the interim client and factories internal', () => {
+  it('keeps the interim client, factories, and Result seam internal', () => {
     const names = Object.keys(core)
     expect(names).not.toContain('AudioBiblesClient')
     expect(names).not.toContain('createAudioBiblesApi')
+    expect(names).not.toContain('ApiClient')
+    expect(names).not.toContain('createApiClient')
+    expect(names).not.toContain('DEFAULT_API_HOST')
+    expect(names).not.toContain('ok')
+    expect(names).not.toContain('err')
   })
 })
