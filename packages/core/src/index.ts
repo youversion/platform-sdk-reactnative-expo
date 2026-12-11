@@ -140,6 +140,8 @@ export type {
   AudioBibleTiming,
   AudioBiblesApiError,
   AudioBiblesApiResult,
+  BibleBook,
+  BibleChapter,
   GetAudioBiblesOptions,
   UseAudioBiblesResult,
 } from './audio-bibles'

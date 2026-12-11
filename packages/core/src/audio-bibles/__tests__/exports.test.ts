@@ -1,6 +1,19 @@
 import * as core from '../../index'
+import type { BibleBook, BibleChapter } from '../../index'
 
 describe('audio bibles package exports', () => {
+  it('exposes book and chapter types for useAudioBibles consumers', () => {
+    const book: BibleBook = {
+      id: 'JHN',
+      title: 'John',
+      full_title: 'John',
+      canon: 'new_testament',
+    }
+    const chapter: BibleChapter = { id: '3', passage_id: 'JHN.3', title: '3' }
+    expect(book.id).toBe('JHN')
+    expect(chapter.id).toBe('3')
+  })
+
   it('exposes the audio bibles hook', () => {
     expect(core.useAudioBibles).toEqual(expect.any(Function))
   })
