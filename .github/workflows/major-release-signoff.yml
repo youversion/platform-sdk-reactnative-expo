@@ -1,7 +1,8 @@
 name: Major Release Signoff Evaluation
 
-# Called only by major-release-signoff-gate.yml, so it always runs main's copy of this
-# file. The PR's head is read as data; nothing the PR authors decides what gets posted.
+# Called from major-release-signoff-gate.yml and from release.yml (Version Packages PR
+# only). Both run main's copy of this file. The PR's head is read as data; nothing the
+# PR authors decides what gets posted.
 on:
   workflow_call:
     inputs:
@@ -16,6 +17,12 @@ on:
       base_ref:
         required: false
         type: string
+      # When false, still post commit statuses but do not fail the caller job (Release uses
+      # this so a Version Packages PR awaiting major signoff does not paint main red).
+      fail_on_pending:
+        required: false
+        type: boolean
+        default: true
 
 # Declared per job. The job that runs PR-authored code holds no write scopes, and the
 # job that can write statuses and comments never checks that code out.
@@ -758,7 +765,7 @@ jobs:
             -f target_url="$RUN_URL"
 
       - name: Fail the job so the gate is loud in the PR UI
-        if: always() && !cancelled() && ((steps.decision.outputs.blocked != '') || (steps.decision.outputs.is_major == '1' && steps.signoff.outputs.signed_off != '1'))
+        if: always() && !cancelled() && inputs.fail_on_pending && ((steps.decision.outputs.blocked != '') || (steps.decision.outputs.is_major == '1' && steps.signoff.outputs.signed_off != '1'))
         env:
           BLOCKED: ${{ steps.decision.outputs.blocked }}
         run: |
