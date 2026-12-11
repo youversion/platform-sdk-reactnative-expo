@@ -559,6 +559,12 @@ else
   fail "Release looks up the Version Packages PR head instead of posting on github.sha" \
     "passing head_sha from Release would post the required check on the wrong commit"
 fi
+if grep -q 'fail_on_pending: false' "$RELEASE"; then
+  pass "Release does not fail when the Version Packages PR is awaiting signoff"
+else
+  fail "Release does not fail when the Version Packages PR is awaiting signoff" \
+    "a major waiting on signoff would paint main's Release run red"
+fi
 
 # The gate decides which PRs to evaluate from the API, never from the trigger run.
 run_resolve_case() {
