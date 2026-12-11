@@ -1,6 +1,7 @@
-import { useMemo } from 'react'
+import { useMemo, useRef } from 'react'
 
 import { useYVAuthOptional } from '../auth'
+import type { AuthContextValue } from '../auth/auth-context'
 import { useYouVersion } from '../use-youversion'
 import { createAudioBiblesApi } from './api'
 import type {
@@ -10,14 +11,14 @@ import type {
   AudioBiblesApiResult,
   BibleBook,
   BibleChapter,
-  Collection,
   GetAudioBiblesOptions,
+  YouVersionAudioBiblePage,
 } from './types'
 
 export type UseAudioBiblesResult = {
   list: (
     options?: GetAudioBiblesOptions,
-  ) => Promise<AudioBiblesApiResult<Collection<AudioBible>>>
+  ) => Promise<AudioBiblesApiResult<YouVersionAudioBiblePage>>
   get: (audioBibleId: string) => Promise<AudioBiblesApiResult<AudioBible>>
   getIndex: (audioBibleId: string) => Promise<AudioBiblesApiResult<AudioBibleIndex>>
   getBooks: (audioBibleId: string) => Promise<AudioBiblesApiResult<BibleBook[]>>
@@ -33,11 +34,26 @@ export type UseAudioBiblesResult = {
   ) => Promise<AudioBiblesApiResult<AudioBibleChapter | null>>
 }
 
+async function resolveTelemetryBearer(
+  getToken: AuthContextValue['getAccessToken'] | null,
+): Promise<string | undefined> {
+  if (!getToken) {
+    return undefined
+  }
+  const result = await getToken()
+  if (result.status === 'ok') {
+    return result.token
+  }
+  return undefined
+}
+
 export function useAudioBibles(): UseAudioBiblesResult {
   const { appKey, apiHost, installationId, hookOverrides } = useYouVersion()
   const auth = useYVAuthOptional()
   const override = hookOverrides?.useAudioBibles
-  const bearer = auth?.accessToken ?? undefined
+
+  const authRef = useRef<AuthContextValue['getAccessToken'] | null>(auth?.getAccessToken ?? null)
+  authRef.current = auth?.getAccessToken ?? null
 
   const api = useMemo(
     () => createAudioBiblesApi({ appKey, apiHost, installationId }),
@@ -45,30 +61,34 @@ export function useAudioBibles(): UseAudioBiblesResult {
   )
 
   const bound = useMemo((): UseAudioBiblesResult => {
+    const withBearer = <Value>(
+      call: (bearer: string | undefined) => Promise<Value>,
+    ): Promise<Value> => resolveTelemetryBearer(authRef.current).then(call)
+
     return {
       list(options) {
-        return api.list(options, bearer)
+        return withBearer((bearer) => api.list(options, bearer))
       },
       get(audioBibleId) {
-        return api.get(audioBibleId, bearer)
+        return withBearer((bearer) => api.get(audioBibleId, bearer))
       },
       getIndex(audioBibleId) {
-        return api.getIndex(audioBibleId, bearer)
+        return withBearer((bearer) => api.getIndex(audioBibleId, bearer))
       },
       getBooks(audioBibleId) {
-        return api.getBooks(audioBibleId, bearer)
+        return withBearer((bearer) => api.getBooks(audioBibleId, bearer))
       },
       getBook(audioBibleId, bookId) {
-        return api.getBook(audioBibleId, bookId, bearer)
+        return withBearer((bearer) => api.getBook(audioBibleId, bookId, bearer))
       },
       getChapters(audioBibleId, bookId) {
-        return api.getChapters(audioBibleId, bookId, bearer)
+        return withBearer((bearer) => api.getChapters(audioBibleId, bookId, bearer))
       },
       getChapter(audioBibleId, bookId, chapterId) {
-        return api.getChapter(audioBibleId, bookId, chapterId, bearer)
+        return withBearer((bearer) => api.getChapter(audioBibleId, bookId, chapterId, bearer))
       },
     }
-  }, [api, bearer])
+  }, [api])
 
   return override?.() ?? bound
 }

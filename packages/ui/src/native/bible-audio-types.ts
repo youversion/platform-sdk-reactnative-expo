@@ -20,13 +20,25 @@ export type BibleAudioClip = {
   endSeconds: number
 }
 
+export function clipsEqual(left: BibleAudioClip, right: BibleAudioClip): boolean {
+  return (
+    left.url === right.url &&
+    left.startSeconds === right.startSeconds &&
+    left.endSeconds === right.endSeconds
+  )
+}
+
 export type BibleCardAudioPlaybackOptions = {
   buttonBackgroundColor?: string
   buttonForegroundColor?: string
   progressColor?: string
   progressTrackColor?: string
-  onPlaybackStarted?: () => void
-  onPlaybackStopped?: () => void
+  /** Fired when clip playback starts or resumes after pause. */
+  onPlaybackStart?: () => void
+  /** Fired when the user pauses or playback ends (takeover, unmount, clip end). */
+  onPlaybackStop?: () => void
+  /** Fired when clip load or native playback fails. */
+  onPlaybackError?: () => void
 }
 
 export type PlaybackSnapshot =

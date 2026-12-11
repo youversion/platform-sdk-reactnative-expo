@@ -1,6 +1,6 @@
+import { BOOK_IDS, CANON_IDS, type BibleBook as PlatformBibleBook } from '@youversion/platform-core';
 import * as z from 'zod/mini';
 import { object } from './object';
-import { BOOK_IDS, CANON_IDS } from '../utils/book-ids';
 import { BibleChapterSchema } from './chapter';
 
 export const CanonSchema = z.enum(CANON_IDS);
@@ -36,7 +36,7 @@ export const BibleBookSchema = object({
   chapters: z.optional(z.array(BibleChapterSchema)),
 });
 
-export type BibleBook = Readonly<z.infer<typeof BibleBookSchema>>;
+export type BibleBook = PlatformBibleBook;
 export type CANON = Readonly<z.infer<typeof CanonSchema>>;
 
 /** Input validation for a caller-supplied book identifier (3-character USFM). */

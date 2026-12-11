@@ -1,4 +1,4 @@
-import type { Collection } from '@youversion/platform-core'
+import type { BibleBook, BibleChapter, Collection } from '@youversion/platform-core'
 
 import type {
   AudioBible,
@@ -8,8 +8,6 @@ import type {
   AudioBibleTiming,
   GetAudioBiblesOptions,
 } from '../interim/platform-core-audio-bibles/schemas/audio-bible'
-import type { BibleBook } from '../interim/platform-core-audio-bibles/schemas/book'
-import type { BibleChapter } from '../interim/platform-core-audio-bibles/schemas/chapter'
 import type { Result } from '../result'
 
 export type {
@@ -20,9 +18,10 @@ export type {
   AudioBibleTiming,
   BibleBook,
   BibleChapter,
-  Collection,
   GetAudioBiblesOptions,
 }
+
+export type YouVersionAudioBiblePage = Collection<AudioBible>
 
 export type AudioBiblesApiError =
   | { kind: 'auth'; status: 401 | 403; message: string }

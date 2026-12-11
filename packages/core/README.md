@@ -319,22 +319,30 @@ function useFirstPlaylistVideo(organizationId: string) {
 
 ### Audio Bibles
 
-`useAudioBibles()` returns `{ list, get, getIndex, getBooks, getBook, getChapters, getChapter }` for the current provider. Call it under `YouVersionProvider`. Each call returns `{ ok: true, value }` or `{ ok: false, error }`. Requests go to `/v1-beta/audio-bibles`. Catalog and playback work signed out with the app key. When the user is signed in, the hook sends the current access token as `Authorization: Bearer` for request telemetry only; it is not required to read audio.
+`useAudioBibles()` returns `{ list, get, getIndex, getBooks, getBook, getChapters, getChapter }` for the current provider. Call it under `YouVersionProvider`. Each call returns `{ ok: true, value }` or `{ ok: false, error }`. Requests go to `/v1-beta/audio-bibles`. Catalog and playback work signed out with the app key. When the user is signed in, the hook awaits `getAccessToken` on the send path and sends `Authorization: Bearer` for request telemetry only; it is not required to read audio.
 
-Recording ids and page tokens are opaque. Pass them back unchanged from the listing that returned them. `list(options?)` accepts `bible_id`, `language_ranges` (sent as normalized `language_ranges[]`), `page_size` (1 to 99), and `page_token`. HTTP 204 on the catalog maps to an empty page. `getChapter(audioBibleId, bookId, chapterId)` returns `{ ok: true, value: null }` when the chapter route responds with HTTP 404, including when no playable audio exists for that chapter. Other routes map HTTP 404 to `{ ok: false, error: { kind: 'not-found' } }`. Error kinds otherwise match Images.
+`getChapters` returns index chapters (`BibleChapter`: titles and passage ids). `getChapter` returns playable audio (`AudioBibleChapter`: `playback_sources`, optional `timings`) or `null` when the chapter has no audio.
+
+Recording ids and page tokens are opaque. Pass them back unchanged from the listing that returned them. `list(options?)` returns `YouVersionAudioBiblePage` and accepts `bible_id`, `language_ranges` (sent as normalized `language_ranges[]`), `page_size` (1 to 99), and `page_token`. HTTP 204 on the catalog maps to an empty page. `getChapter(audioBibleId, bookId, chapterId)` returns `{ ok: true, value: null }` when the chapter route responds with HTTP 404, including when no playable audio exists for that chapter. Other routes map HTTP 404 to `{ ok: false, error: { kind: 'not-found' } }`. Error kinds otherwise match Images.
 
 ```tsx
-import { useAudioBibles } from '@youversion/platform-react-native-expo-core'
+import {
+  useAudioBibles,
+  type AudioBibleChapter,
+  type AudioBiblesApiResult,
+} from '@youversion/platform-react-native-expo-core'
 
 function useEnglishRecordingForVersion(bibleId: number) {
   const audio = useAudioBibles()
 
-  return async () => {
+  return async (): Promise<AudioBiblesApiResult<AudioBibleChapter | null>> => {
     const catalog = await audio.list({ bible_id: bibleId, language_ranges: ['en'] })
-    if (!catalog.ok) return catalog.error
+    if (!catalog.ok) return catalog
 
     const recording = catalog.value.data[0]
-    if (recording === undefined) return null
+    if (recording === undefined) {
+      return { ok: true, value: null }
+    }
 
     return audio.getChapter(recording.id, 'JHN', '3')
   }

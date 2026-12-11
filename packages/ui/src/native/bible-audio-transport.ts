@@ -12,6 +12,7 @@ export function createExpoAudioTransport(): AudioTransport {
   let ended = false
   const listeners = new Set<AudioTransportListener>()
   let removeStatus: (() => void) | undefined
+  let playEpoch = 0
 
   const notifyProgress = (positionSeconds: number) => {
     for (const listener of listeners) {
@@ -86,17 +87,23 @@ export function createExpoAudioTransport(): AudioTransport {
       player = next
     },
     async play() {
+      const epoch = ++playEpoch
       await setAudioModeAsync({
         playsInSilentMode: true,
         interruptionMode: 'doNotMix',
       })
+      if (epoch !== playEpoch) {
+        return
+      }
       player?.play()
     },
     async pause() {
+      playEpoch += 1
       player?.pause()
     },
     async unload() {
       loadEpoch += 1
+      playEpoch += 1
       releasePlayer()
     },
     subscribe(listener) {

@@ -2,15 +2,17 @@ import {
   BibleCard,
   BibleCardAudioPlaybackScope,
 } from '@youversion/platform-react-native-expo-ui'
+import { useIsFocused } from 'expo-router'
 import { ScrollView, StyleSheet, Text, useColorScheme, View } from 'react-native'
 
 const NIV = 111
 
 export default function BibleCardScreen() {
   const isDark = useColorScheme() === 'dark'
+  const isFocused = useIsFocused()
 
   return (
-    <BibleCardAudioPlaybackScope>
+    <BibleCardAudioPlaybackScope active={isFocused}>
       <ScrollView
         style={[styles.container, { backgroundColor: isDark ? '#000000' : '#f2f2f7' }]}
         contentContainerStyle={styles.content}

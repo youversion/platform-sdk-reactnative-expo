@@ -140,8 +140,11 @@ export type {
   AudioBibleTiming,
   AudioBiblesApiError,
   AudioBiblesApiResult,
+  BibleBook,
+  BibleChapter,
   GetAudioBiblesOptions,
   UseAudioBiblesResult,
+  YouVersionAudioBiblePage,
 } from './audio-bibles'
 
 export { useVerseOfTheDay } from './verse-of-the-day'

@@ -5,11 +5,7 @@ import type {
 } from '@youversion/platform-react-native-expo-core'
 
 import { clipForPassage, type AudioTimingCue } from './bible-audio-clip'
-import type {
-  AudioBiblePassage,
-  AudioBibleSelection,
-  BibleAudioClip,
-} from './bible-audio-types'
+import type { AudioBiblePassage, AudioBibleSelection, BibleAudioClip } from './bible-audio-types'
 
 export type AudioBiblesClipApi = Pick<UseAudioBiblesResult, 'list' | 'getChapter'>
 
@@ -52,6 +48,10 @@ export async function resolvePlayableClip(
       }
     } else {
       catalog.push(...entries)
+      const clip = await playableClipFromSelection(api, passage, selection, catalog, signal)
+      if (clip !== null) {
+        return clip
+      }
     }
     const token = page.value.next_page_token
     nextPageToken = token == null || token === '' ? undefined : token
@@ -63,10 +63,82 @@ export async function resolvePlayableClip(
     }
   } while (nextPageToken !== undefined)
 
-  if (signal?.aborted) {
-    return null
+  return null
+}
+
+export function recordingKeyFromCatalog(
+  passage: AudioBiblePassage,
+  catalog: readonly AudioBible[],
+  selection: AudioBibleSelection,
+): string {
+  if (passage.verseStart < 1) {
+    return ''
   }
-  if (!hasSelection || selection === undefined) {
+  return selection(passage, catalog)
+    .map((recording) => recording.id)
+    .join(',')
+}
+
+export async function resolvePlayableClipFromCatalog(
+  api: AudioBiblesClipApi,
+  passage: AudioBiblePassage,
+  catalog: readonly AudioBible[],
+  selection: AudioBibleSelection,
+  signal?: AbortSignal,
+): Promise<BibleAudioClip | null> {
+  return playableClipFromSelection(api, passage, selection, catalog, signal)
+}
+
+export async function loadVersionCatalog(
+  api: AudioBiblesClipApi,
+  passage: AudioBiblePassage,
+  signal: AbortSignal | undefined,
+  onProgress?: (catalog: readonly AudioBible[]) => void,
+): Promise<AudioBible[] | null> {
+  let nextPageToken: string | undefined
+  const usedPageTokens = new Set<string>()
+  const catalog: AudioBible[] = []
+
+  do {
+    if (signal?.aborted) {
+      return null
+    }
+    const page = await api.list({
+      bible_id: passage.versionId,
+      page_size: 99,
+      page_token: nextPageToken,
+    })
+    if (signal?.aborted) {
+      return null
+    }
+    if (!page.ok) {
+      return catalog.length > 0 ? catalog : null
+    }
+    catalog.push(
+      ...page.value.data.filter((recording) => recording.bible_ids.includes(passage.versionId)),
+    )
+    onProgress?.(catalog)
+    const token = page.value.next_page_token
+    nextPageToken = token == null || token === '' ? undefined : token
+    if (nextPageToken !== undefined) {
+      if (usedPageTokens.has(nextPageToken)) {
+        return catalog.length > 0 ? catalog : null
+      }
+      usedPageTokens.add(nextPageToken)
+    }
+  } while (nextPageToken !== undefined)
+
+  return catalog
+}
+
+async function playableClipFromSelection(
+  api: AudioBiblesClipApi,
+  passage: AudioBiblePassage,
+  selection: AudioBibleSelection,
+  catalog: readonly AudioBible[],
+  signal: AbortSignal | undefined,
+): Promise<BibleAudioClip | null> {
+  if (signal?.aborted) {
     return null
   }
   const requested = selection(passage, catalog)
@@ -140,6 +212,7 @@ function cuesFromChapter(
     return null
   }
   const httpsSources = chapter.playback_sources.filter((source) => isHttpsUrl(source.url))
+  // Timed verse clips are validated against MP3; use HLS only when MP3 is unavailable.
   const source =
     httpsSources.find((entry) => entry.format === 'mp3') ??
     httpsSources.find((entry) => entry.format === 'hls')

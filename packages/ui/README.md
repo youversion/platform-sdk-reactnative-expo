@@ -40,14 +40,14 @@ export default function App() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <YouVersionProvider appKey="YOUR_APP_KEY">
-        <BibleCard reference="JHN.3.16" versionId={3034} audioPlayback />
+        <BibleCard reference="JHN.3.16" versionId={3034} />
       </YouVersionProvider>
     </GestureHandlerRootView>
   )
 }
 ```
 
-`audioPlayback` shows a play/pause control once a timed recording exists for the passage. Pass `true` or an options object. `audioBibleSelection` picks and orders catalog recordings. Wrap a scrolling list of cards in `BibleCardAudioPlaybackScope` so audio keeps playing when a card scrolls offscreen. Add the `expo-audio` config plugin next to your other Expo plugins.
+`audioPlayback` shows a play/pause control once a timed recording exists for the passage. Catalog chapter audio uses MP3 when offered, otherwise HLS. Pass `true` or an options object (`onPlaybackStart`, `onPlaybackStop`, `onPlaybackError`). `audioBibleSelection` picks and orders catalog recordings; changing the selected recordings re-resolves the clip and stops playback on that card. Wrap a list of cards in `BibleCardAudioPlaybackScope` so they share one playback session; audio stops when the playing card unmounts, the scope unmounts, or `active` becomes false (pass screen focus when tabs keep screens mounted). Off-screen rows that stay mounted keep playing until pause, natural end, or another card starts. Install the `expo-audio` peer and add its config plugin to your Expo app (required — see root README peer list), for example `["expo-audio", { "microphonePermission": false, "recordAudioAndroid": false, "enableBackgroundPlayback": false }]`; rebuild native after installing. Expo web does not show the control yet and skips catalog lookups.
 
 The UI `YouVersionProvider` forwards the same optional version filter lists as core (`permittedVersionIds`, `excludedVersionIds`, `permittedLanguageTags`). See the core package README for unset vs `[]`, exclusion wins, and native refuse behavior.
 

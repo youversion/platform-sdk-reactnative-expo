@@ -21,8 +21,10 @@ export class BibleAudioPlayback {
   private progress: number | null = null
   private clipStart = 0
   private clipEnd = 0
+  private loadedClip: BibleAudioClip | null = null
   private onStarted: (() => void) | undefined
   private onStopped: (() => void) | undefined
+  private onError: (() => void) | undefined
 
   constructor(transport: AudioTransport) {
     this.transport = transport
@@ -39,8 +41,7 @@ export class BibleAudioPlayback {
         }
       },
       onFailed: () => {
-        this.handle({ kind: 'failed' })
-        this.endPlayback()
+        this.failPlayback()
       },
     })
   }
@@ -60,6 +61,7 @@ export class BibleAudioPlayback {
     scopeId: string,
     onStarted: (() => void) | undefined,
     onStopped: (() => void) | undefined,
+    onError?: () => void,
   ): void {
     if (this.activeOwnerId === ownerId && this.isPlaybackRequested) {
       this.pause()
@@ -68,16 +70,15 @@ export class BibleAudioPlayback {
 
     if (this.activeOwnerId !== ownerId) {
       this.endPlayback()
-      if (this.activeOwnerId !== null) {
-        return
-      }
       this.activeOwnerId = ownerId
       this.activeScopeId = scopeId
     }
 
-    const resuming = this.ready
+    const resuming =
+      this.ready && this.loadedClip !== null && sameClip(this.loadedClip, clip)
     this.onStarted = onStarted
     this.onStopped = onStopped
+    this.onError = onError
     this.isPlaybackRequested = true
     this.clipStart = clip.startSeconds
     this.clipEnd = clip.endSeconds
@@ -97,24 +98,35 @@ export class BibleAudioPlayback {
     }
   }
 
+  stopAll(): void {
+    if (this.activeOwnerId === null) {
+      return
+    }
+    this.endPlayback()
+  }
+
   private schedulePlayback(clip: BibleAudioClip, resuming: boolean): void {
     this.generation += 1
     const generation = this.generation
-    this.seeking = !this.ready
-    void this.preparePlayback(clip, resuming, generation)
+    const needsLoad =
+      !this.ready || this.loadedClip === null || !sameClip(this.loadedClip, clip)
+    this.seeking = needsLoad
+    void this.preparePlayback(clip, resuming, needsLoad, generation)
   }
 
   private async preparePlayback(
     clip: BibleAudioClip,
     resuming: boolean,
+    needsLoad: boolean,
     generation: number,
   ): Promise<void> {
     try {
-      if (!this.ready) {
+      if (needsLoad) {
         await this.transport.load(clip.url, clip.startSeconds, clip.endSeconds)
         if (generation !== this.generation) {
           return
         }
+        this.loadedClip = clip
       }
       this.ready = true
       this.seeking = false
@@ -134,10 +146,15 @@ export class BibleAudioPlayback {
       }
     } catch {
       if (generation === this.generation) {
-        this.handle({ kind: 'failed' })
-        this.endPlayback()
+        this.failPlayback()
       }
     }
+  }
+
+  private failPlayback(): void {
+    this.onError?.()
+    this.handle({ kind: 'failed' })
+    this.endPlayback()
   }
 
   private pause(): void {
@@ -164,9 +181,11 @@ export class BibleAudioPlayback {
     this.activeOwnerId = null
     this.activeScopeId = null
     this.progress = null
+    this.loadedClip = null
     this.seeking = false
     this.onStarted = undefined
     this.onStopped = undefined
+    this.onError = undefined
     this.publish()
     didStop?.()
   }
@@ -230,6 +249,14 @@ export class BibleAudioPlayback {
       listener()
     }
   }
+}
+
+function sameClip(left: BibleAudioClip, right: BibleAudioClip): boolean {
+  return (
+    left.url === right.url &&
+    left.startSeconds === right.startSeconds &&
+    left.endSeconds === right.endSeconds
+  )
 }
 
 function sameSnapshot(left: PlaybackSnapshot, right: PlaybackSnapshot): boolean {

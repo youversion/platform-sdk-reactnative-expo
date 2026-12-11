@@ -23,7 +23,9 @@ function signedInAuth(overrides: Partial<AuthContextValue> = {}): AuthContextVal
     signIn: jest.fn(async () => undefined),
     signOut: jest.fn(async () => undefined),
     refreshNow: jest.fn(async () => undefined),
-    getAccessToken: jest.fn(),
+    getAccessToken: jest.fn(async () =>
+      Promise.resolve({ status: 'ok' as const, token: 'user-token', userId: 'user-1' }),
+    ),
     isLoading: false,
     requestedPermissions: [],
     grantedPermissions: null,
@@ -57,7 +59,7 @@ describe('useAudioBibles', () => {
     )
   })
 
-  it('sends Authorization when auth exposes an access token', async () => {
+  it('sends Authorization when getAccessToken returns a token', async () => {
     mockFetch.mockResolvedValue(
       new Response(
         JSON.stringify({
@@ -84,6 +86,104 @@ describe('useAudioBibles', () => {
 
     const headers = new Headers(mockFetch.mock.calls[0]?.[1]?.headers)
     expect(headers.get('Authorization')).toBe('Bearer user-token')
+  })
+
+  it('sends Authorization on list when getAccessToken returns a token', async () => {
+    mockFetch.mockResolvedValue(
+      new Response(
+        JSON.stringify({ data: [], next_page_token: null, total_size: 0 }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    )
+
+    const { result } = renderHook(() => useAudioBibles(), {
+      wrapper: ({ children }) => (
+        <Wrapper hookOverrides={{ useYVAuth: signedInAuth() }}>{children}</Wrapper>
+      ),
+    })
+
+    await result.current.list({ bible_id: 111 })
+
+    expect(new Headers(mockFetch.mock.calls[0]?.[1]?.headers).get('Authorization')).toBe(
+      'Bearer user-token',
+    )
+  })
+
+  it('resolves Authorization from getAccessToken at send time', async () => {
+    mockFetch.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          id: 'rec-1',
+          title: 'NIV',
+          dramatized: false,
+          has_timings: true,
+          copyright: null,
+          organization_id: null,
+          bible_ids: [111],
+          language_tag: 'en',
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    )
+
+    const getAccessToken = jest.fn(async () =>
+      Promise.resolve({ status: 'ok' as const, token: 'fresh-token', userId: 'user-1' }),
+    )
+    const { result } = renderHook(() => useAudioBibles(), {
+      wrapper: ({ children }) => (
+        <Wrapper
+          hookOverrides={{
+            useYVAuth: signedInAuth({ accessToken: 'stale-token', getAccessToken }),
+          }}
+        >
+          {children}
+        </Wrapper>
+      ),
+    })
+
+    await result.current.get('rec-1')
+
+    expect(getAccessToken).toHaveBeenCalled()
+    expect(new Headers(mockFetch.mock.calls[0]?.[1]?.headers).get('Authorization')).toBe(
+      'Bearer fresh-token',
+    )
+  })
+
+  it('omits Authorization when getAccessToken is unavailable even if accessToken is set', async () => {
+    mockFetch.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          id: 'rec-1',
+          title: 'NIV',
+          dramatized: false,
+          has_timings: true,
+          copyright: null,
+          organization_id: null,
+          bible_ids: [111],
+          language_tag: 'en',
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    )
+
+    const getAccessToken = jest.fn(async () =>
+      Promise.resolve({ status: 'unavailable' as const, reason: 'refresh-failed' as const }),
+    )
+    const { result } = renderHook(() => useAudioBibles(), {
+      wrapper: ({ children }) => (
+        <Wrapper
+          hookOverrides={{
+            useYVAuth: signedInAuth({ accessToken: 'stale-token', getAccessToken }),
+          }}
+        >
+          {children}
+        </Wrapper>
+      ),
+    })
+
+    await result.current.get('rec-1')
+
+    expect(new Headers(mockFetch.mock.calls[0]?.[1]?.headers).get('Authorization')).toBeNull()
   })
 
   it('works signed out without Authorization', async () => {

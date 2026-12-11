@@ -1,3 +1,4 @@
+import type { AudioBible } from '@youversion/platform-react-native-expo-core'
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import {
   AccessibilityInfo,
@@ -11,6 +12,7 @@ import {
 import Svg, { Circle } from 'react-native-svg'
 
 import { useTheme, useTokens } from '../hooks'
+import { useSdkTranslation } from '../i18n/use-sdk-translation'
 import type { Tokens } from '../theme'
 import {
   BIBLE_CARD_AUDIO_BUTTON_INK,
@@ -20,13 +22,20 @@ import {
   BIBLE_CARD_AUDIO_PROGRESS_COLOR,
   BIBLE_CARD_AUDIO_TRACK_COLOR,
 } from '../theme/bible-card-audio'
-import { resolvePlayableClip, type AudioBiblesClipApi } from './bible-audio-source'
+import {
+  loadVersionCatalog,
+  recordingKeyFromCatalog,
+  resolvePlayableClip,
+  resolvePlayableClipFromCatalog,
+  type AudioBiblesClipApi,
+} from './bible-audio-source'
 import { getSharedBibleAudioPlayback } from './bible-audio-session'
-import type {
-  AudioBiblePassage,
-  AudioBibleSelection,
-  BibleAudioClip,
-  BibleCardAudioPlaybackOptions,
+import {
+  clipsEqual,
+  type AudioBiblePassage,
+  type AudioBibleSelection,
+  type BibleAudioClip,
+  type BibleCardAudioPlaybackOptions,
 } from './bible-audio-types'
 import { PauseIcon } from './icons/pause-icon'
 import { PlayIcon } from './icons/play-icon'
@@ -39,11 +48,6 @@ export {
 const RING_WIDTH = 2
 const MIN_HIT_SIZE = 44
 const ICON_CROSSFADE_MS = 350
-
-// TODO(platform-localization): Use t('audio.play') and t('audio.pause') after
-// https://github.com/youversion/platform-localization/pull/133 syncs into en.json.
-const BIBLE_CARD_AUDIO_PLAY_ACCESSIBILITY_LABEL = 'Play'
-const BIBLE_CARD_AUDIO_PAUSE_ACCESSIBILITY_LABEL = 'Pause'
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle)
 
@@ -66,6 +70,35 @@ export function BibleCardAudioButton({
   scopeId,
   diameter,
 }: BibleCardAudioButtonProps): ReactNode {
+  const clip = useResolvedClip(api, passage, selection, ownerId)
+  if (Platform.OS === 'web' || clip === null) {
+    return null
+  }
+  return (
+    <BibleCardAudioControl
+      clip={clip}
+      options={options}
+      ownerId={ownerId}
+      scopeId={scopeId}
+      diameter={diameter}
+    />
+  )
+}
+
+function BibleCardAudioControl({
+  clip,
+  options,
+  ownerId,
+  scopeId,
+  diameter,
+}: {
+  clip: BibleAudioClip
+  options: BibleCardAudioPlaybackOptions
+  ownerId: string
+  scopeId: string
+  diameter: number
+}): ReactNode {
+  const { t } = useSdkTranslation()
   const tokens = useTokens()
   const theme = useTheme()
   const playback = getSharedBibleAudioPlayback()
@@ -74,13 +107,7 @@ export function BibleCardAudioButton({
     playback.getSnapshot,
     playback.getSnapshot,
   )
-  const clip = useResolvedClip(api, passage, selection)
   const reduceMotion = useReduceMotion()
-
-  if (Platform.OS === 'web' || clip === null) {
-    return null
-  }
-
   const isPlaying = snapshot.status === 'playing' && snapshot.ownerId === ownerId
   const progress = isPlaying ? snapshot.progress : null
   const background = resolveButtonBackground(tokens, options.buttonBackgroundColor)
@@ -96,8 +123,8 @@ export function BibleCardAudioButton({
       accessibilityRole="button"
       accessibilityLabel={
         isPlaying
-          ? BIBLE_CARD_AUDIO_PAUSE_ACCESSIBILITY_LABEL
-          : BIBLE_CARD_AUDIO_PLAY_ACCESSIBILITY_LABEL
+          ? t('audio.pause', { defaultValue: 'Pause' })
+          : t('audio.play', { defaultValue: 'Play' })
       }
       accessibilityValue={percent === undefined ? undefined : { text: percent }}
       onPress={() => {
@@ -105,8 +132,9 @@ export function BibleCardAudioButton({
           clip,
           ownerId,
           scopeId,
-          options.onPlaybackStarted,
-          options.onPlaybackStopped,
+          options.onPlaybackStart,
+          options.onPlaybackStop,
+          options.onPlaybackError,
         )
       }}
       style={[styles.hit, { width: Math.max(MIN_HIT_SIZE, diameter) }]}
@@ -175,14 +203,47 @@ function useResolvedClip(
   api: AudioBiblesClipApi,
   passage: AudioBiblePassage,
   selection: AudioBibleSelection | undefined,
+  ownerId: string,
 ): BibleAudioClip | null {
   const [clip, setClip] = useState<BibleAudioClip | null>(null)
+  const clipRef = useRef<BibleAudioClip | null>(null)
+  clipRef.current = clip
   const selectionRef = useRef(selection)
   selectionRef.current = selection
+  const apiRef = useRef(api)
+  apiRef.current = api
   const { reference, versionId, bookId, chapter, verseStart, verseEnd } = passage
+  const passageKey = `${reference}|${versionId}|${bookId}|${chapter}|${verseStart}|${verseEnd}`
+  const [catalog, setCatalog] = useState<{
+    passageKey: string
+    list: AudioBiblesClipApi['list']
+    getChapter: AudioBiblesClipApi['getChapter']
+    recordings: readonly AudioBible[]
+  } | null>(null)
+  const recordings =
+    catalog !== null &&
+    catalog.passageKey === passageKey &&
+    catalog.list === api.list &&
+    catalog.getChapter === api.getChapter
+      ? catalog.recordings
+      : null
+  const catalogRef = useRef(recordings)
+  catalogRef.current = recordings
+  const hasSelection = selection !== undefined
+  const recordingKey =
+    recordings === null || selection === undefined
+      ? null
+      : recordingKeyFromCatalog(passage, recordings, selection)
 
   useEffect(() => {
     setClip(null)
+    getSharedBibleAudioPlayback().stopOwner(ownerId)
+  }, [passageKey, api.list, api.getChapter, ownerId])
+
+  useEffect(() => {
+    if (Platform.OS === 'web') {
+      return
+    }
     const controller = new AbortController()
     const current: AudioBiblePassage = {
       reference,
@@ -192,19 +253,109 @@ function useResolvedClip(
       verseStart,
       verseEnd,
     }
-    void resolvePlayableClip(api, current, selectionRef.current, controller.signal).then(
-      (resolved) => {
-        if (!controller.signal.aborted) {
-          setClip(resolved)
+    if (!hasSelection) {
+      void resolvePlayableClip(api, current, undefined, controller.signal).then((resolved) => {
+        if (controller.signal.aborted) {
+          return
         }
-      },
-    )
+        applyResolvedClip(clipRef.current, resolved, ownerId, setClip)
+      })
+      return () => {
+        controller.abort()
+      }
+    }
+    const publishCatalog = (recordings: readonly AudioBible[]): void => {
+      if (controller.signal.aborted) {
+        return
+      }
+      setCatalog({
+        passageKey,
+        list: api.list,
+        getChapter: api.getChapter,
+        recordings,
+      })
+    }
+    void loadVersionCatalog(api, current, controller.signal, publishCatalog)
     return () => {
       controller.abort()
     }
-  }, [api, reference, versionId, bookId, chapter, verseStart, verseEnd])
+  }, [
+    api.list,
+    api.getChapter,
+    passageKey,
+    hasSelection,
+    ownerId,
+    reference,
+    versionId,
+    bookId,
+    chapter,
+    verseStart,
+    verseEnd,
+  ])
+
+  useEffect(() => {
+    const loadedCatalog = catalogRef.current
+    if (Platform.OS === 'web' || loadedCatalog === null || recordingKey === null) {
+      return
+    }
+    const controller = new AbortController()
+    const current: AudioBiblePassage = {
+      reference,
+      versionId,
+      bookId,
+      chapter,
+      verseStart,
+      verseEnd,
+    }
+    const invokeSelection: AudioBibleSelection = (currentPassage, selected) => {
+      const active = selectionRef.current
+      if (active === undefined) {
+        return selected
+      }
+      return active(currentPassage, selected)
+    }
+    void resolvePlayableClipFromCatalog(
+      apiRef.current,
+      current,
+      loadedCatalog,
+      invokeSelection,
+      controller.signal,
+    ).then((resolved) => {
+      if (controller.signal.aborted) {
+        return
+      }
+      applyResolvedClip(clipRef.current, resolved, ownerId, setClip)
+    })
+    return () => {
+      controller.abort()
+    }
+  }, [
+    api.list,
+    api.getChapter,
+    passageKey,
+    recordingKey,
+    ownerId,
+    reference,
+    versionId,
+    bookId,
+    chapter,
+    verseStart,
+    verseEnd,
+  ])
 
   return clip
+}
+
+function applyResolvedClip(
+  previousClip: BibleAudioClip | null,
+  resolved: BibleAudioClip | null,
+  ownerId: string,
+  setClip: (clip: BibleAudioClip | null) => void,
+): void {
+  if (previousClip !== null && (resolved === null || !clipsEqual(previousClip, resolved))) {
+    getSharedBibleAudioPlayback().stopOwner(ownerId)
+  }
+  setClip(resolved)
 }
 
 function PlayPauseGlyph({
