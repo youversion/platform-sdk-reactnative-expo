@@ -208,6 +208,22 @@ describe('createAudioBiblesApi', () => {
     expect(mockFetch).not.toHaveBeenCalled()
   })
 
+  it.each([
+    [408, 'transient'],
+    [429, 'transient'],
+    [422, 'invalid-parameter'],
+    [500, 'transient'],
+  ] as const)('maps HTTP %s on list to %s', async (status, kind) => {
+    mockFetch.mockResolvedValueOnce(errorResponse(status))
+    const result = await api().list({ bible_id: 111 })
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error.kind).toBe(kind)
+    if (result.error.kind === 'transient' || result.error.kind === 'invalid-parameter') {
+      expect(result.error.status).toBe(status)
+    }
+  })
+
   it('maps 401 to auth and a bad list payload to transient', async () => {
     mockFetch.mockResolvedValueOnce(new Response('', { status: 401, statusText: '401' }))
     const unauthorized = await api().list({ bible_id: 111 })

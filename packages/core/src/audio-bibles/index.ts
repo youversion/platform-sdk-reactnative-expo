@@ -9,7 +9,7 @@ export type {
   AudioBiblesApiResult,
   BibleBook,
   BibleChapter,
-  Collection,
   GetAudioBiblesOptions,
+  YouVersionAudioBiblePage,
 } from './types'
 export { useAudioBibles, type UseAudioBiblesResult } from './use-audio-bibles'

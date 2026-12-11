@@ -144,6 +144,7 @@ export type {
   BibleChapter,
   GetAudioBiblesOptions,
   UseAudioBiblesResult,
+  YouVersionAudioBiblePage,
 } from './audio-bibles'
 
 export { useVerseOfTheDay } from './verse-of-the-day'

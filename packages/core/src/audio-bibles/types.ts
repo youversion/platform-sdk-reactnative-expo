@@ -20,9 +20,10 @@ export type {
   AudioBibleTiming,
   BibleBook,
   BibleChapter,
-  Collection,
   GetAudioBiblesOptions,
 }
+
+export type YouVersionAudioBiblePage = Collection<AudioBible>
 
 export type AudioBiblesApiError =
   | { kind: 'auth'; status: 401 | 403; message: string }

@@ -1,4 +1,4 @@
-import { getHttpStatus, type Collection } from '@youversion/platform-core'
+import { getHttpStatus } from '@youversion/platform-core'
 
 import { createApiClient } from '../api-client'
 import { toMessage } from '../error-message'
@@ -13,7 +13,7 @@ import type { BibleBook } from '../interim/platform-core-audio-bibles/schemas/bo
 import type { BibleChapter } from '../interim/platform-core-audio-bibles/schemas/chapter'
 import { err, ok } from '../result'
 import { isZodError } from '../zod-error'
-import type { AudioBiblesApiError, AudioBiblesApiResult } from './types'
+import type { AudioBiblesApiError, AudioBiblesApiResult, YouVersionAudioBiblePage } from './types'
 
 export type CreateAudioBiblesApiConfig = {
   appKey: string
@@ -27,7 +27,7 @@ export type AudioBiblesApi = {
   list: (
     options?: GetAudioBiblesOptions,
     accessToken?: string,
-  ) => Promise<AudioBiblesApiResult<Collection<AudioBible>>>
+  ) => Promise<AudioBiblesApiResult<YouVersionAudioBiblePage>>
   get: (audioBibleId: string, accessToken?: string) => Promise<AudioBiblesApiResult<AudioBible>>
   getIndex: (
     audioBibleId: string,

@@ -11,14 +11,14 @@ import type {
   AudioBiblesApiResult,
   BibleBook,
   BibleChapter,
-  Collection,
   GetAudioBiblesOptions,
+  YouVersionAudioBiblePage,
 } from './types'
 
 export type UseAudioBiblesResult = {
   list: (
     options?: GetAudioBiblesOptions,
-  ) => Promise<AudioBiblesApiResult<Collection<AudioBible>>>
+  ) => Promise<AudioBiblesApiResult<YouVersionAudioBiblePage>>
   get: (audioBibleId: string) => Promise<AudioBiblesApiResult<AudioBible>>
   getIndex: (audioBibleId: string) => Promise<AudioBiblesApiResult<AudioBibleIndex>>
   getBooks: (audioBibleId: string) => Promise<AudioBiblesApiResult<BibleBook[]>>
@@ -46,6 +46,7 @@ async function resolveTelemetryBearer(auth: TelemetryAuthSnapshot): Promise<stri
     if (result.status === 'ok') {
       return result.token
     }
+    return undefined
   }
   if (auth.accessToken) {
     return auth.accessToken

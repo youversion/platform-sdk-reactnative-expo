@@ -149,6 +149,43 @@ describe('useAudioBibles', () => {
     )
   })
 
+  it('omits Authorization when getAccessToken is unavailable even if accessToken is set', async () => {
+    mockFetch.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          id: 'rec-1',
+          title: 'NIV',
+          dramatized: false,
+          has_timings: true,
+          copyright: null,
+          organization_id: null,
+          bible_ids: [111],
+          language_tag: 'en',
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    )
+
+    const getAccessToken = jest.fn(async () =>
+      Promise.resolve({ status: 'unavailable' as const, reason: 'refresh-failed' as const }),
+    )
+    const { result } = renderHook(() => useAudioBibles(), {
+      wrapper: ({ children }) => (
+        <Wrapper
+          hookOverrides={{
+            useYVAuth: signedInAuth({ accessToken: 'stale-token', getAccessToken }),
+          }}
+        >
+          {children}
+        </Wrapper>
+      ),
+    })
+
+    await result.current.get('rec-1')
+
+    expect(new Headers(mockFetch.mock.calls[0]?.[1]?.headers).get('Authorization')).toBeNull()
+  })
+
   it('works signed out without Authorization', async () => {
     mockFetch.mockResolvedValue(
       new Response(
