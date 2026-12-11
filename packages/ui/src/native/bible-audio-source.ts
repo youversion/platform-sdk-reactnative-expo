@@ -4,7 +4,11 @@ import type {
   UseAudioBiblesResult,
 } from '@youversion/platform-react-native-expo-core'
 
-import { loadCachedAudioBiblePage, loadCachedAudioChapter } from './bible-audio-catalog-cache'
+import {
+  loadCachedAudioBiblePage,
+  loadCachedAudioChapter,
+  type AudioCatalogSource,
+} from './bible-audio-catalog-cache'
 import { clipForPassage, type AudioTimingCue } from './bible-audio-clip'
 import type { AudioBiblePassage, AudioBibleSelection, BibleAudioClip } from './bible-audio-types'
 
@@ -14,6 +18,7 @@ export type AudioBiblesClipApi = Pick<UseAudioBiblesResult, 'list' | 'getChapter
 
 export async function resolvePlayableClip(
   api: AudioBiblesClipApi,
+  source: AudioCatalogSource,
   passage: AudioBiblePassage,
   selection?: AudioBibleSelection,
   signal?: AbortSignal,
@@ -31,6 +36,7 @@ export async function resolvePlayableClip(
       return null
     }
     const page = await loadCachedAudioBiblePage(
+      source,
       api.list,
       passage.versionId,
       CATALOG_PAGE_SIZE,
@@ -46,13 +52,13 @@ export async function resolvePlayableClip(
       recording.bible_ids.includes(passage.versionId),
     )
     if (!hasSelection) {
-      const clip = await playableClip(api, passage, entries, signal)
+      const clip = await playableClip(api, source, passage, entries, signal)
       if (clip !== null) {
         return clip
       }
     } else {
       catalog.push(...entries)
-      const clip = await playableClipFromSelection(api, passage, selection, catalog, signal)
+      const clip = await playableClipFromSelection(api, source, passage, selection, catalog, signal)
       if (clip !== null) {
         return clip
       }
@@ -85,16 +91,18 @@ export function recordingKeyFromCatalog(
 
 export async function resolvePlayableClipFromCatalog(
   api: AudioBiblesClipApi,
+  source: AudioCatalogSource,
   passage: AudioBiblePassage,
   catalog: readonly AudioBible[],
   selection: AudioBibleSelection,
   signal?: AbortSignal,
 ): Promise<BibleAudioClip | null> {
-  return playableClipFromSelection(api, passage, selection, catalog, signal)
+  return playableClipFromSelection(api, source, passage, selection, catalog, signal)
 }
 
 export async function loadVersionCatalog(
   api: AudioBiblesClipApi,
+  source: AudioCatalogSource,
   passage: AudioBiblePassage,
   signal: AbortSignal | undefined,
   onProgress?: (catalog: readonly AudioBible[]) => void,
@@ -108,6 +116,7 @@ export async function loadVersionCatalog(
       return null
     }
     const page = await loadCachedAudioBiblePage(
+      source,
       api.list,
       passage.versionId,
       CATALOG_PAGE_SIZE,
@@ -138,6 +147,7 @@ export async function loadVersionCatalog(
 
 async function playableClipFromSelection(
   api: AudioBiblesClipApi,
+  source: AudioCatalogSource,
   passage: AudioBiblePassage,
   selection: AudioBibleSelection,
   catalog: readonly AudioBible[],
@@ -161,11 +171,12 @@ async function playableClipFromSelection(
       selected.push(fromCatalog)
     }
   }
-  return playableClip(api, passage, selected, signal)
+  return playableClip(api, source, passage, selected, signal)
 }
 
 async function playableClip(
   api: AudioBiblesClipApi,
+  source: AudioCatalogSource,
   passage: AudioBiblePassage,
   entries: readonly AudioBible[],
   signal: AbortSignal | undefined,
@@ -177,7 +188,7 @@ async function playableClip(
     if (signal?.aborted) {
       return null
     }
-    const recording = await recordingFor(api, passage, entry)
+    const recording = await recordingFor(api, source, passage, entry)
     if (signal?.aborted) {
       return null
     }
@@ -194,10 +205,12 @@ async function playableClip(
 
 async function recordingFor(
   api: AudioBiblesClipApi,
+  source: AudioCatalogSource,
   passage: AudioBiblePassage,
   entry: AudioBible,
 ): Promise<{ url: string; cues: AudioTimingCue[] } | null> {
   const result = await loadCachedAudioChapter(
+    source,
     api.getChapter,
     entry.id,
     passage.bookId,

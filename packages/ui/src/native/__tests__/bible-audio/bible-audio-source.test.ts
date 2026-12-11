@@ -4,7 +4,10 @@ import type {
   AudioBiblesApiResult,
 } from '@youversion/platform-react-native-expo-core'
 
-import { clearBibleAudioCatalogCache } from '../../bible-audio-catalog-cache'
+import {
+  clearBibleAudioCatalogCache,
+  type AudioCatalogSource,
+} from '../../bible-audio-catalog-cache'
 import {
   loadVersionCatalog,
   recordingKeyFromCatalog,
@@ -14,6 +17,12 @@ import {
 } from '../../bible-audio-source'
 import type { AudioBiblePassage } from '../../bible-audio-types'
 
+const testSource: AudioCatalogSource = {
+  appKey: 'test-key',
+  apiHost: 'api.test',
+  installationId: 'install',
+}
+
 beforeEach(() => {
   clearBibleAudioCatalogCache()
 })
@@ -21,7 +30,7 @@ beforeEach(() => {
 describe('resolvePlayableClip', () => {
   it('skips missing and inexact chapters across catalog pages', async () => {
     const api = fakeApi()
-    const clip = await resolvePlayableClip(api, versePassage(111))
+    const clip = await resolvePlayableClip(api, testSource, versePassage(111))
     expect(clip?.url).toBe('https://example.test/exact.mp3')
     expect(clip?.startSeconds).toBe(0)
     expect(clip?.endSeconds).toBe(3.25)
@@ -29,7 +38,7 @@ describe('resolvePlayableClip', () => {
 
   it('returns a playable clip before requesting later catalog pages', async () => {
     const api = fakeApi()
-    const clip = await resolvePlayableClip(api, versePassage(222))
+    const clip = await resolvePlayableClip(api, testSource, versePassage(222))
     expect(clip?.url).toBe('https://example.test/exact.mp3')
     expect(api.listCalls).toEqual([{ bible_id: 222, page_size: 99, page_token: undefined }])
   })
@@ -38,7 +47,7 @@ describe('resolvePlayableClip', () => {
     const api = fakeApi()
     const passage = versePassage(333)
     const catalogs: string[][] = []
-    const clip = await resolvePlayableClip(api, passage, (selectedPassage, recordings) => {
+    const clip = await resolvePlayableClip(api, testSource, passage, (selectedPassage, recordings) => {
       expect(selectedPassage).toEqual(passage)
       catalogs.push(recordings.map((recording) => recording.id))
       return recordings.filter((recording) => recording.id === 'preferred')
@@ -53,7 +62,7 @@ describe('resolvePlayableClip', () => {
 
   it('stops catalog pagination once selection yields a playable clip', async () => {
     const api = fakeApi()
-    const clip = await resolvePlayableClip(api, versePassage(222), (_passage, recordings) =>
+    const clip = await resolvePlayableClip(api, testSource, versePassage(222), (_passage, recordings) =>
       recordings.filter((recording) => recording.id === 'exact'),
     )
     expect(clip?.url).toBe('https://example.test/exact.mp3')
@@ -64,7 +73,7 @@ describe('resolvePlayableClip', () => {
     'hides Play when selection excludes the default recording (keep untimed: %s)',
     async (keepsUntimedRecording) => {
       const api = fakeApi()
-      const clip = await resolvePlayableClip(api, versePassage(333), (_passage, recordings) =>
+      const clip = await resolvePlayableClip(api, testSource, versePassage(333), (_passage, recordings) =>
         recordings.filter((recording) => keepsUntimedRecording && !recording.has_timings),
       )
       expect(clip).toBeNull()
@@ -75,7 +84,7 @@ describe('resolvePlayableClip', () => {
     'falls back within returned recordings when %s is first',
     async (firstRecordingId) => {
       const api = fakeApi()
-      const clip = await resolvePlayableClip(api, versePassage(111), (_passage, recordings) =>
+      const clip = await resolvePlayableClip(api, testSource, versePassage(111), (_passage, recordings) =>
         recordings.filter(
           (recording) => recording.id === firstRecordingId || recording.id === 'exact',
         ),
@@ -86,7 +95,7 @@ describe('resolvePlayableClip', () => {
 
   it('prefers mp3 over hls when both HTTPS sources exist', async () => {
     const api = fakeApi()
-    const clip = await resolvePlayableClip(api, versePassage(444), (_passage, recordings) =>
+    const clip = await resolvePlayableClip(api, testSource, versePassage(444), (_passage, recordings) =>
       recordings.filter((recording) => recording.id === 'both-formats'),
     )
     expect(clip?.url).toBe('https://example.test/both.mp3')
@@ -94,7 +103,7 @@ describe('resolvePlayableClip', () => {
 
   it('falls back to hls when mp3 is not offered', async () => {
     const api = fakeApi()
-    const clip = await resolvePlayableClip(api, versePassage(444), (_passage, recordings) =>
+    const clip = await resolvePlayableClip(api, testSource, versePassage(444), (_passage, recordings) =>
       recordings.filter((recording) => recording.id === 'hls-only'),
     )
     expect(clip?.url).toBe('https://example.test/chapter.m3u8')
@@ -103,12 +112,37 @@ describe('resolvePlayableClip', () => {
   it('shares one list and chapter fetch for the same recording', async () => {
     const api = fakeApi()
     const getChapter = jest.spyOn(api, 'getChapter')
-    const first = await resolvePlayableClip(api, versePassage(222))
-    const second = await resolvePlayableClip(api, versePassage(222))
+    const first = await resolvePlayableClip(api, testSource, versePassage(222))
+    const second = await resolvePlayableClip(api, testSource, versePassage(222))
     expect(first?.url).toBe('https://example.test/exact.mp3')
     expect(second?.url).toBe(first?.url)
     expect(api.listCalls).toHaveLength(1)
     expect(getChapter).toHaveBeenCalledTimes(1)
+  })
+
+  it('shares a catalog page when list functions differ for the same provider', async () => {
+    const first = fakeApi()
+    const second = fakeApi()
+    const firstChapter = jest.spyOn(first, 'getChapter')
+    const secondChapter = jest.spyOn(second, 'getChapter')
+    const firstClip = await resolvePlayableClip(first, testSource, versePassage(222))
+    const secondClip = await resolvePlayableClip(second, testSource, versePassage(222))
+    expect(firstClip?.url).toBe('https://example.test/exact.mp3')
+    expect(secondClip?.url).toBe(firstClip?.url)
+    expect(first.listCalls).toHaveLength(1)
+    expect(second.listCalls).toHaveLength(0)
+    expect(firstChapter).toHaveBeenCalledTimes(1)
+    expect(secondChapter).not.toHaveBeenCalled()
+  })
+
+  it('does not share a catalog page across providers', async () => {
+    const first = fakeApi()
+    const second = fakeApi()
+    const otherSource: AudioCatalogSource = { ...testSource, appKey: 'other-key' }
+    await resolvePlayableClip(first, testSource, versePassage(222))
+    await resolvePlayableClip(second, otherSource, versePassage(222))
+    expect(first.listCalls).toHaveLength(1)
+    expect(second.listCalls).toHaveLength(1)
   })
 
   it('fetches a catalog page again after that page fails', async () => {
@@ -123,8 +157,8 @@ describe('resolvePlayableClip', () => {
       }
       return originalList(options)
     }
-    expect(await resolvePlayableClip(api, versePassage(222))).toBeNull()
-    expect((await resolvePlayableClip(api, versePassage(222)))?.url).toBe(
+    expect(await resolvePlayableClip(api, testSource, versePassage(222))).toBeNull()
+    expect((await resolvePlayableClip(api, testSource, versePassage(222)))?.url).toBe(
       'https://example.test/exact.mp3',
     )
     expect(api.listCalls).toHaveLength(2)
@@ -132,12 +166,12 @@ describe('resolvePlayableClip', () => {
 
   it('does not apply a cached clip when the request is already aborted', async () => {
     const api = fakeApi()
-    const clip = await resolvePlayableClip(api, versePassage(222))
+    const clip = await resolvePlayableClip(api, testSource, versePassage(222))
     expect(clip).not.toBeNull()
     const controller = new AbortController()
     controller.abort()
     expect(
-      await resolvePlayableClip(api, versePassage(222), undefined, controller.signal),
+      await resolvePlayableClip(api, testSource, versePassage(222), undefined, controller.signal),
     ).toBeNull()
     expect(api.listCalls).toHaveLength(1)
   })
@@ -146,7 +180,7 @@ describe('resolvePlayableClip', () => {
     const api = fakeApi()
     const otherPage = await api.list({ bible_id: 222, page_size: 99 })
     const otherRecordings = otherPage.ok ? otherPage.value.data : []
-    const clip = await resolvePlayableClip(api, versePassage(333), () => otherRecordings)
+    const clip = await resolvePlayableClip(api, testSource, versePassage(333), () => otherRecordings)
     expect(clip).toBeNull()
   })
 })
@@ -154,7 +188,7 @@ describe('resolvePlayableClip', () => {
 describe('catalog clip helpers', () => {
   it('loads every catalog page once', async () => {
     const api = fakeApi()
-    const catalog = await loadVersionCatalog(api, versePassage(333), undefined)
+    const catalog = await loadVersionCatalog(api, testSource, versePassage(333), undefined)
     expect(catalog?.map((entry) => entry.id)).toEqual(['first', 'untimed', 'preferred'])
     expect(api.listCalls).toHaveLength(2)
   })
@@ -169,7 +203,7 @@ describe('catalog clip helpers', () => {
       return originalList(options)
     }
     const pages: string[][] = []
-    const catalog = await loadVersionCatalog(api, versePassage(111), undefined, (loaded) => {
+    const catalog = await loadVersionCatalog(api, testSource, versePassage(111), undefined, (loaded) => {
       pages.push(loaded.map((entry) => entry.id))
     })
     expect(pages).toEqual([['missing', 'combined', 'invalid', 'untimed', 'unavailable']])
@@ -198,7 +232,7 @@ describe('catalog clip helpers', () => {
 
   it('resolves a clip from a loaded catalog without listing again', async () => {
     const api = fakeApi()
-    const catalog = await loadVersionCatalog(api, versePassage(111), undefined)
+    const catalog = await loadVersionCatalog(api, testSource, versePassage(111), undefined)
     expect(catalog).not.toBeNull()
     if (catalog === null) {
       throw new Error('expected a catalog')
@@ -206,6 +240,7 @@ describe('catalog clip helpers', () => {
     const listCalls = api.listCalls.length
     const clip = await resolvePlayableClipFromCatalog(
       api,
+      testSource,
       versePassage(111),
       catalog,
       (_passage, recordings) => recordings.filter((entry) => entry.id === 'exact'),

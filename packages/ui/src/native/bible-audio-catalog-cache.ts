@@ -5,26 +5,29 @@ type GetAudioChapter = UseAudioBiblesResult['getChapter']
 type AudioBiblePageResult = Awaited<ReturnType<ListAudioBibles>>
 type AudioChapterResult = Awaited<ReturnType<GetAudioChapter>>
 
+/** The provider a card is reading from. Cards under one provider share a cache. */
+export type AudioCatalogSource = {
+  appKey: string
+  apiHost: string
+  installationId: string
+}
+
 type Generation<Value> = {
   epoch: number
   values: Map<string, Promise<Value>>
 }
 
-const listStores = new WeakMap<ListAudioBibles, Generation<AudioBiblePageResult>>()
-const chapterStores = new WeakMap<GetAudioChapter, Generation<AudioChapterResult>>()
+let pages: Generation<AudioBiblePageResult> = { epoch: 0, values: new Map() }
+let chapters: Generation<AudioChapterResult> = { epoch: 0, values: new Map() }
 let cacheEpoch = 0
 
-function valuesFor<Key extends object, Value>(
-  root: WeakMap<Key, Generation<Value>>,
-  key: Key,
-): Map<string, Promise<Value>> {
-  const existing = root.get(key)
-  if (existing !== undefined && existing.epoch === cacheEpoch) {
-    return existing.values
+function valuesFor<Value>(store: Generation<Value>): Map<string, Promise<Value>> {
+  if (store.epoch === cacheEpoch) {
+    return store.values
   }
-  const values = new Map<string, Promise<Value>>()
-  root.set(key, { epoch: cacheEpoch, values })
-  return values
+  store.epoch = cacheEpoch
+  store.values = new Map()
+  return store.values
 }
 
 function remember<Value>(
@@ -55,41 +58,39 @@ function remember<Value>(
   return stored
 }
 
-function pageKey(bibleId: number, pageSize: number, pageToken: string | undefined): string {
-  return JSON.stringify([bibleId, pageSize, pageToken ?? null])
+function providerKey(source: AudioCatalogSource): string {
+  return JSON.stringify([source.appKey, source.apiHost, source.installationId])
 }
 
-function chapterKey(audioBibleId: string, bookId: string, chapterId: string): string {
-  return JSON.stringify([audioBibleId, bookId, chapterId])
-}
-
-/** One in-flight catalog page per list function, bible, and page token. Failures are not kept. */
+/** One in-flight catalog page per provider, bible, and page token. Failures are not kept. */
 export function loadCachedAudioBiblePage(
+  source: AudioCatalogSource,
   list: ListAudioBibles,
   bibleId: number,
   pageSize: number,
   pageToken: string | undefined,
 ): Promise<AudioBiblePageResult> {
-  const store = valuesFor(listStores, list)
+  const key = JSON.stringify([providerKey(source), bibleId, pageSize, pageToken ?? null])
   return remember(
-    store,
-    pageKey(bibleId, pageSize, pageToken),
+    valuesFor(pages),
+    key,
     () => list({ bible_id: bibleId, page_size: pageSize, page_token: pageToken }),
     (value) => !value.ok,
   )
 }
 
-/** One in-flight chapter per getChapter function and recording chapter. Failures are not kept. */
+/** One in-flight chapter per provider and recording chapter. Failures are not kept. */
 export function loadCachedAudioChapter(
+  source: AudioCatalogSource,
   getChapter: GetAudioChapter,
   audioBibleId: string,
   bookId: string,
   chapterId: string,
 ): Promise<AudioChapterResult> {
-  const store = valuesFor(chapterStores, getChapter)
+  const key = JSON.stringify([providerKey(source), audioBibleId, bookId, chapterId])
   return remember(
-    store,
-    chapterKey(audioBibleId, bookId, chapterId),
+    valuesFor(chapters),
+    key,
     () => getChapter(audioBibleId, bookId, chapterId),
     (value) => !value.ok,
   )

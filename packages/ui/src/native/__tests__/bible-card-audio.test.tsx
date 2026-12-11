@@ -340,10 +340,16 @@ describe('BibleCard audio', () => {
         },
       })),
     })
-    function Harness({ audio }: { audio: UseAudioBiblesResult }) {
+    function Harness({
+      audio,
+      appKey,
+    }: {
+      audio: UseAudioBiblesResult
+      appKey: string
+    }) {
       return (
         <YouVersionProvider
-          appKey="test-key"
+          appKey={appKey}
           theme="light"
           hookOverrides={{
             ...defaultHookOverrides,
@@ -359,12 +365,12 @@ describe('BibleCard audio', () => {
         </YouVersionProvider>
       )
     }
-    const { rerender } = render(<Harness audio={audio1} />)
+    const { rerender } = render(<Harness audio={audio1} appKey="first-key" />)
     fireEvent.press(await screen.findByTestId('bible-card-audio'))
     await act(async () => {})
     expect(transport.url).toBe('https://example.test/first.mp3')
 
-    rerender(<Harness audio={audio2} />)
+    rerender(<Harness audio={audio2} appKey="second-key" />)
     await waitFor(() => {
       expect(screen.getByLabelText('Play')).toBeTruthy()
     })
@@ -531,8 +537,8 @@ describe('BibleCard audio', () => {
     expect(transport.url).toBe('https://example.test/john.mp3')
   })
 
-  it('fetches the catalog once for two cards of the same version', async () => {
-    const list = jest.fn(async () => ({
+  it('fetches the catalog once for two cards that each build their own audio client', async () => {
+    const list = jest.fn(async (_options?: Parameters<UseAudioBiblesResult['list']>[0]) => ({
       ok: true as const,
       value: { data: [recording('exact', 111)], next_page_token: null, total_size: 1 },
     }))
@@ -546,18 +552,31 @@ describe('BibleCard audio', () => {
         timings: [{ passage_id: `${bookId}.${chapterId}.1`, start_ms: 0, end_ms: 3250 }],
       },
     }))
-    await renderCard(
+    const audio = playableAudioBibles()
+    const result = render(
       <>
         <BibleCard reference="JHN.1.1" versionId={111} audioPlayback />
         <BibleCard reference="JHN.1.1" versionId={111} audioPlayback />
       </>,
-      'light',
-      playableAudioBibles({ list, getChapter }),
+      {
+        wrapper: youVersionProviderWrapper('light', undefined, {
+          ...defaultHookOverrides,
+          useAudioBibles: () => ({
+            ...audio,
+            list: (options) => list(options),
+            getChapter: (audioBibleId, bookId, chapterId) =>
+              getChapter(audioBibleId, bookId, chapterId),
+          }),
+        }),
+      },
     )
+    await act(async () => {})
+    await act(async () => {})
     expect(await screen.findAllByTestId('bible-card-audio')).toHaveLength(2)
     expect(list).toHaveBeenCalledTimes(1)
     expect(getChapter).toHaveBeenCalledTimes(1)
     expect(getChapter).toHaveBeenCalledWith('exact', 'JHN', '1')
+    result.unmount()
   })
 
   it('lets a second card take over playback', async () => {
