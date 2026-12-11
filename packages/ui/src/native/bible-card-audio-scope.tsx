@@ -4,8 +4,19 @@ import { loadBibleAudioSession } from './bible-audio-session-runtime'
 
 const BibleCardAudioScopeContext = createContext<string | null>(null)
 
-export function BibleCardAudioPlaybackScope({ children }: { children: ReactNode }): ReactNode {
+export function BibleCardAudioPlaybackScope({
+  children,
+  active = true,
+}: {
+  children: ReactNode
+  active?: boolean
+}): ReactNode {
   const scopeId = useId()
+  useEffect(() => {
+    if (!active) {
+      loadBibleAudioSession().stopScopeIfInitialized(scopeId)
+    }
+  }, [active, scopeId])
   useEffect(() => {
     return () => {
       loadBibleAudioSession().stopScopeIfInitialized(scopeId)
