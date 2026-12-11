@@ -53,10 +53,10 @@ function playableAudioBibles(override: Partial<UseAudioBiblesResult> = {}): UseA
     error: { kind: 'transient' as const, message: 'unused' },
   })
   return {
-    list: async () => ({
-      ok: true,
+    list: jest.fn(async () => ({
+      ok: true as const,
       value: { data: [recording('exact', 111)], next_page_token: null, total_size: 1 },
-    }),
+    })),
     get: unused,
     getIndex: unused,
     getBooks: unused,
@@ -176,7 +176,10 @@ describe('BibleCard audio', () => {
       },
     }))
     const audio = playableAudioBibles({ getChapter })
-    const TestWrapper = wrapperWithAudio('light', audio)
+    const TestWrapper = youVersionProviderWrapper('light', undefined, {
+      ...defaultHookOverrides,
+      useAudioBibles: () => ({ ...audio }),
+    })
     let renderCount = 0
     const { rerender } = render(
       <BibleCard
@@ -195,6 +198,8 @@ describe('BibleCard audio', () => {
     await act(async () => {})
     expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('playing')
     const chapterCallsBeforeRerender = getChapter.mock.calls.length
+    const list = jest.mocked(audio.list)
+    const listCallsBeforeRerender = list.mock.calls.length
 
     rerender(
       <BibleCard
@@ -211,7 +216,111 @@ describe('BibleCard audio', () => {
     expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('playing')
     expect(screen.getByLabelText('Pause')).toBeTruthy()
     expect(getChapter.mock.calls.length).toBe(chapterCallsBeforeRerender)
+    expect(list.mock.calls.length).toBe(listCallsBeforeRerender)
     expect(renderCount).toBeGreaterThan(0)
+  })
+
+  it('does not reload the catalog while playback progress updates', async () => {
+    const audio = playableAudioBibles()
+    await renderCard(
+      <BibleCard
+        reference="JHN.1.1"
+        versionId={111}
+        audioPlayback
+        audioBibleSelection={(_passage, recordings) => recordings}
+      />,
+      'light',
+      audio,
+    )
+    fireEvent.press(await screen.findByTestId('bible-card-audio'))
+    await act(async () => {})
+    expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('playing')
+    const list = jest.mocked(audio.list)
+    const listCalls = list.mock.calls.length
+    expect(listCalls).toBeGreaterThan(0)
+
+    act(() => {
+      transport.setPosition(1)
+    })
+    expect(getSharedBibleAudioPlayback().getSnapshot()).toMatchObject({
+      status: 'playing',
+      progress: expect.any(Number),
+    })
+    expect(list.mock.calls.length).toBe(listCalls)
+    expect(screen.getByLabelText('Pause')).toBeTruthy()
+  })
+
+  it('stops playback when selection returns no recordings', async () => {
+    const TestWrapper = wrapperWithAudio()
+    const { rerender } = render(
+      <BibleCard
+        reference="JHN.1.1"
+        versionId={111}
+        audioPlayback
+        audioBibleSelection={(_passage, recordings) => recordings}
+      />,
+      { wrapper: TestWrapper },
+    )
+    fireEvent.press(await screen.findByTestId('bible-card-audio'))
+    await act(async () => {})
+    expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('playing')
+
+    rerender(
+      <BibleCard
+        reference="JHN.1.1"
+        versionId={111}
+        audioPlayback
+        audioBibleSelection={() => []}
+      />,
+    )
+    await waitFor(() => {
+      expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('idle')
+    })
+    expect(screen.queryByTestId('bible-card-audio')).toBeNull()
+  })
+
+  it('stops playback when selection leaves only untimed recordings', async () => {
+    const untimed: AudioBible = { ...recording('untimed', 111), has_timings: false }
+    const audio = playableAudioBibles({
+      list: jest.fn(async () => ({
+        ok: true as const,
+        value: {
+          data: [recording('exact', 111), untimed],
+          next_page_token: null,
+          total_size: 2,
+        },
+      })),
+    })
+    const TestWrapper = wrapperWithAudio('light', audio)
+    const { rerender } = render(
+      <BibleCard
+        reference="JHN.1.1"
+        versionId={111}
+        audioPlayback
+        audioBibleSelection={(_passage, recordings) =>
+          recordings.filter((entry) => entry.id === 'exact')
+        }
+      />,
+      { wrapper: TestWrapper },
+    )
+    fireEvent.press(await screen.findByTestId('bible-card-audio'))
+    await act(async () => {})
+    expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('playing')
+
+    rerender(
+      <BibleCard
+        reference="JHN.1.1"
+        versionId={111}
+        audioPlayback
+        audioBibleSelection={(_passage, recordings) =>
+          recordings.filter((entry) => entry.id === 'untimed')
+        }
+      />,
+    )
+    await waitFor(() => {
+      expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('idle')
+    })
+    expect(screen.queryByTestId('bible-card-audio')).toBeNull()
   })
 
   it('re-resolves when audioBibleSelection changes', async () => {

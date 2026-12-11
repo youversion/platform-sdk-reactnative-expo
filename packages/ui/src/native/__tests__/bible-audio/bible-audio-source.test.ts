@@ -4,7 +4,13 @@ import type {
   AudioBiblesApiResult,
 } from '@youversion/platform-react-native-expo-core'
 
-import { resolvePlayableClip, type AudioBiblesClipApi } from '../../bible-audio-source'
+import {
+  loadVersionCatalog,
+  recordingKeyFromCatalog,
+  resolvePlayableClip,
+  resolvePlayableClipFromCatalog,
+  type AudioBiblesClipApi,
+} from '../../bible-audio-source'
 import type { AudioBiblePassage } from '../../bible-audio-types'
 
 describe('resolvePlayableClip', () => {
@@ -93,12 +99,49 @@ describe('resolvePlayableClip', () => {
     const api = fakeApi()
     const otherPage = await api.list({ bible_id: 222, page_size: 99 })
     const otherRecordings = otherPage.ok ? otherPage.value.data : []
-    const clip = await resolvePlayableClip(
-      api,
-      versePassage(333),
-      () => otherRecordings,
-    )
+    const clip = await resolvePlayableClip(api, versePassage(333), () => otherRecordings)
     expect(clip).toBeNull()
+  })
+})
+
+describe('catalog clip helpers', () => {
+  it('loads every catalog page once', async () => {
+    const api = fakeApi()
+    const catalog = await loadVersionCatalog(api, versePassage(333), undefined)
+    expect(catalog?.map((entry) => entry.id)).toEqual(['first', 'untimed', 'preferred'])
+    expect(api.listCalls).toHaveLength(2)
+  })
+
+  it('joins selected recording ids', () => {
+    const catalog = [
+      recording('first', 333),
+      recording('untimed', 333),
+      recording('preferred', 333),
+    ]
+    expect(
+      recordingKeyFromCatalog(versePassage(333), catalog, (_passage, recordings) =>
+        recordings.filter((entry) => entry.id === 'preferred'),
+      ),
+    ).toBe('preferred')
+    expect(recordingKeyFromCatalog(versePassage(333), catalog, () => [])).toBe('')
+  })
+
+  it('resolves a clip from a loaded catalog without listing again', async () => {
+    const api = fakeApi()
+    const catalog = await loadVersionCatalog(api, versePassage(111), undefined)
+    expect(catalog).not.toBeNull()
+    if (catalog === null) {
+      throw new Error('expected a catalog')
+    }
+    const listCalls = api.listCalls.length
+    const clip = await resolvePlayableClipFromCatalog(
+      api,
+      versePassage(111),
+      catalog,
+      (_passage, recordings) => recordings.filter((entry) => entry.id === 'exact'),
+    )
+    expect(api.listCalls).toHaveLength(listCalls)
+    expect(clip?.url).toBe('https://example.test/exact.mp3')
   })
 })
 
@@ -177,11 +220,9 @@ function fakeApi(): AudioBiblesClipApi & { listCalls: unknown[] } {
         case 'preferred':
           return chapter('https://example.test/preferred.mp3', 'GEN.1.1', 4100)
         case 'hls-only':
-          return chapterWithSources(
-            'GEN.1.1',
-            3250,
-            [{ format: 'hls', url: 'https://example.test/chapter.m3u8' }],
-          )
+          return chapterWithSources('GEN.1.1', 3250, [
+            { format: 'hls', url: 'https://example.test/chapter.m3u8' },
+          ])
         case 'both-formats':
           return chapterWithSources('GEN.1.1', 3250, [
             { format: 'hls', url: 'https://example.test/both.m3u8' },

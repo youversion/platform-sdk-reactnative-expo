@@ -5,11 +5,7 @@ import type {
 } from '@youversion/platform-react-native-expo-core'
 
 import { clipForPassage, type AudioTimingCue } from './bible-audio-clip'
-import type {
-  AudioBiblePassage,
-  AudioBibleSelection,
-  BibleAudioClip,
-} from './bible-audio-types'
+import type { AudioBiblePassage, AudioBibleSelection, BibleAudioClip } from './bible-audio-types'
 
 export type AudioBiblesClipApi = Pick<UseAudioBiblesResult, 'list' | 'getChapter'>
 
@@ -52,13 +48,7 @@ export async function resolvePlayableClip(
       }
     } else {
       catalog.push(...entries)
-      const clip = await playableClipFromSelection(
-        api,
-        passage,
-        selection,
-        catalog,
-        signal,
-      )
+      const clip = await playableClipFromSelection(api, passage, selection, catalog, signal)
       if (clip !== null) {
         return clip
       }
@@ -76,17 +66,12 @@ export async function resolvePlayableClip(
   return null
 }
 
-export async function selectedRecordingKey(
-  api: AudioBiblesClipApi,
+export function recordingKeyFromCatalog(
   passage: AudioBiblePassage,
-  selection?: AudioBibleSelection,
-  signal?: AbortSignal,
-): Promise<string> {
-  if (passage.verseStart < 1 || selection === undefined) {
-    return ''
-  }
-  const catalog = await loadVersionCatalog(api, passage, signal)
-  if (catalog === null || signal?.aborted) {
+  catalog: readonly AudioBible[],
+  selection: AudioBibleSelection,
+): string {
+  if (passage.verseStart < 1) {
     return ''
   }
   return selection(passage, catalog)
@@ -94,7 +79,17 @@ export async function selectedRecordingKey(
     .join(',')
 }
 
-async function loadVersionCatalog(
+export async function resolvePlayableClipFromCatalog(
+  api: AudioBiblesClipApi,
+  passage: AudioBiblePassage,
+  catalog: readonly AudioBible[],
+  selection: AudioBibleSelection,
+  signal?: AbortSignal,
+): Promise<BibleAudioClip | null> {
+  return playableClipFromSelection(api, passage, selection, catalog, signal)
+}
+
+export async function loadVersionCatalog(
   api: AudioBiblesClipApi,
   passage: AudioBiblePassage,
   signal: AbortSignal | undefined,
@@ -119,9 +114,7 @@ async function loadVersionCatalog(
       return null
     }
     catalog.push(
-      ...page.value.data.filter((recording) =>
-        recording.bible_ids.includes(passage.versionId),
-      ),
+      ...page.value.data.filter((recording) => recording.bible_ids.includes(passage.versionId)),
     )
     const token = page.value.next_page_token
     nextPageToken = token == null || token === '' ? undefined : token
