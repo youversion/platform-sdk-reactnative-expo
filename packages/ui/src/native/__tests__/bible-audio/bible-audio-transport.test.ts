@@ -2,20 +2,14 @@ import { createAudioPlayer, setAudioModeAsync } from 'expo-audio'
 
 import { createExpoAudioTransport } from '../../bible-audio-transport'
 
+type FakePlayer = {
+  play: jest.Mock
+  pause: jest.Mock
+}
+
 describe('createExpoAudioTransport', () => {
   beforeEach(() => {
     jest.mocked(setAudioModeAsync).mockResolvedValue(undefined)
-    jest.mocked(createAudioPlayer).mockImplementation(() => ({
-      play: jest.fn(),
-      pause: jest.fn(),
-      seekTo: jest.fn(() => Promise.resolve()),
-      remove: jest.fn(),
-      addListener: jest.fn(() => ({ remove: jest.fn() })),
-      currentTime: 0,
-      duration: 0,
-      isLoaded: true,
-      playing: false,
-    }))
   })
 
   it('does not call player.play when pause cancels a pending play', async () => {
@@ -27,8 +21,7 @@ describe('createExpoAudioTransport', () => {
 
     const transport = createExpoAudioTransport()
     await transport.load('https://example.test/chapter.mp3', 0, 10)
-    const player = jest.mocked(createAudioPlayer).mock.results.at(-1)?.value
-    expect(player).toBeDefined()
+    const player = latestPlayer()
 
     const playPromise = transport.play()
     await Promise.resolve()
@@ -36,7 +29,15 @@ describe('createExpoAudioTransport', () => {
     releaseMode()
     await playPromise
 
-    expect(player!.play).not.toHaveBeenCalled()
-    expect(player!.pause).toHaveBeenCalled()
+    expect(player.play).not.toHaveBeenCalled()
+    expect(player.pause).toHaveBeenCalled()
   })
 })
+
+function latestPlayer(): FakePlayer {
+  const player = jest.mocked(createAudioPlayer).mock.results.at(-1)?.value as FakePlayer | undefined
+  if (player === undefined) {
+    throw new Error('expected an audio player')
+  }
+  return player
+}
