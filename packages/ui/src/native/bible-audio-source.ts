@@ -157,6 +157,7 @@ function cuesFromChapter(
     return null
   }
   const httpsSources = chapter.playback_sources.filter((source) => isHttpsUrl(source.url))
+  // Timed verse clips are validated against MP3; use HLS only when MP3 is unavailable.
   const source =
     httpsSources.find((entry) => entry.format === 'mp3') ??
     httpsSources.find((entry) => entry.format === 'hls')

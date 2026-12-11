@@ -73,6 +73,22 @@ describe('resolvePlayableClip', () => {
     },
   )
 
+  it('prefers mp3 over hls when both HTTPS sources exist', async () => {
+    const api = fakeApi()
+    const clip = await resolvePlayableClip(api, versePassage(444), (_passage, recordings) =>
+      recordings.filter((recording) => recording.id === 'both-formats'),
+    )
+    expect(clip?.url).toBe('https://example.test/both.mp3')
+  })
+
+  it('falls back to hls when mp3 is not offered', async () => {
+    const api = fakeApi()
+    const clip = await resolvePlayableClip(api, versePassage(444), (_passage, recordings) =>
+      recordings.filter((recording) => recording.id === 'hls-only'),
+    )
+    expect(clip?.url).toBe('https://example.test/chapter.m3u8')
+  })
+
   it('cannot use a recording from another listing', async () => {
     const api = fakeApi()
     const otherPage = await api.list({ bible_id: 222, page_size: 99 })
@@ -125,6 +141,9 @@ function fakeApi(): AudioBiblesClipApi & { listCalls: unknown[] } {
         }
         return page(['first', 'untimed', 'different-version'], 'selection-next', 333)
       }
+      if (bibleId === 444) {
+        return page(['hls-only', 'both-formats'], null, 444)
+      }
       return fail('invalid-parameter', 400)
     },
     async getChapter(audioBibleId, bookId, chapterId) {
@@ -157,6 +176,17 @@ function fakeApi(): AudioBiblesClipApi & { listCalls: unknown[] } {
           return chapter('https://example.test/first.mp3', 'GEN.1.1', 3000)
         case 'preferred':
           return chapter('https://example.test/preferred.mp3', 'GEN.1.1', 4100)
+        case 'hls-only':
+          return chapterWithSources(
+            'GEN.1.1',
+            3250,
+            [{ format: 'hls', url: 'https://example.test/chapter.m3u8' }],
+          )
+        case 'both-formats':
+          return chapterWithSources('GEN.1.1', 3250, [
+            { format: 'hls', url: 'https://example.test/both.m3u8' },
+            { format: 'mp3', url: 'https://example.test/both.mp3' },
+          ])
         default:
           return fail('invalid-parameter', 400)
       }
@@ -202,13 +232,21 @@ function chapter(
   cue: string,
   end: number,
 ): AudioBiblesApiResult<AudioBibleChapter | null> {
+  return chapterWithSources(cue, end, [{ format: 'mp3', url }])
+}
+
+function chapterWithSources(
+  cue: string,
+  end: number,
+  playback_sources: AudioBibleChapter['playback_sources'],
+): AudioBiblesApiResult<AudioBibleChapter | null> {
   return {
     ok: true,
     value: {
       id: '1',
       passage_id: 'GEN.1',
       duration_ms: 6000,
-      playback_sources: [{ format: 'mp3', url }],
+      playback_sources,
       timings: [{ passage_id: cue, start_ms: 200, end_ms: end }],
     },
   }
