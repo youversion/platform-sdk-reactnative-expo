@@ -112,7 +112,6 @@ type BibleCardBodyProps = Omit<
     footnoteData: FootnoteData | null
     footnoteOpenKey: number
     onCloseFootnote: () => void
-    audioApi: ReturnType<typeof useAudioBibles>
     audioOptions: BibleCardAudioPlaybackOptions | null
     audioSelection: AudioBibleSelection | undefined
     audioPassage: AudioBiblePassage | null
@@ -212,7 +211,6 @@ function BibleCardBody({
   footnoteData,
   footnoteOpenKey,
   onCloseFootnote,
-  audioApi,
   audioOptions,
   audioSelection,
   audioPassage,
@@ -262,7 +260,6 @@ function BibleCardBody({
                 languageId: metadata?.languageTag ?? '',
               })
             }}
-            audioApi={audioApi}
             audioOptions={audioOptions}
             audioSelection={audioSelection}
             audioPassage={audioPassage}
@@ -335,7 +332,6 @@ type BibleCardHeaderProps = {
   versionAriaLabel: string
   versionPickerDisabled: boolean
   onVersionPress: () => void
-  audioApi: ReturnType<typeof useAudioBibles>
   audioOptions: BibleCardAudioPlaybackOptions | null
   audioSelection: AudioBibleSelection | undefined
   audioPassage: AudioBiblePassage | null
@@ -344,7 +340,6 @@ type BibleCardHeaderProps = {
 }
 
 function BibleCardAudioButtonSlot({
-  api,
   passage,
   selection,
   options,
@@ -352,7 +347,6 @@ function BibleCardAudioButtonSlot({
   scopeId,
   diameter,
 }: {
-  api: BibleCardHeaderProps['audioApi']
   passage: AudioBiblePassage
   selection: AudioBibleSelection | undefined
   options: BibleCardAudioPlaybackOptions
@@ -360,10 +354,11 @@ function BibleCardAudioButtonSlot({
   scopeId: string
   diameter: number
 }): ReactNode {
+  const audioApi = useAudioBibles()
   const AudioButton = loadBibleCardAudioButton()
   return (
     <AudioButton
-      api={api}
+      api={audioApi}
       passage={passage}
       selection={selection}
       options={options}
@@ -382,7 +377,6 @@ function BibleCardHeader({
   versionAriaLabel,
   versionPickerDisabled,
   onVersionPress,
-  audioApi,
   audioOptions,
   audioSelection,
   audioPassage,
@@ -411,7 +405,6 @@ function BibleCardHeader({
       </View>
       {audioOptions !== null && audioPassage !== null ? (
         <BibleCardAudioButtonSlot
-          api={audioApi}
           passage={audioPassage}
           selection={audioSelection}
           options={audioOptions}
@@ -457,7 +450,6 @@ export function BibleCard({
   ...props
 }: BibleCardProps): ReactNode {
   const context = useYouVersion()
-  const audioApi = useAudioBibles()
   const audioOwnerId = useId()
   const audioScopeFromContext = useBibleCardAudioScopeId()
   const audioScopeId = audioScopeFromContext ?? audioOwnerId
@@ -590,7 +582,6 @@ export function BibleCard({
           footnoteData={footnoteData}
           footnoteOpenKey={footnoteOpenKey}
           onCloseFootnote={() => setFootnoteData(null)}
-          audioApi={audioApi}
           audioOptions={audioOptions}
           audioSelection={audioBibleSelection}
           audioPassage={audioPassage}
