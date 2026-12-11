@@ -21,13 +21,14 @@ import {
   BIBLE_CARD_AUDIO_PROGRESS_COLOR,
   BIBLE_CARD_AUDIO_TRACK_COLOR,
 } from '../theme/bible-card-audio'
-import { resolvePlayableClip, type AudioBiblesClipApi } from './bible-audio-source'
+import { resolvePlayableClip, selectedRecordingKey, type AudioBiblesClipApi } from './bible-audio-source'
 import { getSharedBibleAudioPlayback } from './bible-audio-session'
-import type {
-  AudioBiblePassage,
-  AudioBibleSelection,
-  BibleAudioClip,
-  BibleCardAudioPlaybackOptions,
+import {
+  clipsEqual,
+  type AudioBiblePassage,
+  type AudioBibleSelection,
+  type BibleAudioClip,
+  type BibleCardAudioPlaybackOptions,
 } from './bible-audio-types'
 import { PauseIcon } from './icons/pause-icon'
 import { PlayIcon } from './icons/play-icon'
@@ -71,7 +72,7 @@ export function BibleCardAudioButton({
     playback.getSnapshot,
     playback.getSnapshot,
   )
-  const clip = useResolvedClip(api, passage, selection)
+  const clip = useResolvedClip(api, passage, selection, ownerId)
   const reduceMotion = useReduceMotion()
 
   if (Platform.OS === 'web' || clip === null) {
@@ -173,15 +174,54 @@ function useResolvedClip(
   api: AudioBiblesClipApi,
   passage: AudioBiblePassage,
   selection: AudioBibleSelection | undefined,
+  ownerId: string,
 ): BibleAudioClip | null {
   const [clip, setClip] = useState<BibleAudioClip | null>(null)
+  const clipRef = useRef<BibleAudioClip | null>(null)
+  clipRef.current = clip
+  const selectionRef = useRef(selection)
+  selectionRef.current = selection
   const { reference, versionId, bookId, chapter, verseStart, verseEnd } = passage
+  const passageKey = `${reference}|${versionId}|${bookId}|${chapter}|${verseStart}|${verseEnd}`
+  const [selectionEpoch, setSelectionEpoch] = useState(0)
+  const recordingKeyRef = useRef<string | null>(null)
+  const hasSelection = selection !== undefined
+
+  useEffect(() => {
+    recordingKeyRef.current = null
+    setClip(null)
+  }, [passageKey])
+
+  useEffect(() => {
+    if (Platform.OS === 'web' || !hasSelection) {
+      return
+    }
+    let cancelled = false
+    const invokeSelection: AudioBibleSelection = (currentPassage, recordings) => {
+      const current = selectionRef.current
+      if (current === undefined) {
+        return recordings
+      }
+      return current(currentPassage, recordings)
+    }
+    void selectedRecordingKey(api, passage, invokeSelection).then((key) => {
+      if (cancelled) {
+        return
+      }
+      if (recordingKeyRef.current !== null && recordingKeyRef.current !== key) {
+        setSelectionEpoch((epoch) => epoch + 1)
+      }
+      recordingKeyRef.current = key
+    })
+    return () => {
+      cancelled = true
+    }
+  })
 
   useEffect(() => {
     if (Platform.OS === 'web') {
       return
     }
-    setClip(null)
     const controller = new AbortController()
     const current: AudioBiblePassage = {
       reference,
@@ -191,15 +231,32 @@ function useResolvedClip(
       verseStart,
       verseEnd,
     }
-    void resolvePlayableClip(api, current, selection, controller.signal).then((resolved) => {
+    const previousClip = clipRef.current
+    const invokeSelection: AudioBibleSelection | undefined = hasSelection
+      ? (currentPassage, recordings) => {
+          const active = selectionRef.current
+          if (active === undefined) {
+            return recordings
+          }
+          return active(currentPassage, recordings)
+        }
+      : undefined
+    void resolvePlayableClip(api, current, invokeSelection, controller.signal).then((resolved) => {
       if (!controller.signal.aborted) {
+        if (
+          previousClip !== null &&
+          resolved !== null &&
+          !clipsEqual(previousClip, resolved)
+        ) {
+          getSharedBibleAudioPlayback().stopOwner(ownerId)
+        }
         setClip(resolved)
       }
     })
     return () => {
       controller.abort()
     }
-  }, [api, reference, versionId, bookId, chapter, verseStart, verseEnd, selection])
+  }, [api, passageKey, selectionEpoch, ownerId, hasSelection])
 
   return clip
 }

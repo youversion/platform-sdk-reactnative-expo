@@ -525,7 +525,7 @@ export function BibleCard({
       return
     }
     loadBibleAudioSession().getSharedBibleAudioPlayback().stopOwner(audioOwnerId)
-  }, [props.reference, versionId, audioOwnerId, audioEnabled, audioBibleSelection])
+  }, [props.reference, versionId, audioOwnerId, audioEnabled])
   useEffect(() => {
     const live = audioEnabled && audioAllowed
     if (!live && audioLiveRef.current) {

@@ -76,6 +76,66 @@ export async function resolvePlayableClip(
   return null
 }
 
+export async function selectedRecordingKey(
+  api: AudioBiblesClipApi,
+  passage: AudioBiblePassage,
+  selection?: AudioBibleSelection,
+  signal?: AbortSignal,
+): Promise<string> {
+  if (passage.verseStart < 1 || selection === undefined) {
+    return ''
+  }
+  const catalog = await loadVersionCatalog(api, passage, signal)
+  if (catalog === null || signal?.aborted) {
+    return ''
+  }
+  return selection(passage, catalog)
+    .map((recording) => recording.id)
+    .join(',')
+}
+
+async function loadVersionCatalog(
+  api: AudioBiblesClipApi,
+  passage: AudioBiblePassage,
+  signal: AbortSignal | undefined,
+): Promise<AudioBible[] | null> {
+  let nextPageToken: string | undefined
+  const usedPageTokens = new Set<string>()
+  const catalog: AudioBible[] = []
+
+  do {
+    if (signal?.aborted) {
+      return null
+    }
+    const page = await api.list({
+      bible_id: passage.versionId,
+      page_size: 99,
+      page_token: nextPageToken,
+    })
+    if (signal?.aborted) {
+      return null
+    }
+    if (!page.ok) {
+      return null
+    }
+    catalog.push(
+      ...page.value.data.filter((recording) =>
+        recording.bible_ids.includes(passage.versionId),
+      ),
+    )
+    const token = page.value.next_page_token
+    nextPageToken = token == null || token === '' ? undefined : token
+    if (nextPageToken !== undefined) {
+      if (usedPageTokens.has(nextPageToken)) {
+        return null
+      }
+      usedPageTokens.add(nextPageToken)
+    }
+  } while (nextPageToken !== undefined)
+
+  return catalog
+}
+
 async function playableClipFromSelection(
   api: AudioBiblesClipApi,
   passage: AudioBiblePassage,

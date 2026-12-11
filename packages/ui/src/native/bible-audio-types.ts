@@ -20,6 +20,14 @@ export type BibleAudioClip = {
   endSeconds: number
 }
 
+export function clipsEqual(left: BibleAudioClip, right: BibleAudioClip): boolean {
+  return (
+    left.url === right.url &&
+    left.startSeconds === right.startSeconds &&
+    left.endSeconds === right.endSeconds
+  )
+}
+
 export type BibleCardAudioPlaybackOptions = {
   buttonBackgroundColor?: string
   buttonForegroundColor?: string
