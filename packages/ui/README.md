@@ -40,7 +40,7 @@ export default function App() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <YouVersionProvider appKey="YOUR_APP_KEY">
-        <BibleCard reference="JHN.3.16" versionId={3034} audioPlayback />
+        <BibleCard reference="JHN.3.16" versionId={3034} />
       </YouVersionProvider>
     </GestureHandlerRootView>
   )

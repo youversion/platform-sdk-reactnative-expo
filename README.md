@@ -138,8 +138,14 @@ import { BibleCard } from '@youversion/platform-react-native-expo-ui'
 
 // 3034 = Berean Standard Bible (BSB); find other IDs at platform.youversion.com
 function CardScreen() {
-  return <BibleCard reference="JHN.3.16" defaultVersionId={3034} audioPlayback />
+  return <BibleCard reference="JHN.3.16" defaultVersionId={3034} />
 }
+```
+
+Optional audio — pass `audioPlayback` (or an options object) when you want the play/pause control:
+
+```tsx
+<BibleCard reference="JHN.3.16" defaultVersionId={3034} audioPlayback />
 ```
 
 `audioPlayback` adds an opt-in play/pause control. `audioBibleSelection` chooses a recording from the catalog. Wrap a list of cards in `BibleCardAudioPlaybackScope` so they share one playback session; audio stops when the playing card unmounts or the scope unmounts. Off-screen rows that stay mounted (for example in a `ScrollView`) keep playing until pause, natural end, or another card starts. When you enable `audioPlayback`, add the `expo-audio` peer and config plugin (optional until then).
