@@ -1,3 +1,4 @@
+import type { BibleChapter as PlatformBibleChapter } from '@youversion/platform-core';
 import * as z from 'zod/mini';
 import { object } from './object';
 import { BibleVerseSchema } from './verse';
@@ -13,7 +14,7 @@ export const BibleChapterSchema = object({
   verses: z.optional(z.array(BibleVerseSchema)),
 });
 
-export type BibleChapter = Readonly<z.infer<typeof BibleChapterSchema>>;
+export type BibleChapter = PlatformBibleChapter;
 
 /** Input validation for a caller-supplied chapter number. */
 export const BibleChapterNumberSchema = z
