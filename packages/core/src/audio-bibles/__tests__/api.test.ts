@@ -20,6 +20,10 @@ function jsonResponse<Body>(body: Body, status = 200): Response {
   })
 }
 
+function errorResponse(status: number): Response {
+  return new Response('', { status, statusText: String(status) })
+}
+
 function lastRequest(): LastRequest {
   const call = mockFetch.mock.calls[0]
   if (call === undefined) {
@@ -37,6 +41,19 @@ const recording = {
   organization_id: null,
   bible_ids: [111],
   language_tag: 'en',
+}
+
+const bibleBook = {
+  id: 'JHN',
+  title: 'John',
+  full_title: 'John',
+  canon: 'new_testament' as const,
+}
+
+const chapterMeta = {
+  id: '3',
+  passage_id: 'JHN.3',
+  title: '3',
 }
 
 const playableChapter = {
@@ -87,6 +104,60 @@ describe('createAudioBiblesApi', () => {
     const { init } = lastRequest()
     expect(new Headers(init.headers).get('Authorization')).toBeNull()
     expect(new Headers(init.headers).get('X-YVP-App-Key')).toBe('appkey')
+  })
+
+  it('maps a missing recording on get to not-found', async () => {
+    mockFetch.mockResolvedValueOnce(errorResponse(404))
+    const result = await api().get('missing-recording')
+    expect(result).toEqual({
+      ok: false,
+      error: {
+        kind: 'not-found',
+        status: 404,
+        message: 'HTTP error! status: 404',
+      },
+    })
+  })
+
+  it('fetches the recording index', async () => {
+    mockFetch.mockResolvedValueOnce(jsonResponse({ books: [bibleBook] }))
+    const result = await api().getIndex('rec-1')
+    expect(result).toEqual({ ok: true, value: { books: [bibleBook] } })
+    expect(lastRequest().url.pathname).toBe('/v1-beta/audio-bibles/rec-1/index')
+  })
+
+  it('lists books for a recording', async () => {
+    mockFetch.mockResolvedValueOnce(jsonResponse({ data: [bibleBook] }))
+    const result = await api().getBooks('rec-1')
+    expect(result).toEqual({ ok: true, value: [bibleBook] })
+    expect(lastRequest().url.pathname).toBe('/v1-beta/audio-bibles/rec-1/books')
+  })
+
+  it('fetches one book', async () => {
+    mockFetch.mockResolvedValueOnce(jsonResponse(bibleBook))
+    const result = await api().getBook('rec-1', 'JHN')
+    expect(result).toEqual({ ok: true, value: bibleBook })
+    expect(lastRequest().url.pathname).toBe('/v1-beta/audio-bibles/rec-1/books/JHN')
+  })
+
+  it('lists chapters for a book', async () => {
+    mockFetch.mockResolvedValueOnce(jsonResponse({ data: [chapterMeta] }))
+    const result = await api().getChapters('rec-1', 'JHN')
+    expect(result).toEqual({ ok: true, value: [chapterMeta] })
+    expect(lastRequest().url.pathname).toBe('/v1-beta/audio-bibles/rec-1/books/JHN/chapters')
+  })
+
+  it('maps a missing book on getBook to not-found', async () => {
+    mockFetch.mockResolvedValueOnce(errorResponse(404))
+    const result = await api().getBook('rec-1', 'XXX')
+    expect(result).toEqual({
+      ok: false,
+      error: {
+        kind: 'not-found',
+        status: 404,
+        message: 'HTTP error! status: 404',
+      },
+    })
   })
 
   it('returns null for an unavailable chapter without a not-found error', async () => {
