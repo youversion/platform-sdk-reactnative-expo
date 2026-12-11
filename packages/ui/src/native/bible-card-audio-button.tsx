@@ -179,6 +179,9 @@ function useResolvedClip(
   const { reference, versionId, bookId, chapter, verseStart, verseEnd } = passage
 
   useEffect(() => {
+    if (Platform.OS === 'web') {
+      return
+    }
     setClip(null)
     const controller = new AbortController()
     const current: AudioBiblePassage = {
