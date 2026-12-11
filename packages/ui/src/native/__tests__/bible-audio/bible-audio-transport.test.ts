@@ -35,9 +35,13 @@ describe('createExpoAudioTransport', () => {
 })
 
 function latestPlayer(): FakePlayer {
-  const player = jest.mocked(createAudioPlayer).mock.results.at(-1)?.value as FakePlayer | undefined
+  const player = jest.mocked(createAudioPlayer).mock.results.at(-1)?.value
   if (player === undefined) {
     throw new Error('expected an audio player')
   }
-  return player
+  const { play, pause } = player
+  if (!jest.isMockFunction(play) || !jest.isMockFunction(pause)) {
+    throw new Error('expected mocked play and pause')
+  }
+  return { play, pause }
 }
