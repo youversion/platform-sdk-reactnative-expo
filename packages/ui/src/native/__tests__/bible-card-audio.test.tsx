@@ -15,6 +15,7 @@ import {
 } from '../../theme/bible-card-audio'
 import { getTokens } from '../../theme'
 import { palette } from '../../theme/palette'
+import { clearBibleAudioCatalogCache } from '../bible-audio-catalog-cache'
 import { BibleAudioPlayback } from '../bible-audio-playback'
 import {
   getSharedBibleAudioPlayback,
@@ -25,6 +26,7 @@ import { BibleCard } from '../bible-card'
 import { BibleCardAudioPlaybackScope } from '../bible-card-audio-scope'
 import { YouVersionProvider } from '../youversion-provider'
 import * as bibleCardMetadata from '../bible-card-metadata'
+import { clearBibleVersionAbbreviationCache } from '../../hooks/use-bible-version-abbreviation'
 import { FakeAudioTransport } from '../../test-utils/fake-audio-transport'
 
 const sampleMetadata = {
@@ -100,6 +102,8 @@ describe('BibleCard audio', () => {
 
   beforeEach(() => {
     resetBibleAudioSessionForTests()
+    clearBibleAudioCatalogCache()
+    clearBibleVersionAbbreviationCache()
     installBibleContentFetch()
     setImpl('FootnoteContent', () => <View testID="mock-footnote" />)
     setImpl('BibleVersionPickerSheet', () => <View testID="mock-version-picker-sheet-stub" />)
@@ -336,10 +340,16 @@ describe('BibleCard audio', () => {
         },
       })),
     })
-    function Harness({ audio }: { audio: UseAudioBiblesResult }) {
+    function Harness({
+      audio,
+      appKey,
+    }: {
+      audio: UseAudioBiblesResult
+      appKey: string
+    }) {
       return (
         <YouVersionProvider
-          appKey="test-key"
+          appKey={appKey}
           theme="light"
           hookOverrides={{
             ...defaultHookOverrides,
@@ -355,12 +365,12 @@ describe('BibleCard audio', () => {
         </YouVersionProvider>
       )
     }
-    const { rerender } = render(<Harness audio={audio1} />)
+    const { rerender } = render(<Harness audio={audio1} appKey="first-key" />)
     fireEvent.press(await screen.findByTestId('bible-card-audio'))
     await act(async () => {})
     expect(transport.url).toBe('https://example.test/first.mp3')
 
-    rerender(<Harness audio={audio2} />)
+    rerender(<Harness audio={audio2} appKey="second-key" />)
     await waitFor(() => {
       expect(screen.getByLabelText('Play')).toBeTruthy()
     })
@@ -525,6 +535,48 @@ describe('BibleCard audio', () => {
     fireEvent.press(screen.getByTestId('bible-card-audio'))
     await act(async () => {})
     expect(transport.url).toBe('https://example.test/john.mp3')
+  })
+
+  it('fetches the catalog once for two cards that each build their own audio client', async () => {
+    const list = jest.fn(async (_options?: Parameters<UseAudioBiblesResult['list']>[0]) => ({
+      ok: true as const,
+      value: { data: [recording('exact', 111)], next_page_token: null, total_size: 1 },
+    }))
+    const getChapter = jest.fn(async (_id: string, bookId: string, chapterId: string) => ({
+      ok: true as const,
+      value: {
+        id: chapterId,
+        passage_id: `${bookId}.${chapterId}`,
+        duration_ms: 6000,
+        playback_sources: [{ format: 'mp3' as const, url: 'https://example.test/exact.mp3' }],
+        timings: [{ passage_id: `${bookId}.${chapterId}.1`, start_ms: 0, end_ms: 3250 }],
+      },
+    }))
+    const audio = playableAudioBibles()
+    const result = render(
+      <>
+        <BibleCard reference="JHN.1.1" versionId={111} audioPlayback />
+        <BibleCard reference="JHN.1.1" versionId={111} audioPlayback />
+      </>,
+      {
+        wrapper: youVersionProviderWrapper('light', undefined, {
+          ...defaultHookOverrides,
+          useAudioBibles: () => ({
+            ...audio,
+            list: (options) => list(options),
+            getChapter: (audioBibleId, bookId, chapterId) =>
+              getChapter(audioBibleId, bookId, chapterId),
+          }),
+        }),
+      },
+    )
+    await act(async () => {})
+    await act(async () => {})
+    expect(await screen.findAllByTestId('bible-card-audio')).toHaveLength(2)
+    expect(list).toHaveBeenCalledTimes(1)
+    expect(getChapter).toHaveBeenCalledTimes(1)
+    expect(getChapter).toHaveBeenCalledWith('exact', 'JHN', '1')
+    result.unmount()
   })
 
   it('lets a second card take over playback', async () => {

@@ -22,6 +22,7 @@ import {
   BIBLE_CARD_AUDIO_PROGRESS_COLOR,
   BIBLE_CARD_AUDIO_TRACK_COLOR,
 } from '../theme/bible-card-audio'
+import type { AudioCatalogSource } from './bible-audio-catalog-cache'
 import {
   loadVersionCatalog,
   recordingKeyFromCatalog,
@@ -53,6 +54,7 @@ const AnimatedCircle = Animated.createAnimatedComponent(Circle)
 
 type BibleCardAudioButtonProps = {
   api: AudioBiblesClipApi
+  source: AudioCatalogSource
   passage: AudioBiblePassage
   selection: AudioBibleSelection | undefined
   options: BibleCardAudioPlaybackOptions
@@ -63,6 +65,7 @@ type BibleCardAudioButtonProps = {
 
 export function BibleCardAudioButton({
   api,
+  source,
   passage,
   selection,
   options,
@@ -70,7 +73,7 @@ export function BibleCardAudioButton({
   scopeId,
   diameter,
 }: BibleCardAudioButtonProps): ReactNode {
-  const clip = useResolvedClip(api, passage, selection, ownerId)
+  const clip = useResolvedClip(api, source, passage, selection, ownerId)
   if (Platform.OS === 'web' || clip === null) {
     return null
   }
@@ -201,6 +204,7 @@ function resolveButtonForeground(
 
 function useResolvedClip(
   api: AudioBiblesClipApi,
+  source: AudioCatalogSource,
   passage: AudioBiblePassage,
   selection: AudioBibleSelection | undefined,
   ownerId: string,
@@ -212,19 +216,22 @@ function useResolvedClip(
   selectionRef.current = selection
   const apiRef = useRef(api)
   apiRef.current = api
+  const { appKey, apiHost, installationId } = source
   const { reference, versionId, bookId, chapter, verseStart, verseEnd } = passage
   const passageKey = `${reference}|${versionId}|${bookId}|${chapter}|${verseStart}|${verseEnd}`
   const [catalog, setCatalog] = useState<{
     passageKey: string
-    list: AudioBiblesClipApi['list']
-    getChapter: AudioBiblesClipApi['getChapter']
+    appKey: string
+    apiHost: string
+    installationId: string
     recordings: readonly AudioBible[]
   } | null>(null)
   const recordings =
     catalog !== null &&
     catalog.passageKey === passageKey &&
-    catalog.list === api.list &&
-    catalog.getChapter === api.getChapter
+    catalog.appKey === appKey &&
+    catalog.apiHost === apiHost &&
+    catalog.installationId === installationId
       ? catalog.recordings
       : null
   const catalogRef = useRef(recordings)
@@ -238,7 +245,7 @@ function useResolvedClip(
   useEffect(() => {
     setClip(null)
     getSharedBibleAudioPlayback().stopOwner(ownerId)
-  }, [passageKey, api.list, api.getChapter, ownerId])
+  }, [passageKey, appKey, apiHost, installationId, ownerId])
 
   useEffect(() => {
     if (Platform.OS === 'web') {
@@ -253,35 +260,41 @@ function useResolvedClip(
       verseStart,
       verseEnd,
     }
+    const catalogSource: AudioCatalogSource = { appKey, apiHost, installationId }
+    const clipApi = apiRef.current
     if (!hasSelection) {
-      void resolvePlayableClip(api, current, undefined, controller.signal).then((resolved) => {
-        if (controller.signal.aborted) {
-          return
-        }
-        applyResolvedClip(clipRef.current, resolved, ownerId, setClip)
-      })
+      void resolvePlayableClip(clipApi, catalogSource, current, undefined, controller.signal).then(
+        (resolved) => {
+          if (controller.signal.aborted) {
+            return
+          }
+          applyResolvedClip(clipRef.current, resolved, ownerId, setClip)
+        },
+      )
       return () => {
         controller.abort()
       }
     }
-    const publishCatalog = (recordings: readonly AudioBible[]): void => {
+    const publishCatalog = (nextRecordings: readonly AudioBible[]): void => {
       if (controller.signal.aborted) {
         return
       }
       setCatalog({
         passageKey,
-        list: api.list,
-        getChapter: api.getChapter,
-        recordings,
+        appKey,
+        apiHost,
+        installationId,
+        recordings: nextRecordings,
       })
     }
-    void loadVersionCatalog(api, current, controller.signal, publishCatalog)
+    void loadVersionCatalog(clipApi, catalogSource, current, controller.signal, publishCatalog)
     return () => {
       controller.abort()
     }
   }, [
-    api.list,
-    api.getChapter,
+    appKey,
+    apiHost,
+    installationId,
     passageKey,
     hasSelection,
     ownerId,
@@ -314,8 +327,10 @@ function useResolvedClip(
       }
       return active(currentPassage, selected)
     }
+    const catalogSource: AudioCatalogSource = { appKey, apiHost, installationId }
     void resolvePlayableClipFromCatalog(
       apiRef.current,
+      catalogSource,
       current,
       loadedCatalog,
       invokeSelection,
@@ -330,8 +345,9 @@ function useResolvedClip(
       controller.abort()
     }
   }, [
-    api.list,
-    api.getChapter,
+    appKey,
+    apiHost,
+    installationId,
     passageKey,
     recordingKey,
     ownerId,
