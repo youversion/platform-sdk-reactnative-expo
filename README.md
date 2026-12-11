@@ -142,7 +142,7 @@ function CardScreen() {
 }
 ```
 
-`audioPlayback` adds an opt-in play/pause control. `audioBibleSelection` chooses a recording from the catalog. Wrap scrolling cards in `BibleCardAudioPlaybackScope` so playback continues when a card leaves the screen. This needs the `expo-audio` peer and config plugin.
+`audioPlayback` adds an opt-in play/pause control. `audioBibleSelection` chooses a recording from the catalog. Wrap a list of cards in `BibleCardAudioPlaybackScope` so they share one playback session; audio stops when the playing card unmounts or the scope unmounts. Off-screen rows that stay mounted (for example in a `ScrollView`) keep playing until pause, natural end, or another card starts. This needs the `expo-audio` peer and config plugin.
 
 See `BibleCard` in the [component reference](https://developers.youversion.com/sdks/react-native-expo/components) for its props.
 

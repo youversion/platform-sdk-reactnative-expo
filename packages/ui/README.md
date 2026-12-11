@@ -47,7 +47,7 @@ export default function App() {
 }
 ```
 
-`audioPlayback` shows a play/pause control once a timed recording exists for the passage. Pass `true` or an options object. `audioBibleSelection` picks and orders catalog recordings. Wrap a scrolling list of cards in `BibleCardAudioPlaybackScope` so audio keeps playing when a card scrolls offscreen. Add the `expo-audio` config plugin next to your other Expo plugins.
+`audioPlayback` shows a play/pause control once a timed recording exists for the passage. Pass `true` or an options object. `audioBibleSelection` picks and orders catalog recordings. Wrap a list of cards in `BibleCardAudioPlaybackScope` so they share one playback session; audio stops when the playing card unmounts or the scope unmounts. Off-screen rows that stay mounted keep playing until pause, natural end, or another card starts. Add the `expo-audio` config plugin next to your other Expo plugins.
 
 The UI `YouVersionProvider` forwards the same optional version filter lists as core (`permittedVersionIds`, `excludedVersionIds`, `permittedLanguageTags`). See the core package README for unset vs `[]`, exclusion wins, and native refuse behavior.
 

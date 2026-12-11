@@ -14,7 +14,7 @@ import {
 import { getTokens } from '../../theme'
 import { palette } from '../../theme/palette'
 import { BibleAudioPlayback } from '../bible-audio-playback'
-import { setSharedBibleAudioPlayback } from '../bible-audio-session'
+import { getSharedBibleAudioPlayback, setSharedBibleAudioPlayback } from '../bible-audio-session'
 import { BibleCard } from '../bible-card'
 import { BibleCardAudioPlaybackScope } from '../bible-card-audio-scope'
 import * as bibleCardMetadata from '../bible-card-metadata'
@@ -375,7 +375,7 @@ describe('BibleCard audio', () => {
     expect(screen.queryByTestId('bible-card-audio')).toBeNull()
   })
 
-  it('keeps playback when a scoped card unmounts', async () => {
+  it('keeps playback when a non-playing scoped card unmounts', async () => {
     function Scoped({ showSecond }: { showSecond: boolean }) {
       return (
         <BibleCardAudioPlaybackScope>
@@ -397,6 +397,25 @@ describe('BibleCard audio', () => {
     rerender(<Scoped showSecond={false} />)
     await act(async () => {})
     expect(screen.getByLabelText('Pause')).toBeTruthy()
+  })
+
+  it('stops playback when the playing scoped card unmounts', async () => {
+    function Scoped({ showPlaying }: { showPlaying: boolean }) {
+      return (
+        <BibleCardAudioPlaybackScope>
+          {showPlaying ? <BibleCard reference="JHN.1.1" versionId={111} audioPlayback /> : null}
+        </BibleCardAudioPlaybackScope>
+      )
+    }
+    const TestWrapper = wrapperWithAudio()
+    const { rerender } = render(<Scoped showPlaying />, { wrapper: TestWrapper })
+    const button = await screen.findByTestId('bible-card-audio')
+    fireEvent.press(button)
+    await act(async () => {})
+    expect(button.props.accessibilityLabel).toBe('Pause')
+    rerender(<Scoped showPlaying={false} />)
+    await act(async () => {})
+    expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('idle')
   })
 })
 

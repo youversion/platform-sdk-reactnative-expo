@@ -497,11 +497,9 @@ export function BibleCard({
   }, [audioEnabled, versionRefused, audioOwnerId])
   useEffect(() => {
     return () => {
-      if (audioScopeFromContext === null && audioLiveRef.current) {
-        getSharedBibleAudioPlayback().stopOwner(audioOwnerId)
-      }
+      getSharedBibleAudioPlayback().stopOwner(audioOwnerId)
     }
-  }, [audioOwnerId, audioScopeFromContext])
+  }, [audioOwnerId])
   const [isVersionPickerOpen, setIsVersionPickerOpen] = useState(false)
 
   // NativeSheet / BibleVersionPickerSheet are no-ops on web. Keep the consumer
