@@ -1,7 +1,8 @@
 name: Major Release Signoff Evaluation
 
-# Called only by major-release-signoff-gate.yml, so it always runs main's copy of this
-# file. The PR's head is read as data; nothing the PR authors decides what gets posted.
+# Called from major-release-signoff-gate.yml and from release.yml (Version Packages PR
+# only). Both run main's copy of this file. The PR's head is read as data; nothing the
+# PR authors decides what gets posted.
 on:
   workflow_call:
     inputs:

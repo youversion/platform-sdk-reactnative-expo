@@ -547,6 +547,18 @@ else
   fail "Release evaluates the Version Packages PR it just opened" \
     "the Version Packages PR would hang on major-release-signoff until close/reopen"
 fi
+if grep -q "if: needs.release.outputs.pull_request_number != ''" "$RELEASE"; then
+  pass "Release skips signoff evaluation when there is no Version Packages PR"
+else
+  fail "Release skips signoff evaluation when there is no Version Packages PR" \
+    "a publish run would call fromJSON on an empty pull request number"
+fi
+if ! grep -qE '^[[:space:]]+(head_sha|base_ref):' "$RELEASE"; then
+  pass "Release looks up the Version Packages PR head instead of posting on github.sha"
+else
+  fail "Release looks up the Version Packages PR head instead of posting on github.sha" \
+    "passing head_sha from Release would post the required check on the wrong commit"
+fi
 
 # The gate decides which PRs to evaluate from the API, never from the trigger run.
 run_resolve_case() {
