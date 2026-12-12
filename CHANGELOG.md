@@ -10,6 +10,14 @@ it affected.
 Generated from the per-package changelogs by `scripts/build-root-changelog.mjs`. Edit those,
 or the changeset, rather than this file.
 
+## 2.6.1
+
+### Patch Changes
+
+- _(@youversion/platform-react-native-expo-ui)_ a790206: Sync localization from platform-localization (86791d5): update 1 keys in en.
+
+- _(@youversion/platform-react-native-expo-ui)_ c97f187: Sync localization from platform-localization (f193780): update 2 keys in en.
+
 ## 2.6.0
 
 ### Minor Changes
