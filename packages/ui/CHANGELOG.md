@@ -1,5 +1,13 @@
 # @youversion/platform-react-native-expo-ui
 
+## 2.6.1
+
+### Patch Changes
+
+- a790206: Sync localization from platform-localization (86791d5): update 1 keys in en.
+- c97f187: Sync localization from platform-localization (f193780): update 2 keys in en.
+  - @youversion/platform-react-native-expo-core@2.6.1
+
 ## 2.6.0
 
 ### Minor Changes
