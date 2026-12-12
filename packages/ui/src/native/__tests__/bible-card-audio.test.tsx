@@ -428,18 +428,22 @@ describe('BibleCard audio', () => {
   })
 
   it('re-resolves when audioBibleSelection changes', async () => {
+    let resolveAnglicised: (
+      value: Awaited<ReturnType<UseAudioBiblesResult['getChapter']>>,
+    ) => void = () => {}
     const getChapter = jest.fn(async (id: string, bookId: string, chapterId: string) => {
-      const url =
-        id === 'anglicised'
-          ? 'https://example.test/anglicised.mp3'
-          : 'https://example.test/exact.mp3'
+      if (id === 'anglicised') {
+        return new Promise((resolve) => {
+          resolveAnglicised = resolve
+        })
+      }
       return {
         ok: true as const,
         value: {
           id: chapterId,
           passage_id: `${bookId}.${chapterId}`,
           duration_ms: 6000,
-          playback_sources: [{ format: 'mp3' as const, url }],
+          playback_sources: [{ format: 'mp3' as const, url: 'https://example.test/exact.mp3' }],
           timings: [{ passage_id: `${bookId}.${chapterId}.1`, start_ms: 0, end_ms: 3250 }],
         },
       }
@@ -485,8 +489,22 @@ describe('BibleCard audio', () => {
     await waitFor(() => {
       expect(getChapter).toHaveBeenCalledWith('anglicised', 'JHN', '1')
       expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('idle')
+      expect(screen.queryByTestId('bible-card-audio')).toBeNull()
     })
-    fireEvent.press(screen.getByTestId('bible-card-audio'))
+
+    await act(async () => {
+      resolveAnglicised({
+        ok: true,
+        value: {
+          id: '1',
+          passage_id: 'JHN.1',
+          duration_ms: 6000,
+          playback_sources: [{ format: 'mp3', url: 'https://example.test/anglicised.mp3' }],
+          timings: [{ passage_id: 'JHN.1.1', start_ms: 0, end_ms: 3250 }],
+        },
+      })
+    })
+    fireEvent.press(await screen.findByTestId('bible-card-audio'))
     await act(async () => {})
     expect(transport.url).toBe('https://example.test/anglicised.mp3')
   })

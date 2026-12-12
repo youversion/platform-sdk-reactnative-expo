@@ -241,7 +241,7 @@ function useResolvedClip(
   useEffect(() => {
     setClip(null)
     getSharedBibleAudioPlayback().stopOwner(ownerId)
-  }, [passageKey, appKey, apiHost, installationId, ownerId])
+  }, [passageKey, appKey, apiHost, installationId, ownerId, recordingKey])
 
   useEffect(() => {
     if (Platform.OS === 'web') {
