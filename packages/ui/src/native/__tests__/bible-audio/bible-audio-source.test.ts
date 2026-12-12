@@ -6,6 +6,10 @@ import type {
 
 import {
   clearBibleAudioCatalogCache,
+  loadCachedAudioBiblePage,
+  loadCachedAudioChapter,
+  MAX_CACHED_AUDIO_CHAPTERS,
+  MAX_CACHED_AUDIO_PAGES,
   type AudioCatalogSource,
 } from '../../bible-audio-catalog-cache'
 import {
@@ -247,6 +251,74 @@ describe('catalog clip helpers', () => {
     )
     expect(api.listCalls).toHaveLength(listCalls)
     expect(clip?.url).toBe('https://example.test/exact.mp3')
+  })
+})
+
+describe('bible audio catalog cache bounds', () => {
+  it('evicts the oldest chapter when the cache is full', async () => {
+    const getChapter = jest.fn(async (audioBibleId: string, bookId: string, chapterId: string) => ({
+      ok: true as const,
+      value: {
+        id: chapterId,
+        passage_id: `${bookId}.${chapterId}`,
+        duration_ms: 1000,
+        playback_sources: [{ format: 'mp3' as const, url: `https://example.test/${audioBibleId}.mp3` }],
+        timings: [{ passage_id: `${bookId}.${chapterId}.1`, start_ms: 0, end_ms: 500 }],
+      },
+    }))
+
+    await loadCachedAudioChapter(testSource, getChapter, 'rec-0', 'GEN', '1')
+    for (let index = 1; index <= MAX_CACHED_AUDIO_CHAPTERS; index += 1) {
+      await loadCachedAudioChapter(testSource, getChapter, `rec-${index}`, 'GEN', '1')
+    }
+    expect(getChapter).toHaveBeenCalledTimes(MAX_CACHED_AUDIO_CHAPTERS + 1)
+
+    await loadCachedAudioChapter(testSource, getChapter, 'rec-0', 'GEN', '1')
+    expect(getChapter).toHaveBeenCalledTimes(MAX_CACHED_AUDIO_CHAPTERS + 2)
+  })
+
+  it('evicts the oldest catalog page when the cache is full', async () => {
+    const list = jest.fn(async (options?: { bible_id?: number }) => ({
+      ok: true as const,
+      value: {
+        data: [recording(`bible-${options?.bible_id ?? 0}`, options?.bible_id ?? 0)],
+        next_page_token: null,
+        total_size: 1,
+      },
+    }))
+
+    await loadCachedAudioBiblePage(testSource, list, 0, 99, undefined)
+    for (let bibleId = 1; bibleId <= MAX_CACHED_AUDIO_PAGES; bibleId += 1) {
+      await loadCachedAudioBiblePage(testSource, list, bibleId, 99, undefined)
+    }
+    expect(list).toHaveBeenCalledTimes(MAX_CACHED_AUDIO_PAGES + 1)
+
+    await loadCachedAudioBiblePage(testSource, list, 0, 99, undefined)
+    expect(list).toHaveBeenCalledTimes(MAX_CACHED_AUDIO_PAGES + 2)
+  })
+
+  it('keeps a recently reused chapter ahead of newer unused ones', async () => {
+    const getChapter = jest.fn(async (audioBibleId: string, bookId: string, chapterId: string) => ({
+      ok: true as const,
+      value: {
+        id: chapterId,
+        passage_id: `${bookId}.${chapterId}`,
+        duration_ms: 1000,
+        playback_sources: [{ format: 'mp3' as const, url: `https://example.test/${audioBibleId}.mp3` }],
+        timings: [{ passage_id: `${bookId}.${chapterId}.1`, start_ms: 0, end_ms: 500 }],
+      },
+    }))
+
+    await loadCachedAudioChapter(testSource, getChapter, 'keep', 'GEN', '1')
+    for (let index = 1; index < MAX_CACHED_AUDIO_CHAPTERS; index += 1) {
+      await loadCachedAudioChapter(testSource, getChapter, `fill-${index}`, 'GEN', '1')
+    }
+    await loadCachedAudioChapter(testSource, getChapter, 'keep', 'GEN', '1')
+    await loadCachedAudioChapter(testSource, getChapter, 'new', 'GEN', '1')
+    const callsBefore = getChapter.mock.calls.length
+
+    await loadCachedAudioChapter(testSource, getChapter, 'keep', 'GEN', '1')
+    expect(getChapter).toHaveBeenCalledTimes(callsBefore)
   })
 })
 

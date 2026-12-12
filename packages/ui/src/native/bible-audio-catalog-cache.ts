@@ -12,6 +12,11 @@ export type AudioCatalogSource = {
   installationId: string
 }
 
+/** Caps catalog page entries so browsing versions cannot grow the map without bound. */
+export const MAX_CACHED_AUDIO_PAGES = 32
+/** Caps chapter timing/source entries so browsing passages cannot grow the map without bound. */
+export const MAX_CACHED_AUDIO_CHAPTERS = 64
+
 type Generation<Value> = {
   epoch: number
   values: Map<string, Promise<Value>>
@@ -30,14 +35,31 @@ function valuesFor<Value>(store: Generation<Value>): Map<string, Promise<Value>>
   return store.values
 }
 
+function promote<Value>(store: Map<string, Promise<Value>>, key: string, value: Promise<Value>): void {
+  store.delete(key)
+  store.set(key, value)
+}
+
+function trimOldest<Value>(store: Map<string, Promise<Value>>, maxEntries: number): void {
+  while (store.size > maxEntries) {
+    const oldest = store.keys().next().value
+    if (oldest === undefined) {
+      return
+    }
+    store.delete(oldest)
+  }
+}
+
 function remember<Value>(
   store: Map<string, Promise<Value>>,
   key: string,
   load: () => Promise<Value>,
   failed: (value: Value) => boolean,
+  maxEntries: number,
 ): Promise<Value> {
   const cached = store.get(key)
   if (cached !== undefined) {
+    promote(store, key, cached)
     return cached
   }
 
@@ -55,6 +77,7 @@ function remember<Value>(
       throw error
     })
   store.set(key, stored)
+  trimOldest(store, maxEntries)
   return stored
 }
 
@@ -76,6 +99,7 @@ export function loadCachedAudioBiblePage(
     key,
     () => list({ bible_id: bibleId, page_size: pageSize, page_token: pageToken }),
     (value) => !value.ok,
+    MAX_CACHED_AUDIO_PAGES,
   )
 }
 
@@ -93,6 +117,7 @@ export function loadCachedAudioChapter(
     key,
     () => getChapter(audioBibleId, bookId, chapterId),
     (value) => !value.ok,
+    MAX_CACHED_AUDIO_CHAPTERS,
   )
 }
 
