@@ -428,12 +428,12 @@ describe('BibleCard audio', () => {
   })
 
   it('keeps playing when a later catalog page arrives for the same recording', async () => {
-    let resolveSecondPage: (value: Awaited<ReturnType<UseAudioBiblesResult['list']>>) => void =
-      () => {}
+    type ListResult = Awaited<ReturnType<UseAudioBiblesResult['list']>>
+    let resolveSecondPage: (value: ListResult) => void = () => {}
     const audio = playableAudioBibles({
-      list: jest.fn(async (options) => {
+      list: jest.fn(async (options): Promise<ListResult> => {
         if (options?.page_token != null) {
-          return new Promise((resolve) => {
+          return new Promise<ListResult>((resolve) => {
             resolveSecondPage = resolve
           })
         }
@@ -477,12 +477,11 @@ describe('BibleCard audio', () => {
   })
 
   it('re-resolves when audioBibleSelection changes', async () => {
-    let resolveAnglicised: (
-      value: Awaited<ReturnType<UseAudioBiblesResult['getChapter']>>,
-    ) => void = () => {}
-    const getChapter = jest.fn(async (id: string, bookId: string, chapterId: string) => {
+    type ChapterResult = Awaited<ReturnType<UseAudioBiblesResult['getChapter']>>
+    let resolveAnglicised: (value: ChapterResult) => void = () => {}
+    const getChapter: UseAudioBiblesResult['getChapter'] = async (id, bookId, chapterId) => {
       if (id === 'anglicised') {
-        return new Promise((resolve) => {
+        return new Promise<ChapterResult>((resolve) => {
           resolveAnglicised = resolve
         })
       }
@@ -496,7 +495,8 @@ describe('BibleCard audio', () => {
           timings: [{ passage_id: `${bookId}.${chapterId}.1`, start_ms: 0, end_ms: 3250 }],
         },
       }
-    })
+    }
+    const getChapterMock = jest.fn(getChapter)
     const audio = playableAudioBibles({
       list: async () => ({
         ok: true,
@@ -506,7 +506,7 @@ describe('BibleCard audio', () => {
           total_size: 2,
         },
       }),
-      getChapter,
+      getChapter: getChapterMock,
     })
     const TestWrapper = wrapperWithAudio('light', audio)
     const { rerender } = render(
@@ -536,7 +536,7 @@ describe('BibleCard audio', () => {
       />,
     )
     await waitFor(() => {
-      expect(getChapter).toHaveBeenCalledWith('anglicised', 'JHN', '1')
+      expect(getChapterMock).toHaveBeenCalledWith('anglicised', 'JHN', '1')
       expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('idle')
       expect(screen.queryByTestId('bible-card-audio')).toBeNull()
     })
