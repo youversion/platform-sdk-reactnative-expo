@@ -89,6 +89,23 @@ export function recordingKeyFromCatalog(
     .join(',')
 }
 
+/** First timed recording the selection would try. Catalog growth that keeps this id must not stop playback. */
+export function preferredRecordingIdFromCatalog(
+  passage: AudioBiblePassage,
+  catalog: readonly AudioBible[],
+  selection: AudioBibleSelection,
+): string | null {
+  if (passage.verseStart < 1) {
+    return null
+  }
+  for (const recording of selection(passage, catalog)) {
+    if (recording.has_timings) {
+      return recording.id
+    }
+  }
+  return null
+}
+
 export async function resolvePlayableClipFromCatalog(
   api: AudioBiblesClipApi,
   source: AudioCatalogSource,

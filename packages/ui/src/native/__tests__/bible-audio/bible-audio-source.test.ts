@@ -14,6 +14,7 @@ import {
 } from '../../bible-audio-catalog-cache'
 import {
   loadVersionCatalog,
+  preferredRecordingIdFromCatalog,
   recordingKeyFromCatalog,
   resolvePlayableClip,
   resolvePlayableClipFromCatalog,
@@ -232,6 +233,23 @@ describe('catalog clip helpers', () => {
       ),
     ).toBe('preferred')
     expect(recordingKeyFromCatalog(versePassage(333), catalog, () => [])).toBe('')
+  })
+
+  it('names the first timed recording the selection would try', () => {
+    const catalog = [
+      recording('untimed', 333),
+      recording('first', 333),
+      recording('preferred', 333),
+    ]
+    expect(
+      preferredRecordingIdFromCatalog(versePassage(333), catalog, (_passage, recordings) => recordings),
+    ).toBe('first')
+    expect(
+      preferredRecordingIdFromCatalog(versePassage(333), catalog, (_passage, recordings) =>
+        recordings.filter((entry) => entry.id === 'preferred'),
+      ),
+    ).toBe('preferred')
+    expect(preferredRecordingIdFromCatalog(versePassage(333), catalog, () => [])).toBeNull()
   })
 
   it('resolves a clip from a loaded catalog without listing again', async () => {

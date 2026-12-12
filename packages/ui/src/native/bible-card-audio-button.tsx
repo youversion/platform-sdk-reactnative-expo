@@ -25,6 +25,7 @@ import {
 import type { AudioCatalogSource } from './bible-audio-catalog-cache'
 import {
   loadVersionCatalog,
+  preferredRecordingIdFromCatalog,
   recordingKeyFromCatalog,
   resolvePlayableClip,
   resolvePlayableClipFromCatalog,
@@ -237,11 +238,16 @@ function useResolvedClip(
     recordings === null || selection === undefined
       ? null
       : recordingKeyFromCatalog(passage, recordings, selection)
+  const preferredRecordingId =
+    recordings === null || selection === undefined
+      ? null
+      : preferredRecordingIdFromCatalog(passage, recordings, selection)
 
+  // Clear when the first timed selection changes — not when later catalog pages only append ids.
   useEffect(() => {
     setClip(null)
     getSharedBibleAudioPlayback().stopOwner(ownerId)
-  }, [passageKey, appKey, apiHost, installationId, ownerId, recordingKey])
+  }, [passageKey, appKey, apiHost, installationId, ownerId, preferredRecordingId])
 
   useEffect(() => {
     if (Platform.OS === 'web') {
