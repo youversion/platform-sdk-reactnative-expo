@@ -1,6 +1,10 @@
 import { act, render, renderHook, waitFor } from '@testing-library/react-native'
-import { mmkvStorage } from '@youversion/platform-react-native-expo-core'
+import {
+  YouVersionProvider as CoreYouVersionProvider,
+  mmkvStorage,
+} from '@youversion/platform-react-native-expo-core'
 
+import { defaultHookOverrides } from '../../test-utils/default-hook-overrides'
 import { youVersionProviderWrapper as wrapper } from '../../test-utils/youversion-provider-wrapper'
 import {
   clearBibleVersionAbbreviationCache,
@@ -649,6 +653,54 @@ describe('useBibleVersionAbbreviation', () => {
     rerender(<Fixture show={false} />)
     abbreviation = 'NEW'
     rerender(<Fixture show />)
+    await waitFor(() => {
+      expect(shownAbbreviation).toBe('NEW')
+    })
+    expect(versionCalls).toBe(2)
+  })
+
+  it('loads again when the provider API host changes', async () => {
+    let abbreviation = 'OLD'
+    let versionCalls = 0
+    fetchMock.mockImplementation((input: RequestInfo | URL) => {
+      const url = urlFromFetchInput(input)
+      if (isVersionUrl(url) && url.includes('/111')) {
+        versionCalls += 1
+        return Promise.resolve(
+          new Response(JSON.stringify({ abbreviation, language_tag: 'en' }), {
+            status: 200,
+            headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+          }),
+        )
+      }
+      if (url.includes('/v1/fonts/')) {
+        return fontResponse()
+      }
+      return Promise.reject(new Error(`unexpected fetch in UI tests: ${url}`))
+    })
+
+    let shownAbbreviation: string | null = null
+    function Lookup() {
+      const value = useBibleVersionAbbreviation(111)
+      shownAbbreviation = value.abbreviation
+      return null
+    }
+    function Host({ apiHost }: { apiHost: string }) {
+      return (
+        <CoreYouVersionProvider appKey="test-key" apiHost={apiHost} hookOverrides={defaultHookOverrides}>
+          <Lookup />
+        </CoreYouVersionProvider>
+      )
+    }
+
+    const { rerender } = render(<Host apiHost="api-old.test" />)
+    await waitFor(() => {
+      expect(shownAbbreviation).toBe('OLD')
+    })
+    expect(versionCalls).toBe(1)
+
+    abbreviation = 'NEW'
+    rerender(<Host apiHost="api-new.test" />)
     await waitFor(() => {
       expect(shownAbbreviation).toBe('NEW')
     })

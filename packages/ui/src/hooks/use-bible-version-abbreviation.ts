@@ -95,6 +95,7 @@ export function useBibleVersionAbbreviation(
   const { fetchBibleContent } = useYouVersion()
   // Settled names stay on this mount. A later mount asks Core, which applies Cache-Control.
   const settledByVersion = useRef(new Map<number, VersionMeta>())
+  const settledForFetch = useRef(fetchBibleContent)
   const [versionIdForState, setVersionIdForState] = useState(versionId)
   // One version's short name and language move together: a mix of two versions would hand the
   // consumer this version's name with the last one's language.
@@ -112,6 +113,14 @@ export function useBibleVersionAbbreviation(
     setSettled(false)
     setAttempt((n) => n + 1)
   }, [fetchBibleContent, versionId])
+
+  if (settledForFetch.current !== fetchBibleContent) {
+    settledForFetch.current = fetchBibleContent
+    settledByVersion.current.clear()
+    setMeta(null)
+    setSettled(false)
+    setErrorOwned(null)
+  }
 
   if (versionIdForState !== versionId) {
     setVersionIdForState(versionId)
