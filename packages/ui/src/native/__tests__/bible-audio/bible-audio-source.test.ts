@@ -57,15 +57,41 @@ describe('resolvePlayableClip', () => {
       catalogs.push(recordings.map((recording) => recording.id))
       return recordings.filter((recording) => recording.id === 'preferred')
     })
-    expect(catalogs).toEqual([
-      ['first', 'untimed'],
-      ['first', 'untimed', 'preferred'],
-    ])
+    expect(catalogs).toEqual([['first', 'untimed', 'preferred']])
     expect(api.listCalls).toHaveLength(2)
     expect(clip?.url).toBe('https://example.test/preferred.mp3')
   })
 
-  it('stops catalog pagination once selection yields a playable clip', async () => {
+  it('loads later pages before choosing a narrator that was already on page one', async () => {
+    const api = fakeApi()
+    const catalogs: string[][] = []
+    const clip = await resolvePlayableClip(api, testSource, versePassage(333), (_passage, recordings) => {
+      catalogs.push(recordings.map((recording) => recording.id))
+      return recordings.filter((recording) => recording.id === 'first')
+    })
+    expect(catalogs).toEqual([['first', 'untimed', 'preferred']])
+    expect(api.listCalls).toHaveLength(2)
+    expect(clip?.url).toBe('https://example.test/first.mp3')
+  })
+
+  it('does not choose a narrator when a later catalog page fails', async () => {
+    const api = fakeApi()
+    const originalList = api.list.bind(api)
+    api.list = async (options) => {
+      if (options?.page_token === 'page+2/=') {
+        return fail('transient', 500)
+      }
+      return originalList(options)
+    }
+    const selector = jest.fn((_passage: AudioBiblePassage, recordings: readonly AudioBible[]) => {
+      return recordings
+    })
+    const clip = await resolvePlayableClip(api, testSource, versePassage(111), selector)
+    expect(clip).toBeNull()
+    expect(selector).not.toHaveBeenCalled()
+  })
+
+  it('resolves a one-page selection from that page', async () => {
     const api = fakeApi()
     const clip = await resolvePlayableClip(api, testSource, versePassage(222), (_passage, recordings) =>
       recordings.filter((recording) => recording.id === 'exact'),
@@ -199,7 +225,7 @@ describe('catalog clip helpers', () => {
     expect(api.listCalls).toHaveLength(2)
   })
 
-  it('keeps earlier pages when a later page fails', async () => {
+  it('does not publish a partial catalog when a later page fails', async () => {
     const api = fakeApi()
     const originalList = api.list.bind(api)
     api.list = async (options) => {
@@ -212,14 +238,25 @@ describe('catalog clip helpers', () => {
     const catalog = await loadVersionCatalog(api, testSource, versePassage(111), undefined, (loaded) => {
       pages.push(loaded.map((entry) => entry.id))
     })
-    expect(pages).toEqual([['missing', 'combined', 'invalid', 'untimed', 'unavailable']])
-    expect(catalog?.map((entry) => entry.id)).toEqual([
-      'missing',
-      'combined',
-      'invalid',
-      'untimed',
-      'unavailable',
-    ])
+    expect(pages).toEqual([])
+    expect(catalog).toBeNull()
+  })
+
+  it('does not publish a catalog when a page token repeats', async () => {
+    const api = fakeApi()
+    api.list = async (options) => {
+      api.listCalls.push(options)
+      if (options?.page_token === 'again') {
+        return page(['preferred'], 'again', 333)
+      }
+      return page(['first'], 'again', 333)
+    }
+    const pages: string[][] = []
+    const catalog = await loadVersionCatalog(api, testSource, versePassage(333), undefined, (loaded) => {
+      pages.push(loaded.map((entry) => entry.id))
+    })
+    expect(pages).toEqual([])
+    expect(catalog).toBeNull()
   })
 
   it('joins selected recording ids', () => {

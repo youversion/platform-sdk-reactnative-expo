@@ -30,10 +30,16 @@ export async function resolvePlayableClip(
   if (passage.verseStart < 1) {
     return null
   }
+  if (selection !== undefined) {
+    const catalog = await loadVersionCatalog(api, source, passage, signal)
+    if (catalog === null || signal?.aborted) {
+      return null
+    }
+    return playableClipFromSelection(api, source, passage, selection, catalog, signal)
+  }
+
   let nextPageToken: string | undefined
   const usedPageTokens = new Set<string>()
-  const catalog: AudioBible[] = []
-  const hasSelection = selection !== undefined
 
   do {
     if (signal?.aborted) {
@@ -55,17 +61,9 @@ export async function resolvePlayableClip(
     const entries = page.value.data.filter((recording) =>
       recording.bible_ids.includes(passage.versionId),
     )
-    if (!hasSelection) {
-      const clip = await playableClip(api, source, passage, entries, signal)
-      if (clip !== null) {
-        return clip
-      }
-    } else {
-      catalog.push(...entries)
-      const clip = await playableClipFromSelection(api, source, passage, selection, catalog, signal)
-      if (clip !== null) {
-        return clip
-      }
+    const clip = await playableClip(api, source, passage, entries, signal)
+    if (clip !== null) {
+      return clip
     }
     const token = page.value.next_page_token
     nextPageToken = token == null || token === '' ? undefined : token
@@ -147,22 +145,25 @@ export async function loadVersionCatalog(
       return null
     }
     if (!page.ok) {
-      return catalog.length > 0 ? catalog : null
+      return null
     }
     catalog.push(
       ...page.value.data.filter((recording) => recording.bible_ids.includes(passage.versionId)),
     )
-    onProgress?.(catalog)
     const token = page.value.next_page_token
     nextPageToken = token == null || token === '' ? undefined : token
     if (nextPageToken !== undefined) {
       if (usedPageTokens.has(nextPageToken)) {
-        return catalog.length > 0 ? catalog : null
+        return null
       }
       usedPageTokens.add(nextPageToken)
     }
   } while (nextPageToken !== undefined)
 
+  if (signal?.aborted) {
+    return null
+  }
+  onProgress?.(catalog)
   return catalog
 }
 
