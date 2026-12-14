@@ -95,6 +95,7 @@ describe('resolvePlayableClip', () => {
         ),
       )
       expect(clip?.url).toBe('https://example.test/exact.mp3')
+      expect(clip?.recordingId).toBe('exact')
     },
   )
 

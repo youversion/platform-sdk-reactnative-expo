@@ -12,6 +12,10 @@ import {
 import { clipForPassage, type AudioTimingCue } from './bible-audio-clip'
 import type { AudioBiblePassage, AudioBibleSelection, BibleAudioClip } from './bible-audio-types'
 
+export type ResolvedAudioClip = BibleAudioClip & {
+  recordingId: string
+}
+
 const CATALOG_PAGE_SIZE = 99
 
 export type AudioBiblesClipApi = Pick<UseAudioBiblesResult, 'list' | 'getChapter'>
@@ -22,7 +26,7 @@ export async function resolvePlayableClip(
   passage: AudioBiblePassage,
   selection?: AudioBibleSelection,
   signal?: AbortSignal,
-): Promise<BibleAudioClip | null> {
+): Promise<ResolvedAudioClip | null> {
   if (passage.verseStart < 1) {
     return null
   }
@@ -113,7 +117,7 @@ export async function resolvePlayableClipFromCatalog(
   catalog: readonly AudioBible[],
   selection: AudioBibleSelection,
   signal?: AbortSignal,
-): Promise<BibleAudioClip | null> {
+): Promise<ResolvedAudioClip | null> {
   return playableClipFromSelection(api, source, passage, selection, catalog, signal)
 }
 
@@ -169,7 +173,7 @@ async function playableClipFromSelection(
   selection: AudioBibleSelection,
   catalog: readonly AudioBible[],
   signal: AbortSignal | undefined,
-): Promise<BibleAudioClip | null> {
+): Promise<ResolvedAudioClip | null> {
   if (signal?.aborted) {
     return null
   }
@@ -197,7 +201,7 @@ async function playableClip(
   passage: AudioBiblePassage,
   entries: readonly AudioBible[],
   signal: AbortSignal | undefined,
-): Promise<BibleAudioClip | null> {
+): Promise<ResolvedAudioClip | null> {
   for (const entry of entries) {
     if (!entry.has_timings) {
       continue
@@ -214,7 +218,7 @@ async function playableClip(
     }
     const clip = clipForPassage(passage, recording.url, recording.cues)
     if (clip !== null) {
-      return clip
+      return { ...clip, recordingId: entry.id }
     }
   }
   return null

@@ -30,6 +30,7 @@ import {
   resolvePlayableClip,
   resolvePlayableClipFromCatalog,
   type AudioBiblesClipApi,
+  type ResolvedAudioClip,
 } from './bible-audio-source'
 import { getSharedBibleAudioPlayback } from './bible-audio-session'
 import {
@@ -206,9 +207,10 @@ function useResolvedClip(
   selection: AudioBibleSelection | undefined,
   ownerId: string,
 ): BibleAudioClip | null {
-  const [clip, setClip] = useState<BibleAudioClip | null>(null)
-  const clipRef = useRef<BibleAudioClip | null>(null)
+  const [clip, setClip] = useState<ResolvedAudioClip | null>(null)
+  const clipRef = useRef<ResolvedAudioClip | null>(null)
   clipRef.current = clip
+  const resolvedRecordingIdRef = useRef<string | null>(null)
   const selectionRef = useRef(selection)
   selectionRef.current = selection
   const apiRef = useRef(api)
@@ -245,9 +247,41 @@ function useResolvedClip(
 
   // Clear when the first timed selection changes — not when later catalog pages only append ids.
   useEffect(() => {
+    resolvedRecordingIdRef.current = null
     setClip(null)
     getSharedBibleAudioPlayback().stopOwner(ownerId)
   }, [passageKey, appKey, apiHost, installationId, ownerId, preferredRecordingId])
+
+  // A fallback can keep playing while the first timed id stays put. Stop it when that recording is excluded.
+  useEffect(() => {
+    const resolvedId = resolvedRecordingIdRef.current
+    const loadedCatalog = catalogRef.current
+    const activeSelection = selectionRef.current
+    if (resolvedId === null || loadedCatalog === null || activeSelection === undefined) {
+      return
+    }
+    const current: AudioBiblePassage = {
+      reference,
+      versionId,
+      bookId,
+      chapter,
+      verseStart,
+      verseEnd,
+    }
+    let stillAllowed = false
+    for (const recording of activeSelection(current, loadedCatalog)) {
+      if (recording.id === resolvedId) {
+        stillAllowed = true
+        break
+      }
+    }
+    if (stillAllowed) {
+      return
+    }
+    resolvedRecordingIdRef.current = null
+    setClip(null)
+    getSharedBibleAudioPlayback().stopOwner(ownerId)
+  }, [recordingKey, ownerId, reference, versionId, bookId, chapter, verseStart, verseEnd])
 
   useEffect(() => {
     if (Platform.OS === 'web') {
@@ -270,7 +304,10 @@ function useResolvedClip(
           if (controller.signal.aborted) {
             return
           }
-          applyResolvedClip(clipRef.current, resolved, ownerId, setClip)
+          applyResolvedClip(clipRef.current, resolved, ownerId, (next) => {
+            resolvedRecordingIdRef.current = next?.recordingId ?? null
+            setClip(next)
+          })
         },
       )
       return () => {
@@ -341,7 +378,10 @@ function useResolvedClip(
       if (controller.signal.aborted) {
         return
       }
-      applyResolvedClip(clipRef.current, resolved, ownerId, setClip)
+      applyResolvedClip(clipRef.current, resolved, ownerId, (next) => {
+        resolvedRecordingIdRef.current = next?.recordingId ?? null
+        setClip(next)
+      })
     })
     return () => {
       controller.abort()
@@ -366,9 +406,9 @@ function useResolvedClip(
 
 function applyResolvedClip(
   previousClip: BibleAudioClip | null,
-  resolved: BibleAudioClip | null,
+  resolved: ResolvedAudioClip | null,
   ownerId: string,
-  setClip: (clip: BibleAudioClip | null) => void,
+  setClip: (clip: ResolvedAudioClip | null) => void,
 ): void {
   if (previousClip !== null && (resolved === null || !clipsEqual(previousClip, resolved))) {
     getSharedBibleAudioPlayback().stopOwner(ownerId)

@@ -476,6 +476,152 @@ describe('BibleCard audio', () => {
     expect(screen.getByLabelText(audioPauseLabel)).toBeTruthy()
   })
 
+  it('stops an excluded fallback while the replacement chapter is still loading', async () => {
+    type ChapterResult = Awaited<ReturnType<UseAudioBiblesResult['getChapter']>>
+    let resolveReplacement: (value: ChapterResult) => void = () => {}
+    const playableChapter = (url: string): ChapterResult => ({
+      ok: true,
+      value: {
+        id: '1',
+        passage_id: 'JHN.1',
+        duration_ms: 6000,
+        playback_sources: [{ format: 'mp3', url }],
+        timings: [{ passage_id: 'JHN.1.1', start_ms: 0, end_ms: 3250 }],
+      },
+    })
+    const getChapter = jest.fn(
+      async (id: string, _bookId: string, _chapterId: string): Promise<ChapterResult> => {
+        if (id === 'narrator-a') {
+          return { ok: true, value: null }
+        }
+        if (id === 'narrator-c') {
+          return new Promise<ChapterResult>((resolve) => {
+            resolveReplacement = resolve
+          })
+        }
+        return playableChapter('https://example.test/narrator-b.mp3')
+      },
+    )
+    const audio = playableAudioBibles({
+      list: async () => ({
+        ok: true,
+        value: {
+          data: [
+            recording('narrator-a', 111),
+            recording('narrator-b', 111),
+            recording('narrator-c', 111),
+          ],
+          next_page_token: null,
+          total_size: 3,
+        },
+      }),
+      getChapter,
+    })
+    const TestWrapper = wrapperWithAudio('light', audio)
+    const { rerender } = render(
+      <BibleCard
+        reference="JHN.1.1"
+        versionId={111}
+        audioPlayback
+        audioBibleSelection={(_passage, recordings) =>
+          recordings.filter((entry) => entry.id === 'narrator-a' || entry.id === 'narrator-b')
+        }
+      />,
+      { wrapper: TestWrapper },
+    )
+    fireEvent.press(await screen.findByTestId('bible-card-audio'))
+    await act(async () => {})
+    expect(transport.url).toBe('https://example.test/narrator-b.mp3')
+    expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('playing')
+
+    rerender(
+      <BibleCard
+        reference="JHN.1.1"
+        versionId={111}
+        audioPlayback
+        audioBibleSelection={(_passage, recordings) =>
+          recordings.filter((entry) => entry.id === 'narrator-a' || entry.id === 'narrator-c')
+        }
+      />,
+    )
+    await waitFor(() => {
+      expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('idle')
+      expect(screen.queryByTestId('bible-card-audio')).toBeNull()
+    })
+    expect(getChapter).toHaveBeenCalledWith('narrator-c', 'JHN', '1')
+    expect(screen.queryByTestId('bible-card-audio')).toBeNull()
+
+    await act(async () => {
+      resolveReplacement(playableChapter('https://example.test/narrator-c.mp3'))
+    })
+    expect(await screen.findByTestId('bible-card-audio')).toBeTruthy()
+  })
+
+  it('keeps a fallback playing when a later page only adds recordings', async () => {
+    type ListResult = Awaited<ReturnType<UseAudioBiblesResult['list']>>
+    let resolveSecondPage: (value: ListResult) => void = () => {}
+    const audio = playableAudioBibles({
+      list: jest.fn(async (options): Promise<ListResult> => {
+        if (options?.page_token != null) {
+          return new Promise<ListResult>((resolve) => {
+            resolveSecondPage = resolve
+          })
+        }
+        return {
+          ok: true,
+          value: {
+            data: [recording('narrator-a', 111), recording('narrator-b', 111)],
+            next_page_token: 'page-2',
+            total_size: 3,
+          },
+        }
+      }),
+      getChapter: async (id, bookId, chapterId) => {
+        if (id === 'narrator-a') {
+          return { ok: true, value: null }
+        }
+        return {
+          ok: true,
+          value: {
+            id: chapterId,
+            passage_id: `${bookId}.${chapterId}`,
+            duration_ms: 6000,
+            playback_sources: [{ format: 'mp3', url: 'https://example.test/narrator-b.mp3' }],
+            timings: [{ passage_id: `${bookId}.${chapterId}.1`, start_ms: 0, end_ms: 3250 }],
+          },
+        }
+      },
+    })
+    await renderCard(
+      <BibleCard
+        reference="JHN.1.1"
+        versionId={111}
+        audioPlayback
+        audioBibleSelection={(_passage, recordings) => recordings}
+      />,
+      'light',
+      audio,
+    )
+    fireEvent.press(await screen.findByTestId('bible-card-audio'))
+    await act(async () => {})
+    expect(transport.url).toBe('https://example.test/narrator-b.mp3')
+    expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('playing')
+
+    await act(async () => {
+      resolveSecondPage({
+        ok: true,
+        value: {
+          data: [recording('narrator-d', 111)],
+          next_page_token: null,
+          total_size: 3,
+        },
+      })
+    })
+    await act(async () => {})
+    expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('playing')
+    expect(screen.getByLabelText(audioPauseLabel)).toBeTruthy()
+  })
+
   it('re-resolves when audioBibleSelection changes', async () => {
     type ChapterResult = Awaited<ReturnType<UseAudioBiblesResult['getChapter']>>
     let resolveAnglicised: (value: ChapterResult) => void = () => {}
