@@ -7,15 +7,17 @@ const packageRoot = resolve(__dirname, '../..')
 
 describe('bible audio clip bounds native module', () => {
   it('imports PlayerMessage from Media3 ExoPlayer', () => {
-    const source = readFileSync(
-      join(
-        packageRoot,
-        'android/src/main/java/expo/modules/bibleaudioclipbounds/BibleAudioClipBoundsModule.kt',
-      ),
-      'utf8',
-    )
+    const source = androidModuleSource()
     expect(source).toContain('import androidx.media3.exoplayer.PlayerMessage')
     expect(source.includes('import androidx.media3.common.PlayerMessage')).toBe(false)
+  })
+
+  it('sets up clip-end messages on the player application thread', () => {
+    const source = androidModuleSource()
+    expect(source).toContain('runOnPlayerThread')
+    expect(source).toContain('exoPlayer.applicationLooper')
+    expect(source).toContain('Handler(looper).post')
+    expect(source).toContain('done.await()')
   })
 
   it('ships an iOS podspec that compiles the Swift module', () => {
@@ -31,3 +33,13 @@ describe('bible audio clip bounds native module', () => {
     expect(readdirSync(iosDir)).toContain('BibleAudioClipBoundsModule.swift')
   })
 })
+
+function androidModuleSource(): string {
+  return readFileSync(
+    join(
+      packageRoot,
+      'android/src/main/java/expo/modules/bibleaudioclipbounds/BibleAudioClipBoundsModule.kt',
+    ),
+    'utf8',
+  )
+}
