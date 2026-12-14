@@ -5,6 +5,7 @@ import {
   type AudioStatus,
 } from 'expo-audio'
 
+import { loadNativeClipBounds, type NativeClipBounds } from './bible-audio-clip-bounds'
 import type { AudioTransport, AudioTransportListener } from './bible-audio-types'
 
 const END_TIME_TOLERANCE = 0.02
@@ -40,7 +41,9 @@ function createLoadGate(): LoadGate {
   }
 }
 
-export function createExpoAudioTransport(): AudioTransport {
+export function createExpoAudioTransport(
+  bounds: NativeClipBounds | null = loadNativeClipBounds(),
+): AudioTransport {
   let player: AudioPlayer | null = null
   let loadEpoch = 0
   let clipEnd = 0
@@ -100,6 +103,7 @@ export function createExpoAudioTransport(): AudioTransport {
       settlePending = gate.settle
       let seeking = false
       let disposed = false
+      let clipEndArmed = false
 
       const next = createAudioPlayer(
         { uri: url },
@@ -136,6 +140,10 @@ export function createExpoAudioTransport(): AudioTransport {
         }
         disposed = true
         subscription.remove()
+        if (clipEndArmed) {
+          clipEndArmed = false
+          bounds?.clearClipEnd(next)
+        }
         next.pause()
         next.remove()
         if (player === next) {
@@ -200,6 +208,20 @@ export function createExpoAudioTransport(): AudioTransport {
           finishPending()
           dispose()
           return
+        }
+        if (bounds !== null) {
+          clipEndArmed = true
+          try {
+            // The player stops here even when JavaScript is busy and status updates arrive late.
+            bounds.setClipEnd(next, endSeconds)
+          } catch {
+            if (epoch === loadEpoch) {
+              notifyFailed()
+            }
+            finishPending()
+            dispose()
+            return
+          }
         }
         finishPending()
         player = next
