@@ -322,6 +322,47 @@ describe('BibleCard audio', () => {
     expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('idle')
   })
 
+  it('stops the default clip when a custom selector is added and a later catalog page fails', async () => {
+    const list = jest.fn(async (options) => {
+      if (options?.page_token != null) {
+        return {
+          ok: false as const,
+          error: { kind: 'transient' as const, status: 500, message: 'later page' },
+        }
+      }
+      return {
+        ok: true as const,
+        value: {
+          data: [recording('exact', 111)],
+          next_page_token: 'page-2',
+          total_size: 2,
+        },
+      }
+    })
+    const audio = playableAudioBibles({ list })
+    const TestWrapper = wrapperWithAudio('light', audio)
+    const { rerender } = render(
+      <BibleCard reference="JHN.1.1" versionId={111} audioPlayback />,
+      { wrapper: TestWrapper },
+    )
+    fireEvent.press(await screen.findByTestId('bible-card-audio'))
+    await act(async () => {})
+    expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('playing')
+
+    rerender(
+      <BibleCard
+        reference="JHN.1.1"
+        versionId={111}
+        audioPlayback
+        audioBibleSelection={() => []}
+      />,
+    )
+    await waitFor(() => {
+      expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('idle')
+    })
+    expect(screen.queryByTestId('bible-card-audio')).toBeNull()
+  })
+
   it('reloads audio when the provider API instance changes', async () => {
     const audio1 = playableAudioBibles({
       getChapter: jest.fn(async (_id, bookId, chapterId) => ({

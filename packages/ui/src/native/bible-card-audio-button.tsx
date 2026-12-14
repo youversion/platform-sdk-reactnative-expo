@@ -246,11 +246,12 @@ function useResolvedClip(
       : preferredRecordingIdFromCatalog(passage, recordings, selection)
 
   // Clear when the first timed selection changes — not when later catalog pages only append ids.
+  // hasSelection drops a default clip even if the catalog never publishes a replacement.
   useEffect(() => {
     resolvedRecordingIdRef.current = null
     setClip(null)
     getSharedBibleAudioPlayback().stopOwner(ownerId)
-  }, [passageKey, appKey, apiHost, installationId, ownerId, preferredRecordingId])
+  }, [passageKey, appKey, apiHost, installationId, ownerId, preferredRecordingId, hasSelection])
 
   // A fallback can keep playing while the first timed id stays put. Stop it when that recording is excluded.
   useEffect(() => {
