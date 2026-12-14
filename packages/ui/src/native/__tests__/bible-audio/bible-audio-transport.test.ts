@@ -142,6 +142,66 @@ describe('createExpoAudioTransport', () => {
     expect(playback.getSnapshot()).toEqual({ status: 'idle' })
   })
 
+  it('shows playing again when the player resumes without a tap', async () => {
+    const captured = capturePlayer({ isLoaded: true })
+    const transport = createExpoAudioTransport()
+    const playback = new BibleAudioPlayback(transport)
+    let starts = 0
+    let stops = 0
+    const clip = {
+      url: 'https://example.test/chapter.mp3',
+      startSeconds: 0,
+      endSeconds: 10,
+    }
+
+    playback.toggle(
+      clip,
+      'card-1',
+      'scope-a',
+      () => {
+        starts += 1
+      },
+      () => {
+        stops += 1
+      },
+    )
+    await act(async () => {})
+    captured.emit(status({ isLoaded: true, playing: true, currentTime: 2.5 }))
+    expect(starts).toBe(1)
+    expect(playback.getSnapshot()).toMatchObject({ status: 'playing', progress: 0.25 })
+
+    captured.emit(status({ isLoaded: true, playing: false, currentTime: 2.5 }))
+    expect(stops).toBe(1)
+    expect(playback.getSnapshot()).toMatchObject({
+      status: 'paused',
+      progress: 0.25,
+      ownerId: 'card-1',
+    })
+
+    captured.emit(status({ isLoaded: true, playing: true, currentTime: 7.5 }))
+    expect(starts).toBe(2)
+    expect(playback.getSnapshot()).toMatchObject({ status: 'playing', progress: 0.75 })
+
+    playback.toggle(
+      clip,
+      'card-1',
+      'scope-a',
+      () => {
+        starts += 1
+      },
+      () => {
+        stops += 1
+      },
+    )
+    expect(starts).toBe(2)
+    expect(stops).toBe(2)
+    expect(playback.getSnapshot()).toMatchObject({
+      status: 'paused',
+      progress: 0.75,
+      ownerId: 'card-1',
+    })
+  })
+
   it('arms a native clip end after the seek so a busy thread cannot play the next verse', async () => {
     const captured = capturePlayer({ isLoaded: true })
     const bounds = fakeBounds()

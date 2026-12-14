@@ -17,6 +17,7 @@ export class BibleAudioPlayback {
   private isPlaybackRequested = false
   private ready = false
   private hasStarted = false
+  private nativeInterrupted = false
   private seeking = false
   private progress: number | null = null
   private clipStart = 0
@@ -30,7 +31,14 @@ export class BibleAudioPlayback {
     this.transport = transport
     transport.subscribe({
       onProgress: (positionSeconds) => {
-        if (this.hasStarted && this.isPlaybackRequested && !this.seeking) {
+        if (this.seeking) {
+          return
+        }
+        if (this.nativeInterrupted && this.activeOwnerId !== null) {
+          this.resumeFromPlayer(positionSeconds)
+          return
+        }
+        if (this.hasStarted && this.isPlaybackRequested) {
           this.updateProgress(positionSeconds)
         }
       },
@@ -38,7 +46,7 @@ export class BibleAudioPlayback {
         if (!this.isPlaybackRequested || !this.hasStarted || this.seeking) {
           return
         }
-        this.pause()
+        this.pauseFromPlayer()
       },
       onEnded: () => {
         if (!this.seeking) {
@@ -74,6 +82,7 @@ export class BibleAudioPlayback {
       return
     }
 
+    this.nativeInterrupted = false
     if (this.activeOwnerId !== ownerId) {
       this.endPlayback()
       this.activeOwnerId = ownerId
@@ -164,12 +173,33 @@ export class BibleAudioPlayback {
   }
 
   private pause(): void {
+    this.nativeInterrupted = false
+    this.applyPause(true)
+  }
+
+  private pauseFromPlayer(): void {
+    this.nativeInterrupted = true
+    this.applyPause(false)
+  }
+
+  private resumeFromPlayer(positionSeconds: number): void {
+    this.nativeInterrupted = false
+    this.isPlaybackRequested = true
+    this.hasStarted = true
+    this.handle({ kind: 'resumed' })
+    this.updateProgress(positionSeconds)
+    this.publish()
+  }
+
+  private applyPause(pauseTransport: boolean): void {
     if (!this.ready) {
       this.endPlayback()
       return
     }
     this.isPlaybackRequested = false
-    void this.transport.pause()
+    if (pauseTransport) {
+      void this.transport.pause()
+    }
     if (this.hasStarted) {
       this.hasStarted = false
       this.handle({ kind: 'paused' })
@@ -184,6 +214,7 @@ export class BibleAudioPlayback {
     this.isPlaybackRequested = false
     this.ready = false
     this.hasStarted = false
+    this.nativeInterrupted = false
     this.activeOwnerId = null
     this.activeScopeId = null
     this.progress = null

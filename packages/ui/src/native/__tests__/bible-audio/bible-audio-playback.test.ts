@@ -100,6 +100,63 @@ describe('BibleAudioPlayback', () => {
     expect(playback.getSnapshot()).toMatchObject({ status: 'playing', progress: 0.3 })
   })
 
+  it('resumes when the player starts again without a tap', async () => {
+    const transport = new FakeAudioTransport()
+    const playback = new BibleAudioPlayback(transport)
+    const ownerId = 'card-1'
+    let starts = 0
+    let stops = 0
+
+    playback.toggle(
+      clip,
+      ownerId,
+      ownerId,
+      () => {
+        starts += 1
+      },
+      () => {
+        stops += 1
+      },
+    )
+    await flush()
+    transport.setPosition(3)
+    expect(starts).toBe(1)
+    expect(playback.getSnapshot()).toMatchObject({ status: 'playing', progress: 0.3 })
+
+    transport.pauseFromPlayer()
+    expect(stops).toBe(1)
+    expect(transport.pauseCalls).toBe(0)
+    expect(playback.getSnapshot()).toMatchObject({
+      status: 'paused',
+      progress: 0.3,
+      ownerId,
+    })
+
+    transport.setPosition(3.5)
+    expect(starts).toBe(2)
+    expect(transport.playCalls).toBe(1)
+    expect(playback.getSnapshot()).toMatchObject({ status: 'playing', progress: 0.35 })
+
+    playback.toggle(
+      clip,
+      ownerId,
+      ownerId,
+      () => {
+        starts += 1
+      },
+      () => {
+        stops += 1
+      },
+    )
+    expect(starts).toBe(2)
+    expect(stops).toBe(2)
+    expect(playback.getSnapshot()).toMatchObject({
+      status: 'paused',
+      progress: 0.35,
+      ownerId,
+    })
+  })
+
   it('pauses once when the player pauses, then the next tap resumes', async () => {
     const transport = new FakeAudioTransport()
     const playback = new BibleAudioPlayback(transport)
