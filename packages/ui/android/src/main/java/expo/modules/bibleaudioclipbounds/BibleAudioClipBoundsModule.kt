@@ -1,7 +1,7 @@
 package expo.modules.bibleaudioclipbounds
 
 import android.os.Looper
-import androidx.media3.common.PlayerMessage
+import androidx.media3.exoplayer.PlayerMessage
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import expo.modules.kotlin.modules.Module
