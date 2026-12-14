@@ -2,7 +2,6 @@ import { act } from '@testing-library/react-native'
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer, type AudioStatus } from 'expo-audio'
 
 import { BibleAudioPlayback } from '../../bible-audio-playback'
-import type { NativeClipBounds } from '../../bible-audio-clip-bounds'
 import { AUDIO_LOAD_TIMEOUT_MS, createExpoAudioTransport } from '../../bible-audio-transport'
 import type { AudioTransport } from '../../bible-audio-types'
 
@@ -137,7 +136,7 @@ describe('createExpoAudioTransport', () => {
     expect(playback.getSnapshot()).toMatchObject({ status: 'playing', progress: 0.36 })
     expect(stops).toBe(1)
 
-    captured.emit(status({ isLoaded: true, playing: false, currentTime: 9.99 }))
+    captured.emit(status({ isLoaded: true, playing: false, currentTime: 9.92 }))
     expect(stops).toBe(2)
     expect(playback.getSnapshot()).toEqual({ status: 'idle' })
   })
@@ -200,51 +199,6 @@ describe('createExpoAudioTransport', () => {
       progress: 0.75,
       ownerId: 'card-1',
     })
-  })
-
-  it('arms a native clip end after the seek so a busy thread cannot play the next verse', async () => {
-    const captured = capturePlayer({ isLoaded: true })
-    const bounds = fakeBounds()
-    const transport = createExpoAudioTransport(bounds)
-
-    await transport.load('https://example.test/chapter.mp3', 10, 13)
-
-    const player = createdPlayer()
-    expect(captured.seekTo).toHaveBeenCalledWith(10, 0, 0)
-    expect(bounds.setClipEnd).toHaveBeenCalledTimes(1)
-    expect(bounds.setClipEnd).toHaveBeenCalledWith(player, 13)
-    const seekOrder = captured.seekTo.mock.invocationCallOrder[0]
-    const endOrder = bounds.setClipEnd.mock.invocationCallOrder[0]
-    if (seekOrder === undefined || endOrder === undefined) {
-      throw new Error('expected the seek and the clip end to be recorded')
-    }
-    expect(seekOrder).toBeLessThan(endOrder)
-  })
-
-  it('clears the native clip end when the player is released', async () => {
-    capturePlayer({ isLoaded: true })
-    const bounds = fakeBounds()
-    const transport = createExpoAudioTransport(bounds)
-
-    await transport.load('https://example.test/chapter.mp3', 0, 7.08)
-    await transport.unload()
-
-    expect(bounds.clearClipEnd).toHaveBeenCalledTimes(1)
-    expect(bounds.clearClipEnd).toHaveBeenCalledWith(createdPlayer())
-  })
-
-  it('does not arm a clip end when the file never becomes ready', async () => {
-    jest.useFakeTimers()
-    capturePlayer({ isLoaded: false })
-    const bounds = fakeBounds()
-    const transport = createExpoAudioTransport(bounds)
-    const pending = transport.load('https://example.test/chapter.mp3', 10, 13)
-
-    await jest.advanceTimersByTimeAsync(AUDIO_LOAD_TIMEOUT_MS)
-    await pending
-
-    expect(bounds.setClipEnd).not.toHaveBeenCalled()
-    expect(bounds.clearClipEnd).not.toHaveBeenCalled()
   })
 
   it('seeks to a mid-chapter start only after the file is loaded', async () => {
@@ -311,16 +265,6 @@ describe('createExpoAudioTransport', () => {
     expect(second.seekTo).toHaveBeenCalledWith(4, 0, 0)
   })
 })
-
-function fakeBounds(): NativeClipBounds & {
-  setClipEnd: jest.Mock<void, [AudioPlayer, number]>
-  clearClipEnd: jest.Mock<void, [AudioPlayer]>
-} {
-  return {
-    setClipEnd: jest.fn<void, [AudioPlayer, number]>(),
-    clearClipEnd: jest.fn<void, [AudioPlayer]>(),
-  }
-}
 
 function createdPlayer(): AudioPlayer {
   const player = jest.mocked(createAudioPlayer).mock.results.at(-1)?.value

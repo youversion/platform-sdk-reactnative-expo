@@ -30,9 +30,6 @@
   "files": [
     "build",
     "assets",
-    "android",
-    "ios",
-    "expo-module.config.json",
     "README.md",
     "LICENSE"
   ],

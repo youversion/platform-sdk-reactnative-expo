@@ -5,11 +5,10 @@ import {
   type AudioStatus,
 } from 'expo-audio'
 
-import { loadNativeClipBounds, type NativeClipBounds } from './bible-audio-clip-bounds'
 import type { AudioTransport, AudioTransportListener } from './bible-audio-types'
 
-const END_TIME_TOLERANCE = 0.02
-const STATUS_INTERVAL_MS = 100
+const END_TIME_TOLERANCE = 0.09
+const STATUS_INTERVAL_MS = 50
 
 /** How long to wait for the file before giving up. A failed load beats playing the wrong verses. */
 export const AUDIO_LOAD_TIMEOUT_MS = 10_000
@@ -41,9 +40,7 @@ function createLoadGate(): LoadGate {
   }
 }
 
-export function createExpoAudioTransport(
-  bounds: NativeClipBounds | null = loadNativeClipBounds(),
-): AudioTransport {
+export function createExpoAudioTransport(): AudioTransport {
   let player: AudioPlayer | null = null
   let loadEpoch = 0
   let clipEnd = 0
@@ -109,7 +106,6 @@ export function createExpoAudioTransport(
       settlePending = gate.settle
       let seeking = false
       let disposed = false
-      let clipEndArmed = false
       let heardPlayback = false
       let pauseNotified = false
 
@@ -160,10 +156,6 @@ export function createExpoAudioTransport(
         }
         disposed = true
         subscription.remove()
-        if (clipEndArmed) {
-          clipEndArmed = false
-          bounds?.clearClipEnd(next)
-        }
         next.pause()
         next.remove()
         if (player === next) {
@@ -228,20 +220,6 @@ export function createExpoAudioTransport(
           finishPending()
           dispose()
           return
-        }
-        if (bounds !== null) {
-          clipEndArmed = true
-          try {
-            // The player stops here even when JavaScript is busy and status updates arrive late.
-            bounds.setClipEnd(next, endSeconds)
-          } catch {
-            if (epoch === loadEpoch) {
-              notifyFailed()
-            }
-            finishPending()
-            dispose()
-            return
-          }
         }
         finishPending()
         player = next
