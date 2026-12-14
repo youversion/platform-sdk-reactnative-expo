@@ -12,6 +12,12 @@ describe('bible audio clip bounds native module', () => {
     expect(source.includes('import androidx.media3.common.PlayerMessage')).toBe(false)
   })
 
+  it('pauses a buffering player at the clip end', () => {
+    const source = androidModuleSource()
+    expect(source).toContain('exoPlayer.playWhenReady')
+    expect(source.includes('if (exoPlayer.isPlaying)')).toBe(false)
+  })
+
   it('sets up clip-end messages on the player application thread', () => {
     const source = androidModuleSource()
     expect(source).toContain('runOnPlayerThread')

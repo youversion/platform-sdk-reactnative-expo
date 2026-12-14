@@ -30,7 +30,8 @@ class BibleAudioClipBoundsModule : Module() {
         val message = exoPlayer
           .createMessage { _, _ ->
             clipEnds.remove(exoPlayer)
-            if (exoPlayer.isPlaying) {
+            // isPlaying is false while buffering. playWhenReady is still true.
+            if (exoPlayer.playWhenReady) {
               exoPlayer.pause()
             }
           }
