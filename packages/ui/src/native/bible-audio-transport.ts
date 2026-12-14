@@ -59,6 +59,12 @@ export function createExpoAudioTransport(
     }
   }
 
+  const notifyPaused = () => {
+    for (const listener of listeners) {
+      listener.onPaused()
+    }
+  }
+
   const notifyEnded = () => {
     if (ended) {
       return
@@ -104,6 +110,8 @@ export function createExpoAudioTransport(
       let seeking = false
       let disposed = false
       let clipEndArmed = false
+      let heardPlayback = false
+      let pauseNotified = false
 
       const next = createAudioPlayer(
         { uri: url },
@@ -131,7 +139,19 @@ export function createExpoAudioTransport(
           notifyEnded()
           return
         }
+        if (status.playing) {
+          heardPlayback = true
+          pauseNotified = false
+          notifyProgress(status.currentTime)
+          return
+        }
+        // A pause before play, during a seek, or while buffering is not a user-visible pause.
+        if (!heardPlayback || status.isBuffering || pauseNotified) {
+          return
+        }
+        pauseNotified = true
         notifyProgress(status.currentTime)
+        notifyPaused()
       })
 
       const dispose = () => {

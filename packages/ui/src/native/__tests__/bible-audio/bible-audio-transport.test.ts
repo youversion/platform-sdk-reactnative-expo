@@ -1,3 +1,4 @@
+import { act } from '@testing-library/react-native'
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer, type AudioStatus } from 'expo-audio'
 
 import { BibleAudioPlayback } from '../../bible-audio-playback'
@@ -88,6 +89,56 @@ describe('createExpoAudioTransport', () => {
     expect(errors).toBe(1)
     expect(heard.failed).toBe(1)
     expect(heard.ended).toBe(0)
+    expect(playback.getSnapshot()).toEqual({ status: 'idle' })
+  })
+
+  it('shows a player pause on the button so the next tap resumes', async () => {
+    const captured = capturePlayer({ isLoaded: true })
+    const transport = createExpoAudioTransport()
+    const playback = new BibleAudioPlayback(transport)
+    let stops = 0
+    const clip = {
+      url: 'https://example.test/chapter.mp3',
+      startSeconds: 0,
+      endSeconds: 10,
+    }
+
+    playback.toggle(clip, 'card-1', 'scope-a', undefined, () => {
+      stops += 1
+    })
+    await act(async () => {})
+    expect(playback.getSnapshot().status).toBe('playing')
+
+    captured.emit(status({ isLoaded: true, playing: false, currentTime: 1 }))
+    expect(stops).toBe(0)
+
+    captured.emit(status({ isLoaded: true, playing: true, currentTime: 3.6 }))
+    expect(playback.getSnapshot()).toMatchObject({ status: 'playing', progress: 0.36 })
+
+    captured.emit(status({ isLoaded: true, playing: false, isBuffering: true, currentTime: 3.6 }))
+    expect(stops).toBe(0)
+    expect(playback.getSnapshot().status).toBe('playing')
+
+    captured.emit(status({ isLoaded: true, playing: false, isBuffering: false, currentTime: 3.6 }))
+    expect(stops).toBe(1)
+    expect(playback.getSnapshot()).toMatchObject({
+      status: 'paused',
+      progress: 0.36,
+      ownerId: 'card-1',
+    })
+
+    captured.emit(status({ isLoaded: true, playing: false, isBuffering: false, currentTime: 3.8 }))
+    expect(stops).toBe(1)
+
+    playback.toggle(clip, 'card-1', 'scope-a', undefined, () => {
+      stops += 1
+    })
+    await act(async () => {})
+    expect(playback.getSnapshot()).toMatchObject({ status: 'playing', progress: 0.36 })
+    expect(stops).toBe(1)
+
+    captured.emit(status({ isLoaded: true, playing: false, currentTime: 9.99 }))
+    expect(stops).toBe(2)
     expect(playback.getSnapshot()).toEqual({ status: 'idle' })
   })
 
@@ -292,6 +343,12 @@ function status(overrides: Partial<AudioStatus>): AudioStatus {
   if (overrides.didJustFinish !== undefined) {
     next.didJustFinish = overrides.didJustFinish
   }
+  if (overrides.playing !== undefined) {
+    next.playing = overrides.playing
+  }
+  if (overrides.isBuffering !== undefined) {
+    next.isBuffering = overrides.isBuffering
+  }
   return next
 }
 
@@ -299,6 +356,7 @@ function hear(transport: AudioTransport): HeardPlayback {
   const heard = { failed: 0, ended: 0 }
   transport.subscribe({
     onProgress: () => {},
+    onPaused: () => {},
     onEnded: () => {
       heard.ended += 1
     },

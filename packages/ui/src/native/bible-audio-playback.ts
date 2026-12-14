@@ -34,6 +34,12 @@ export class BibleAudioPlayback {
           this.updateProgress(positionSeconds)
         }
       },
+      onPaused: () => {
+        if (!this.isPlaybackRequested || !this.hasStarted || this.seeking) {
+          return
+        }
+        this.pause()
+      },
       onEnded: () => {
         if (!this.seeking) {
           this.handle({ kind: 'completed' })
