@@ -1,5 +1,5 @@
 import { useYouVersion, type FetchBibleContent } from '@youversion/platform-react-native-expo-core'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { versionMetaFromBody, type VersionMeta } from '../lib/bible-version-abbreviation'
 
@@ -26,41 +26,26 @@ type VersionLookupResult =
   | { ok: true; meta: VersionMeta }
   | { ok: false; error: VersionLookupError }
 
-type CacheEntry =
-  | { kind: 'ready'; meta: VersionMeta }
-  | { kind: 'pending'; promise: Promise<VersionLookupResult> }
+type PendingLookup = {
+  promise: Promise<VersionLookupResult>
+}
 
 type VersionCache = {
   epoch: number
-  entries: Map<number, CacheEntry>
+  entries: Map<number, PendingLookup>
 }
 
 const caches = new WeakMap<FetchBibleContent, VersionCache>()
 let cacheEpoch = 0
 
-function entriesFor(fetchBibleContent: FetchBibleContent): Map<number, CacheEntry> {
+function entriesFor(fetchBibleContent: FetchBibleContent): Map<number, PendingLookup> {
   const existing = caches.get(fetchBibleContent)
   if (existing !== undefined && existing.epoch === cacheEpoch) {
     return existing.entries
   }
-  const entries = new Map<number, CacheEntry>()
+  const entries = new Map<number, PendingLookup>()
   caches.set(fetchBibleContent, { epoch: cacheEpoch, entries })
   return entries
-}
-
-function peekReady(
-  fetchBibleContent: FetchBibleContent,
-  versionId: number,
-): VersionMeta | undefined {
-  const cache = caches.get(fetchBibleContent)
-  if (cache === undefined || cache.epoch !== cacheEpoch) {
-    return undefined
-  }
-  const entry = cache.entries.get(versionId)
-  if (entry === undefined || entry.kind !== 'ready') {
-    return undefined
-  }
-  return entry.meta
 }
 
 function loadShared(
@@ -70,9 +55,6 @@ function loadShared(
   const entries = entriesFor(fetchBibleContent)
   const existing = entries.get(versionId)
   if (existing !== undefined) {
-    if (existing.kind === 'ready') {
-      return Promise.resolve({ ok: true, meta: existing.meta })
-    }
     return existing.promise
   }
 
@@ -87,25 +69,19 @@ function loadShared(
     })
     .catch((): VersionLookupResult => ({ ok: false, error: 'offline' }))
 
-  const pending: CacheEntry = { kind: 'pending', promise }
+  const pending: PendingLookup = { promise }
   entries.set(versionId, pending)
 
-  void promise.then((result) => {
-    if (entries.get(versionId) !== pending) {
-      return
-    }
-    if (!result.ok) {
+  void promise.finally(() => {
+    if (entries.get(versionId) === pending) {
       entries.delete(versionId)
-      return
     }
-    const ready: CacheEntry = { kind: 'ready', meta: result.meta }
-    entries.set(versionId, ready)
   })
 
   return promise
 }
 
-/** Drops shared abbreviation results so the next test or retry starts clean. */
+/** Drops in-flight abbreviation requests so the next test starts clean. */
 export function clearBibleVersionAbbreviationCache(): void {
   cacheEpoch += 1
 }
@@ -117,23 +93,20 @@ export function useBibleVersionAbbreviation(
 ): BibleVersionAbbreviation {
   const enabled = options?.enabled ?? true
   const { fetchBibleContent } = useYouVersion()
+  // Settled names stay on this mount. A later mount asks Core, which applies Cache-Control.
+  const settledByVersion = useRef(new Map<number, VersionMeta>())
   const [versionIdForState, setVersionIdForState] = useState(versionId)
   // One version's short name and language move together: a mix of two versions would hand the
   // consumer this version's name with the last one's language.
-  const [meta, setMeta] = useState<OwnedMeta | null>(() => {
-    const ready = peekReady(fetchBibleContent, versionId)
-    if (ready === undefined) {
-      return null
-    }
-    return { versionId, value: ready }
-  })
-  const [settled, setSettled] = useState(meta !== null)
+  const [meta, setMeta] = useState<OwnedMeta | null>(null)
+  const [settled, setSettled] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [errorOwned, setErrorOwned] = useState<{
     versionId: number
     error: VersionLookupError
   } | null>(null)
   const retry = useCallback(() => {
+    settledByVersion.current.delete(versionId)
     entriesFor(fetchBibleContent).delete(versionId)
     setErrorOwned(null)
     setSettled(false)
@@ -142,7 +115,7 @@ export function useBibleVersionAbbreviation(
 
   if (versionIdForState !== versionId) {
     setVersionIdForState(versionId)
-    const ready = peekReady(fetchBibleContent, versionId)
+    const ready = settledByVersion.current.get(versionId)
     if (ready !== undefined) {
       setMeta({ versionId, value: ready })
       setSettled(true)
@@ -153,7 +126,7 @@ export function useBibleVersionAbbreviation(
   }
 
   if (enabled && !settled) {
-    const ready = peekReady(fetchBibleContent, versionId)
+    const ready = settledByVersion.current.get(versionId)
     if (ready !== undefined) {
       setMeta({ versionId, value: ready })
       setErrorOwned(null)
@@ -165,7 +138,7 @@ export function useBibleVersionAbbreviation(
     if (!enabled) {
       return
     }
-    const ready = peekReady(fetchBibleContent, versionId)
+    const ready = settledByVersion.current.get(versionId)
     if (ready !== undefined) {
       setMeta({ versionId, value: ready })
       setSettled(true)
@@ -187,6 +160,7 @@ export function useBibleVersionAbbreviation(
           setErrorOwned({ versionId, error: result.error })
           return
         }
+        settledByVersion.current.set(versionId, result.meta)
         setMeta({ versionId, value: result.meta })
         setErrorOwned(null)
       })
