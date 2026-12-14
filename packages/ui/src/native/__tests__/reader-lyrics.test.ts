@@ -2,6 +2,13 @@ import { displayedVerse, adjacentVerse } from '../reader-audio-cues'
 import { timedChapterPlayback } from '../bible-audio-clip'
 import { ReaderLyricsController } from '../reader-lyrics-controller'
 import type { ReaderRecording } from '../reader-audio-load'
+import {
+  lyricBlocksForVerse,
+  lyricFontSizes,
+  lyricScrollFraction,
+  lyricVerseMotion,
+} from '../reader-lyrics-text'
+import { parsePassage, type Block } from '../scripture/parse-passage'
 
 const cues = [
   { passageId: 'JHN.1.1', startSeconds: 12, endSeconds: 20 },
@@ -73,5 +80,70 @@ describe('reader lyrics session', () => {
     expect(next.shouldPlay).toBe(false)
     const started = session.offerFirst(next.generation, '3034:JHN:2', recording('other'))
     expect(started).toBe(false)
+  })
+})
+
+describe('reader lyrics text', () => {
+  it('steps from 26 down to the reader font, and never below 18', () => {
+    expect(lyricFontSizes(16)).toEqual([26, 24, 22, 20, 18])
+    expect(lyricFontSizes(20)).toEqual([26, 24.5, 23, 21.5, 20])
+    expect(lyricFontSizes(30)).toEqual([30])
+  })
+
+  it('holds the first and last second of a verse before scrolling', () => {
+    expect(lyricScrollFraction(0, 0, 10)).toBe(0)
+    expect(lyricScrollFraction(1, 0, 10)).toBe(0)
+    expect(lyricScrollFraction(5, 0, 10)).toBe(0.5)
+    expect(lyricScrollFraction(9, 0, 10)).toBe(1)
+    expect(lyricScrollFraction(10, 0, 10)).toBe(1)
+  })
+
+  it('starts a verse change at rest and finishes faded, scaled, and shifted', () => {
+    expect(lyricVerseMotion(0, true, false)).toEqual({ opacity: 1, scale: 1, translateY: 0 })
+    expect(lyricVerseMotion(650, true, false)).toMatchObject({ opacity: 0, scale: 0.85, translateY: -64 })
+    expect(lyricVerseMotion(0, false, false).translateY).toBe(64)
+    expect(lyricVerseMotion(650, false, false)).toMatchObject({ opacity: 1, scale: 1, translateY: 0 })
+    expect(lyricVerseMotion(650, true, true).translateY).toBe(64)
+  })
+
+  it('draws the spoken verse without its heading or footnote, and keeps a psalm title', () => {
+    const chapter = parsePassage(
+      '<div><div class="s1 yv-h">The heading</div>' +
+        '<div class="p"><span class="yv-v" v="16"></span><span class="yv-vlbl">16</span>' +
+        '<span class="wj">Loved</span> the world</div></div>',
+    )
+    const verse = lyricBlocksForVerse(chapter.blocks, 'JHN', '3', [16])
+    const text = verse.flatMap((block) => block.segments.flatMap((segment) => segment.inlines.map((inline) => inline.kind === 'text' ? inline.text : inline.kind)))
+    expect(text.join(' ')).not.toContain('heading')
+    expect(text).toContain('Loved')
+    expect(text).toContain('label')
+
+    const noted: Block = {
+      classes: [],
+      heading: false,
+      verses: [16],
+      segments: [
+        {
+          verse: 16,
+          inlines: [
+            { kind: 'label', text: '16' },
+            { kind: 'text', text: 'Loved', classes: ['wj'] },
+            { kind: 'note', html: '<span>a</span>' },
+          ],
+        },
+      ],
+    }
+    const stripped = lyricBlocksForVerse([noted], 'JHN', '3', [16])
+    expect(stripped[0]?.segments[0]?.inlines.map((inline) => inline.kind)).toEqual(['label', 'text'])
+
+    const psalm = parsePassage(
+      '<div><div class="d">A psalm of David.</div>' +
+        '<div class="q1"><span class="yv-v" v="1"></span><span class="yv-vlbl">1</span>LORD, how many</div></div>',
+    )
+    const opening = lyricBlocksForVerse(psalm.blocks, 'PSA', '3', [1])
+    const openingText = opening.flatMap((block) =>
+      block.segments.flatMap((segment) => segment.inlines.map((inline) => (inline.kind === 'text' ? inline.text : ''))),
+    )
+    expect(openingText.join(' ')).toContain('A psalm of David.')
   })
 })

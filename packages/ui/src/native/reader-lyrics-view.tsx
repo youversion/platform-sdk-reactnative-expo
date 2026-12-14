@@ -3,7 +3,6 @@ import {
   AccessibilityInfo,
   ActivityIndicator,
   Pressable,
-  ScrollView,
   StyleSheet,
   View,
   type GestureResponderEvent,
@@ -16,18 +15,26 @@ import { Popover } from '../components/ui/popover'
 import { Text } from '../components/ui/text'
 import { useTokens } from '../hooks/use-tokens'
 import { useSdkTranslation } from '../i18n/use-sdk-translation'
+import type { FontFamily } from '../lib/reader-fonts'
 import { sansFace } from '../theme/fonts'
 import type { TimedVerse } from './bible-audio-clip'
 import { ChevronLeftIcon } from './icons/chevron-left-icon'
 import type { ReaderRecording } from './reader-audio-load'
 import { PLAYBACK_RATES, SLEEP_MINUTES } from './reader-lyrics-controller'
-
-const AUTO_SCROLL_PAUSE_MS = 15_000
+import { ReaderLyricsPassage } from './reader-lyrics-passage'
+import type { Block } from './scripture/parse-passage'
 
 export type ReaderLyricsViewProps = {
   title: string
   versionLabel: string
-  texts: Readonly<Record<number, string>>
+  blocks: readonly Block[]
+  rtl: boolean
+  book: string
+  chapter: string
+  fontSize: number
+  fontFamily: FontFamily
+  lineSpacing: number
+  foregroundColor?: string
   verse: TimedVerse | null
   position: number
   isPlaying: boolean
@@ -59,7 +66,6 @@ export function ReaderLyricsView(props: ReaderLyricsViewProps): ReactNode {
   const { t } = useSdkTranslation()
   const insets = useSafeAreaInsets()
   const reduceMotion = useReduceMotion()
-  const verseText = props.verse === null ? chapterText(props.texts) : textForVerse(props.texts, props.verse)
 
   return (
     <View
@@ -76,15 +82,24 @@ export function ReaderLyricsView(props: ReaderLyricsViewProps): ReactNode {
         >
           <ChevronLeftIcon color={tokens.foreground} size={22} />
         </Pressable>
-        {props.changingChapter || verseText.length === 0 ? (
-          <ActivityIndicator color={tokens.mutedForeground} />
+        {props.changingChapter || props.blocks.length === 0 ? (
+          <View style={styles.waiting}>
+            <ActivityIndicator color={tokens.mutedForeground} />
+          </View>
         ) : (
-          <LyricsText
-            text={verseText}
-            position={props.position}
+          <ReaderLyricsPassage
+            blocks={props.blocks}
+            rtl={props.rtl}
+            book={props.book}
+            chapter={props.chapter}
             verse={props.verse}
+            position={props.position}
             playing={props.isPlaying}
             reduceMotion={reduceMotion}
+            fontSize={props.fontSize}
+            fontFamily={props.fontFamily}
+            lineSpacing={props.lineSpacing}
+            foregroundColor={props.foregroundColor}
           />
         )}
       </View>
@@ -92,73 +107,6 @@ export function ReaderLyricsView(props: ReaderLyricsViewProps): ReactNode {
         <Drawer {...props} />
       </View>
     </View>
-  )
-}
-
-function LyricsText({
-  text,
-  position,
-  verse,
-  playing,
-  reduceMotion,
-}: {
-  text: string
-  position: number
-  verse: TimedVerse | null
-  playing: boolean
-  reduceMotion: boolean
-}): ReactNode {
-  const tokens = useTokens()
-  const scrollRef = useRef<ScrollView>(null)
-  const viewport = useRef(0)
-  const content = useRef(0)
-  const resumeAt = useRef(0)
-
-  useEffect(() => {
-    if (!playing || verse === null) {
-      return
-    }
-    if (Date.now() < resumeAt.current) {
-      return
-    }
-    const overflow = content.current - viewport.current
-    if (overflow <= 0) {
-      return
-    }
-    const duration = verse.endSeconds - verse.startSeconds
-    const fraction = duration <= 0 ? 0 : (position - verse.startSeconds) / duration
-    const clamped = Math.min(Math.max(fraction, 0), 1)
-    scrollRef.current?.scrollTo({ y: clamped * overflow, animated: !reduceMotion })
-  }, [playing, position, reduceMotion, verse])
-
-  return (
-    <ScrollView
-      ref={scrollRef}
-      testID="readerLyricsScroll"
-      onLayout={(event) => {
-        viewport.current = event.nativeEvent.layout.height
-      }}
-      onContentSizeChange={(_width, height) => {
-        content.current = height
-      }}
-      onTouchStart={() => {
-        resumeAt.current = Date.now() + AUTO_SCROLL_PAUSE_MS
-      }}
-      contentContainerStyle={styles.passageContent}
-    >
-      <Text
-        testID="readerLyricsVerse"
-        style={{
-          ...sansFace(tokens.fontFamily.serif, 400),
-          fontSize: 26,
-          lineHeight: 36,
-          color: tokens.foreground,
-          textAlign: 'left',
-        }}
-      >
-        {text}
-      </Text>
-    </ScrollView>
   )
 }
 
@@ -540,26 +488,6 @@ function SkipIcon({
   )
 }
 
-function textForVerse(texts: Readonly<Record<number, string>>, verse: TimedVerse): string {
-  const parts: string[] = []
-  for (const number of verse.verses) {
-    const text = texts[number]
-    if (text !== undefined && text.length > 0) {
-      parts.push(text)
-    }
-  }
-  return parts.join(' ')
-}
-
-function chapterText(texts: Readonly<Record<number, string>>): string {
-  return Object.keys(texts)
-    .map((key) => Number(key))
-    .sort((left, right) => left - right)
-    .map((number) => texts[number])
-    .filter((text) => text !== undefined && text.length > 0)
-    .join(' ')
-}
-
 function narratorTitle(
   recording: ReaderRecording,
   t: (key: 'audio.dramatizedNarrator', options: { narrator: string }) => string,
@@ -622,8 +550,8 @@ function useReduceMotion(): boolean {
 
 const styles = StyleSheet.create({
   fill: { ...StyleSheet.absoluteFill, zIndex: 2 },
-  passage: { flex: 1, justifyContent: 'center' },
-  passageContent: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 48, paddingVertical: 48 },
+  passage: { flex: 1 },
+  waiting: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   back: { position: 'absolute', top: 8, left: 12, zIndex: 1, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   drawer: { marginHorizontal: 16, borderRadius: 20, borderWidth: 1, paddingHorizontal: 18, paddingBottom: 14, gap: 8 },
   header: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },

@@ -1231,7 +1231,14 @@ export function BibleReader({
             <ReaderLyricsView
               title={`${bookLabel} ${chapterLabel}`.trim()}
               versionLabel={versionLabel}
-              texts={lyricsVerses?.texts ?? {}}
+              blocks={lyricsVerses?.blocks ?? []}
+              rtl={lyricsVerses?.rtl ?? false}
+              book={appliedBook}
+              chapter={appliedChapter}
+              fontSize={fontSize}
+              fontFamily={fontFamily}
+              lineSpacing={lineSpacing}
+              foregroundColor={foregroundColor}
               verse={lyrics.verse}
               position={lyrics.position}
               isPlaying={lyrics.isPlaying}

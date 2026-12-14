@@ -158,14 +158,17 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
       onChapterVerses(null)
       return
     }
-    const texts: Record<number, string> = {}
     const numbers: number[] = []
-    for (const [verse, info] of passage.parsed.verses) {
-      texts[verse] = info.text
+    for (const verse of passage.parsed.verses.keys()) {
       numbers.push(verse)
     }
     numbers.sort((left, right) => left - right)
-    onChapterVerses({ key: currentKey, numbers, texts })
+    onChapterVerses({
+      key: currentKey,
+      numbers,
+      blocks: passage.parsed.blocks,
+      rtl: passage.parsed.rtl,
+    })
   }, [currentKey, isCurrent, onChapterVerses, passage])
 
   // Colours: overrides win over tokens; the mix and alpha helpers need #rrggbb.

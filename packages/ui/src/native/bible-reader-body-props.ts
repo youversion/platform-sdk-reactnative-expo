@@ -6,6 +6,7 @@ import type {
   BibleReaderVerseFocus,
   BibleReaderVerseFocusAcknowledgment,
 } from './bible-reader-navigation'
+import type { Block } from './scripture/parse-passage'
 import type { VersionDirections } from './scripture/use-version-directions'
 
 /**
@@ -65,5 +66,7 @@ export type BibleReaderBodyProps = {
 export type ChapterVerseText = {
   key: string
   numbers: number[]
-  texts: Record<number, string>
+  /** Parsed chapter, so Lyrics can draw the same text as the reader. */
+  blocks: readonly Block[]
+  rtl: boolean
 }
