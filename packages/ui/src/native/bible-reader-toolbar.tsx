@@ -24,6 +24,7 @@ import { ChevronRightIcon } from './icons/chevron-right-icon'
 import { MoreIcon } from './icons/more-icon'
 import { PersonIcon } from './icons/person-icon'
 import { SearchIcon } from './icons/search-icon'
+import { PlayIcon } from './icons/play-icon'
 
 // Swift sets the picker labels in `.subheadline` (15/20). Inter ships no
 // semibold face, so bold is the closest registered weight.
@@ -61,13 +62,15 @@ const VERSION_LABEL_SHARE = 0.35
 const PICKER_RESERVED = 2 * CHEVRON_HIT + CAPSULE_GAP + 2 * VERSION_PADDING
 /** Search, More, and the gaps before each, beside the pickers. */
 const ACTIONS_WIDTH = SEARCH_HIT + MORE_HIT + 2 * CAPSULE_GAP
+const AUDIO_ACTION_WIDTH = 44 + CAPSULE_GAP
 
 /**
  * Swift's `ReaderNavigationPickers` gives the version label a fixed share of the
  * picker row, not its text width, so every version capsule is the same size.
  */
-export function versionLabelWidth(rowWidth: number): number {
-  const pickerWidth = rowWidth - TOOLBAR_PADDING_START - TOOLBAR_PADDING_END - ACTIONS_WIDTH
+export function versionLabelWidth(rowWidth: number, showsAudio = false): number {
+  const actions = ACTIONS_WIDTH + (showsAudio ? AUDIO_ACTION_WIDTH : 0)
+  const pickerWidth = rowWidth - TOOLBAR_PADDING_START - TOOLBAR_PADDING_END - actions
   const available = Math.max(0, pickerWidth - PICKER_RESERVED)
   return Math.min(VERSION_LABEL_MAX, Math.max(VERSION_LABEL_MIN, available * VERSION_LABEL_SHARE))
 }
@@ -309,6 +312,7 @@ export type BibleReaderToolbarProps = {
   onSettingsPress: () => void
   onSignInPress?: () => void
   onSignOutPress?: () => void
+  onOpenAudio?: () => void
 }
 
 export function BibleReaderToolbar({
@@ -329,6 +333,7 @@ export function BibleReaderToolbar({
   onSettingsPress,
   onSignInPress,
   onSignOutPress,
+  onOpenAudio,
 }: BibleReaderToolbarProps): ReactNode {
   const tokens = useTokens()
   const theme = useTheme()
@@ -346,7 +351,7 @@ export function BibleReaderToolbar({
   // Seeded with the window width so a full-width reader is right on its first frame.
   const { width: windowWidth } = useWindowDimensions()
   const [rowWidth, setRowWidth] = useState(windowWidth)
-  const versionWidth = versionLabelWidth(rowWidth) + 2 * VERSION_PADDING
+  const versionWidth = versionLabelWidth(rowWidth, onOpenAudio !== undefined) + 2 * VERSION_PADDING
   const onRowLayout = (event: LayoutChangeEvent): void => {
     setRowWidth(event.nativeEvent.layout.width)
   }
@@ -418,6 +423,17 @@ export function BibleReaderToolbar({
           </Button>
         </View>
       </View>
+      {onOpenAudio !== undefined && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('audio.play', { defaultValue: 'Play' })}
+          testID="readerAudioOpenLyrics"
+          onPress={onOpenAudio}
+          style={styles.audio}
+        >
+          <PlayIcon color={tokens.foreground} size={18} />
+        </Pressable>
+      )}
       <ToolbarSearchAction onPress={onSearchPress} />
       <ToolbarMoreMenu
         showAuth={showAuth}
@@ -440,6 +456,12 @@ const styles = StyleSheet.create({
     paddingStart: TOOLBAR_PADDING_START,
     paddingEnd: TOOLBAR_PADDING_END,
     gap: CAPSULE_GAP,
+  },
+  audio: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   search: {
     width: SEARCH_HIT,

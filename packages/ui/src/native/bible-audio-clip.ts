@@ -161,6 +161,71 @@ function sameVerseSet(numbers: readonly number[], verseNumbers: Set<number>): bo
   return numbers.every((verse) => verseNumbers.has(verse))
 }
 
+export type TimedVerse = {
+  verses: number[]
+  startSeconds: number
+  endSeconds: number
+}
+
+/** Whole-chapter playback. Verse 1 starts at the beginning of the file so the announcement plays. */
+export function timedChapterPlayback(
+  bookId: string,
+  chapter: number,
+  verseNumbers: ReadonlySet<number>,
+  url: string,
+  cues: readonly AudioTimingCue[],
+): { clip: BibleAudioClip; verses: TimedVerse[] } | null {
+  if (verseNumbers.size === 0) {
+    return null
+  }
+  const prefix = `${bookId}.${chapter}.`
+  const eligible: TimedCue[] = []
+  for (const cue of cues) {
+    if (
+      !Number.isFinite(cue.startSeconds) ||
+      !Number.isFinite(cue.endSeconds) ||
+      cue.startSeconds < 0 ||
+      cue.endSeconds <= cue.startSeconds
+    ) {
+      continue
+    }
+    const numbers = verseNumbersInChapter(cue.passageId, prefix)
+    if (numbers === null || !numbers.every((verse) => verseNumbers.has(verse))) {
+      continue
+    }
+    eligible.push({
+      numbers,
+      startSeconds: cue.startSeconds,
+      endSeconds: cue.endSeconds,
+    })
+  }
+  eligible.sort((left, right) => left.startSeconds - right.startSeconds)
+  const path = completePath(eligible, new Set(verseNumbers))
+  const firstCue = path?.[0]
+  const lastCue = path?.at(-1)
+  if (path === null || firstCue === undefined || lastCue === undefined) {
+    return null
+  }
+  let smallest = Infinity
+  for (const verse of verseNumbers) {
+    if (verse < smallest) {
+      smallest = verse
+    }
+  }
+  return {
+    clip: {
+      url,
+      startSeconds: smallest === 1 ? 0 : firstCue.startSeconds,
+      endSeconds: lastCue.endSeconds,
+    },
+    verses: path.map((cue) => ({
+      verses: cue.numbers,
+      startSeconds: cue.startSeconds,
+      endSeconds: cue.endSeconds,
+    })),
+  }
+}
+
 function completePath(cues: readonly TimedCue[], requested: Set<number>): TimedCue[] | null {
   const cuesByVerse = new Map<number, number[]>()
   for (let index = 0; index < cues.length; index++) {

@@ -106,6 +106,18 @@ export function createExpoAudioTransport(): AudioTransport {
       playEpoch += 1
       releasePlayer()
     },
+    async seek(seconds) {
+      await player?.seekTo(seconds)
+      notifyProgress(seconds)
+    },
+    setRate(rate) {
+      if (player === null) {
+        return
+      }
+      // playbackRate is read-only on iOS. setPlaybackRate stores the rate used by play().
+      player.shouldCorrectPitch = true
+      player.setPlaybackRate(rate, 'medium')
+    },
     subscribe(listener) {
       listeners.add(listener)
       return () => {

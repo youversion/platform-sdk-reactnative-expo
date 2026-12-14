@@ -199,42 +199,65 @@ async function recordingFor(
   return cuesFromChapter(passage, result.value)
 }
 
-function cuesFromChapter(
-  passage: AudioBiblePassage,
+/** How far a verse may run past the reported chapter length and still count. */
+const TIMING_END_TOLERANCE_MS = 1000
+
+export type ChapterMedia = {
+  url: string
+  cues: AudioTimingCue[]
+  durationSeconds: number
+}
+
+/** Playback file for a chapter. An empty cue list is a chapter with no verse timings. */
+export function mediaFromAudioChapter(
+  bookId: string,
+  chapterNumber: number,
   chapter: AudioBibleChapter,
-): { url: string; cues: AudioTimingCue[] } | null {
-  const chapterPassageId = `${passage.bookId}.${passage.chapter}`
+): ChapterMedia | null {
+  const chapterPassageId = `${bookId}.${chapterNumber}`
   if (chapter.passage_id !== chapterPassageId || chapter.duration_ms <= 0) {
     return null
   }
-  const timings = chapter.timings
-  if (timings === null || timings.length === 0) {
-    return null
-  }
   const httpsSources = chapter.playback_sources.filter((source) => isHttpsUrl(source.url))
-  // Timed verse clips are validated against MP3; use HLS only when MP3 is unavailable.
   const source =
     httpsSources.find((entry) => entry.format === 'mp3') ??
     httpsSources.find((entry) => entry.format === 'hls')
   if (source === undefined) {
     return null
   }
+  const timings = chapter.timings ?? []
   const cues: AudioTimingCue[] = []
   for (const timing of timings) {
     if (
       timing.start_ms < 0 ||
       timing.end_ms <= timing.start_ms ||
-      timing.end_ms > chapter.duration_ms
+      timing.start_ms >= chapter.duration_ms
     ) {
+      continue
+    }
+    // Some chapters report a last verse a few milliseconds past the file length.
+    const endMs = Math.min(timing.end_ms, chapter.duration_ms)
+    if (timing.end_ms > chapter.duration_ms + TIMING_END_TOLERANCE_MS) {
       continue
     }
     cues.push({
       passageId: timing.passage_id,
       startSeconds: timing.start_ms / 1000,
-      endSeconds: timing.end_ms / 1000,
+      endSeconds: endMs / 1000,
     })
   }
-  return { url: source.url, cues }
+  return { url: source.url, cues, durationSeconds: chapter.duration_ms / 1000 }
+}
+
+function cuesFromChapter(
+  passage: AudioBiblePassage,
+  chapter: AudioBibleChapter,
+): { url: string; cues: AudioTimingCue[] } | null {
+  const media = mediaFromAudioChapter(passage.bookId, passage.chapter, chapter)
+  if (media === null || media.cues.length === 0) {
+    return null
+  }
+  return { url: media.url, cues: media.cues }
 }
 
 function isHttpsUrl(url: string): boolean {

@@ -116,6 +116,7 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
     permittedLanguageTags,
     hasNote,
     onNoteIndicatorPress,
+    onChapterVerses,
   } = props
   const tokens = useTokens()
   const { t } = useSdkTranslation()
@@ -148,6 +149,24 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
   const currentKey = passageKey(versionId, address)
   const passage = load.passage
   const isCurrent = passage !== null && passage.key === currentKey
+
+  useEffect(() => {
+    if (onChapterVerses === undefined) {
+      return
+    }
+    if (!isCurrent || passage === null) {
+      onChapterVerses(null)
+      return
+    }
+    const texts: Record<number, string> = {}
+    const numbers: number[] = []
+    for (const [verse, info] of passage.parsed.verses) {
+      texts[verse] = info.text
+      numbers.push(verse)
+    }
+    numbers.sort((left, right) => left - right)
+    onChapterVerses({ key: currentKey, numbers, texts })
+  }, [currentKey, isCurrent, onChapterVerses, passage])
 
   // Colours: overrides win over tokens; the mix and alpha helpers need #rrggbb.
   const background = hostColor(backgroundColor, 'backgroundColor') ?? tokens.background

@@ -6,6 +6,7 @@ import type {
 
 import {
   loadVersionCatalog,
+  mediaFromAudioChapter,
   recordingKeyFromCatalog,
   resolvePlayableClip,
   resolvePlayableClipFromCatalog,
@@ -322,3 +323,32 @@ function fail(
 ): AudioBiblesApiResult<never> {
   return { ok: false, error: { kind, status, message: kind } }
 }
+
+describe('mediaFromAudioChapter', () => {
+  const chapter = {
+    id: '1',
+    passage_id: 'JHN.1',
+    duration_ms: 410277,
+    playback_sources: [{ url: 'https://example.test/john.mp3', format: 'mp3' as const }],
+  }
+
+  it('keeps a last verse that ends just after the chapter audio', () => {
+    const media = mediaFromAudioChapter('JHN', 1, {
+      ...chapter,
+      timings: [
+        { passage_id: 'JHN.1.1', start_ms: 3020, end_ms: 10780 },
+        { passage_id: 'JHN.1.51', start_ms: 397900, end_ms: 410320 },
+      ],
+    })
+    expect(media?.cues.map((cue) => cue.passageId)).toEqual(['JHN.1.1', 'JHN.1.51'])
+    expect(media?.cues[1]?.endSeconds).toBeCloseTo(410.277)
+  })
+
+  it('drops a verse that runs well past the chapter audio', () => {
+    const media = mediaFromAudioChapter('JHN', 1, {
+      ...chapter,
+      timings: [{ passage_id: 'JHN.1.1', start_ms: 3020, end_ms: 420000 }],
+    })
+    expect(media?.cues).toEqual([])
+  })
+})

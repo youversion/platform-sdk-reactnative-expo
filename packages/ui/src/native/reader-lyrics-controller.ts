@@ -1,0 +1,273 @@
+import type { TimedVerse } from './bible-audio-clip'
+import { adjacentVerse, displayedVerse, verseContains } from './reader-audio-cues'
+import type { ReaderRecording } from './reader-audio-load'
+
+export const SLEEP_MINUTES = [5, 10, 15, 30, 60, 120] as const
+export const PLAYBACK_RATES = [2, 1.5, 1.25, 1, 0.75] as const
+
+export type ReaderLyricsSnapshot = {
+  showsLyrics: boolean
+  showsDrawer: boolean
+  changingChapter: boolean
+  rate: number
+  recordings: readonly ReaderRecording[]
+  recording: ReaderRecording | null
+  sleepMinutes: number | null
+  sleepUntil: number | null
+  available: boolean
+}
+
+type ChapterIntent = {
+  key: string
+  shouldPlay: boolean
+}
+
+type ReaderLoadStart = {
+  generation: number
+  shouldPlay: boolean
+}
+
+const EMPTY: ReaderLyricsSnapshot = {
+  showsLyrics: false,
+  showsDrawer: false,
+  changingChapter: false,
+  rate: 1,
+  recordings: [],
+  recording: null,
+  sleepMinutes: null,
+  sleepUntil: null,
+  available: false,
+}
+
+/** Reader Lyrics presentation. Playback stays in the shared audio player. */
+export class ReaderLyricsController {
+  private snapshot: ReaderLyricsSnapshot = EMPTY
+  private readonly listeners = new Set<() => void>()
+  private generation = 0
+  private hasOpenedAudio = false
+  private idlePosition: number | null = null
+  private preferredId: string | null = null
+  private chapterIntent: ChapterIntent | null = null
+  private pendingPlay = false
+  private playBlocked = false
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
+
+  getSnapshot = (): ReaderLyricsSnapshot => this.snapshot
+
+  position(live: number | null): number {
+    if (live !== null) {
+      return live
+    }
+    return this.idlePosition ?? this.snapshot.recording?.clip.startSeconds ?? 0
+  }
+
+  displayed(live: number | null): TimedVerse | null {
+    const verses = this.snapshot.recording?.verses
+    if (verses === undefined || verses.length === 0) {
+      return null
+    }
+    return displayedVerse(verses, this.position(live))
+  }
+
+  neighbor(live: number | null, isNext: boolean): TimedVerse | null {
+    const verses = this.snapshot.recording?.verses ?? []
+    return adjacentVerse(verses, this.position(live), isNext)
+  }
+
+  open(): boolean {
+    if (this.snapshot.recording === null || this.snapshot.showsLyrics) {
+      return false
+    }
+    const play = !this.hasOpenedAudio
+    this.hasOpenedAudio = true
+    this.patch({ showsLyrics: true, showsDrawer: true })
+    return play
+  }
+
+  /** Leaves Lyrics and stops the session. */
+  dismiss(): void {
+    this.generation += 1
+    this.hasOpenedAudio = false
+    this.idlePosition = null
+    this.chapterIntent = null
+    this.pendingPlay = false
+    this.playBlocked = false
+    this.patch({
+      showsLyrics: false,
+      showsDrawer: false,
+      changingChapter: false,
+      sleepMinutes: null,
+      sleepUntil: null,
+    })
+  }
+
+  toggleDrawer(): void {
+    this.patch({ showsDrawer: !this.snapshot.showsDrawer })
+  }
+
+  setRate(rate: number): void {
+    this.patch({ rate })
+  }
+
+  setSleep(minutes: number | null, now: number): void {
+    if (minutes === null) {
+      this.patch({ sleepMinutes: null, sleepUntil: null })
+      return
+    }
+    this.patch({ sleepMinutes: minutes, sleepUntil: now + minutes * 60_000 })
+  }
+
+  expireSleep(): void {
+    if (this.chapterIntent !== null) {
+      this.chapterIntent = { ...this.chapterIntent, shouldPlay: false }
+    }
+    this.pendingPlay = false
+    this.playBlocked = true
+    this.patch({ sleepMinutes: null, sleepUntil: null })
+  }
+
+  select(id: string, live: number | null, playing: boolean): { play: boolean; at: number } | null {
+    if (this.snapshot.recording?.id === id) {
+      return null
+    }
+    const replacement = this.snapshot.recordings.find((recording) => recording.id === id)
+    if (replacement === undefined) {
+      return null
+    }
+    const shown = this.displayed(live)
+    const verseNumber = shown?.verses[0]
+    let at = replacement.clip.startSeconds
+    if (verseNumber !== undefined) {
+      const match = replacement.verses.find((verse) => verseContains(verse, verseNumber))
+      if (match !== undefined) {
+        at = match.startSeconds
+      }
+    }
+    this.preferredId = id
+    this.idlePosition = at
+    this.patch({ recording: replacement })
+    return { play: playing, at }
+  }
+
+  moveVerse(isNext: boolean, live: number | null): number | null {
+    const verse = this.neighbor(live, isNext)
+    if (verse === null) {
+      return null
+    }
+    return this.seek(verse.startSeconds)
+  }
+
+  seek(seconds: number): number | null {
+    const clip = this.snapshot.recording?.clip
+    if (clip === undefined || !Number.isFinite(seconds)) {
+      return null
+    }
+    const target = Math.min(Math.max(seconds, clip.startSeconds), clip.endSeconds)
+    this.idlePosition = target
+    return target
+  }
+
+  noteIdle(seconds: number): void {
+    this.idlePosition = seconds
+  }
+
+  preferredRecordingId(): string | null {
+    return this.preferredId
+  }
+
+  prepareChapter(key: string, shouldPlay: boolean): void {
+    this.chapterIntent = { key, shouldPlay }
+  }
+
+  startLoad(key: string): ReaderLoadStart {
+    this.generation += 1
+    const intent = this.chapterIntent
+    this.chapterIntent = null
+    const continuing = intent?.key === key
+    if (!continuing) {
+      this.hasOpenedAudio = false
+      this.idlePosition = null
+      this.pendingPlay = false
+      this.patch({
+        showsLyrics: false,
+        showsDrawer: false,
+        changingChapter: false,
+        recordings: [],
+        recording: null,
+        available: false,
+        sleepMinutes: null,
+        sleepUntil: null,
+      })
+    } else {
+      this.patch({ changingChapter: true, available: false })
+    }
+    this.pendingPlay = continuing && intent.shouldPlay
+    return { generation: this.generation, shouldPlay: this.pendingPlay && !this.playBlocked }
+  }
+
+  /** Stores the first playable narrator so playback can start before the rest load. */
+  offerFirst(generation: number, key: string, recording: ReaderRecording): boolean {
+    if (generation !== this.generation) {
+      return false
+    }
+    const play = this.pendingPlay && !this.playBlocked
+    this.pendingPlay = false
+    this.playBlocked = false
+    this.patch({
+      recording,
+      recordings: [recording],
+      changingChapter: false,
+      available: true,
+    })
+    return play
+  }
+
+  finishLoad(generation: number, key: string, recordings: readonly ReaderRecording[]): boolean {
+    if (generation !== this.generation) {
+      return false
+    }
+    const preferred = recordings.find((recording) => recording.id === this.preferredId)
+    const recording = preferred ?? recordings[0] ?? null
+    if (recording === null) {
+      this.pendingPlay = false
+      this.playBlocked = false
+      this.hasOpenedAudio = false
+      this.patch({
+        recordings: [],
+        recording: null,
+        changingChapter: false,
+        available: false,
+        showsLyrics: false,
+        showsDrawer: false,
+        sleepMinutes: null,
+        sleepUntil: null,
+      })
+      return false
+    }
+    const play = this.pendingPlay && !this.playBlocked && this.snapshot.recording?.id !== recording.id
+    if (!this.pendingPlay) {
+      this.playBlocked = false
+    }
+    this.pendingPlay = false
+    this.patch({
+      recordings,
+      recording: this.snapshot.recording ?? recording,
+      changingChapter: false,
+      available: true,
+    })
+    return play
+  }
+
+  private patch(next: Partial<ReaderLyricsSnapshot>): void {
+    this.snapshot = { ...this.snapshot, ...next }
+    for (const listener of this.listeners) {
+      listener()
+    }
+  }
+}

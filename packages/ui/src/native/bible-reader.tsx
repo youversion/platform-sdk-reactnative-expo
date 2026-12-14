@@ -37,6 +37,10 @@ import type {
   BibleVersionPickerPressData,
   FootnoteData,
 } from '../types/bible-ui-types'
+import type { AudioBibleSelection } from './bible-audio-types'
+import type { ChapterVerseText } from './bible-reader-body-props'
+import { ReaderLyricsView } from './reader-lyrics-view'
+import { useReaderLyrics } from './use-reader-lyrics'
 import { DEFAULT_BIBLE_VERSION_ID } from '../lib/constants'
 import { computeReaderBottomScrollPadding } from '../lib/reader-bottom-scroll-padding'
 import {
@@ -247,6 +251,11 @@ export type BibleReaderProps = Omit<
    */
   navigation?: BibleReaderNavigation
   /**
+   * Chooses which audio recordings Lyrics can play, in preference order.
+   * Omit it to keep the server's order. An empty list hides Play.
+   */
+  audioBibleSelection?: AudioBibleSelection
+  /**
    * @deprecated Ignored. Text renders natively. Will be removed in the next major.
    */
   dom?: DOMProps
@@ -294,6 +303,7 @@ export function BibleReader({
   dom: _dom,
   ref,
   navigation,
+  audioBibleSelection,
 }: BibleReaderProps): ReactNode {
   const context = useYouVersion()
   const { lng } = useLocale()
@@ -528,6 +538,24 @@ export function BibleReader({
       setVersionId(next.versionId)
     }
   }
+
+  const [chapterVerses, setChapterVerses] = useState<ChapterVerseText | null>(null)
+  const onChapterVerses = useCallback((next: ChapterVerseText | null) => {
+    setChapterVerses(next)
+  }, [])
+  const verseKey = `${appliedVersionId}:${appliedBook}.${appliedChapter}`
+  const lyricsVerses = chapterVerses?.key === verseKey ? chapterVerses : null
+  const lyrics = useReaderLyrics({
+    enabled: Platform.OS !== 'web',
+    versionId: appliedVersionId,
+    book: appliedBook,
+    chapter: appliedChapter,
+    verseNumbers: lyricsVerses?.numbers ?? null,
+    selection: audioBibleSelection,
+    nextChapter,
+    previousChapter,
+    onChapterChange: applyReaderLocation,
+  })
 
   const highlightPermissionFlow = useHighlightPermissionFlow({
     versionId: appliedVersionId,
@@ -1164,6 +1192,7 @@ export function BibleReader({
               onSignOutPress={() => {
                 void guardedSignOut?.()
               }}
+              onOpenAudio={lyrics.available ? () => lyrics.openLyrics() : undefined}
             />
           ) : null}
           <View style={{ flex: 1 }}>
@@ -1195,8 +1224,40 @@ export function BibleReader({
               bottomScrollPadding={bottomScrollPadding}
               hasNote={hasNote}
               onNoteIndicatorPress={handleNoteIndicatorPress}
+              onChapterVerses={onChapterVerses}
             />
           </View>
+          {lyrics.showsLyrics && (
+            <ReaderLyricsView
+              title={`${bookLabel} ${chapterLabel}`.trim()}
+              versionLabel={versionLabel}
+              texts={lyricsVerses?.texts ?? {}}
+              verse={lyrics.verse}
+              position={lyrics.position}
+              isPlaying={lyrics.isPlaying}
+              showsDrawer={lyrics.showsDrawer}
+              changingChapter={lyrics.changingChapter}
+              rate={lyrics.rate}
+              sleepMinutes={lyrics.sleepMinutes}
+              recording={lyrics.recording}
+              recordings={lyrics.recordings}
+              canPreviousChapter={lyrics.canPreviousChapter}
+              canNextChapter={lyrics.canNextChapter}
+              canPreviousVerse={lyrics.canPreviousVerse}
+              canNextVerse={lyrics.canNextVerse}
+              onBack={() => lyrics.dismiss()}
+              onToggleDrawer={() => lyrics.toggleDrawer()}
+              onTogglePlay={() => lyrics.togglePlay()}
+              onPreviousVerse={() => lyrics.previousVerse()}
+              onNextVerse={() => lyrics.nextVerse()}
+              onPreviousChapter={() => lyrics.previousChapter()}
+              onNextChapter={() => lyrics.nextChapter()}
+              onSeek={(seconds) => lyrics.seek(seconds)}
+              onRate={(rate) => lyrics.setRate(rate)}
+              onSleep={(minutes) => lyrics.setSleep(minutes)}
+              onSelectNarrator={(id) => lyrics.selectNarrator(id)}
+            />
+          )}
         </ThemeContext.Provider>
       </View>
       {showSettingsSheet && (

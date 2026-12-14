@@ -58,4 +58,12 @@ export type BibleReaderBodyProps = {
   hasNote?: (verse: number) => boolean
   /** Tap on a note marker. Without it the markers still draw but do not respond. */
   onNoteIndicatorPress?: (verse: number) => void
+  /** Verse text for the current chapter, used by Reader Lyrics. */
+  onChapterVerses?: (chapter: ChapterVerseText | null) => void
+}
+
+export type ChapterVerseText = {
+  key: string
+  numbers: number[]
+  texts: Record<number, string>
 }
