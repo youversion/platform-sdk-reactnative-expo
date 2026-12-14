@@ -902,7 +902,7 @@ describe('BibleCard audio', () => {
     expect(screen.getByLabelText(audioPlayLabel)).toBeTruthy()
   })
 
-  describe('when the app leaves the active state', () => {
+  describe('when the app changes state', () => {
     let changeHandler: ((state: string) => void) | undefined
 
     beforeEach(() => {
@@ -920,7 +920,7 @@ describe('BibleCard audio', () => {
       jest.restoreAllMocks()
     })
 
-    it('stops scoped playback', async () => {
+    it('stops playback when the app enters the background', async () => {
       await renderCard(<BibleCard reference="JHN.1.1" versionId={111} audioPlayback />)
       const button = await screen.findByTestId('bible-card-audio')
       fireEvent.press(button)
@@ -932,6 +932,20 @@ describe('BibleCard audio', () => {
       })
       expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('idle')
       expect(screen.getByLabelText(audioPlayLabel)).toBeTruthy()
+    })
+
+    it('keeps playback while the app is inactive', async () => {
+      await renderCard(<BibleCard reference="JHN.1.1" versionId={111} audioPlayback />)
+      const button = await screen.findByTestId('bible-card-audio')
+      fireEvent.press(button)
+      await act(async () => {})
+      expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('playing')
+
+      act(() => {
+        changeHandler?.('inactive')
+      })
+      expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('playing')
+      expect(screen.getByLabelText(audioPauseLabel)).toBeTruthy()
     })
   })
 

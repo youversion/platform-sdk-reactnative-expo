@@ -18,7 +18,8 @@ function ensureAppStateListener(): void {
     return
   }
   appStateSubscription = AppState.addEventListener('change', (nextState: AppStateStatus) => {
-    if (nextState !== 'active') {
+    // `inactive` is Control Center and the notification shade on iOS. Swift stops only in the background.
+    if (nextState === 'background') {
       shared?.stopAll()
     }
   })
