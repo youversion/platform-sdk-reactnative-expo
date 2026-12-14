@@ -11,6 +11,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Path, Rect } from 'react-native-svg'
 
+import { Button } from '../components/ui/button'
 import { Popover } from '../components/ui/popover'
 import { Text } from '../components/ui/text'
 import { useTokens } from '../hooks/use-tokens'
@@ -19,6 +20,8 @@ import type { FontFamily } from '../lib/reader-fonts'
 import { sansFace } from '../theme/fonts'
 import type { TimedVerse } from './bible-audio-clip'
 import { ChevronLeftIcon } from './icons/chevron-left-icon'
+import { PauseIcon } from './icons/pause-icon'
+import { PlayIcon } from './icons/play-icon'
 import type { ReaderRecording } from './reader-audio-load'
 import { PLAYBACK_RATES, SLEEP_MINUTES } from './reader-lyrics-controller'
 import { ReaderLyricsPassage } from './reader-lyrics-passage'
@@ -186,8 +189,8 @@ function Drawer(props: ReaderLyricsViewProps): ReactNode {
               direction="previous"
               color={tokens.foreground}
             />
-            <Pressable
-              accessibilityRole="button"
+            <Button
+              size="icon"
               accessibilityLabel={
                 props.isPlaying
                   ? t('audio.pause', { defaultValue: 'Pause' })
@@ -197,12 +200,12 @@ function Drawer(props: ReaderLyricsViewProps): ReactNode {
               onPress={props.onTogglePlay}
               style={[styles.play, { backgroundColor: tokens.foreground }]}
             >
-              {props.isPlaying ? (
-                <PauseIcon color={tokens.background} size={22} />
-              ) : (
-                <PlayIcon color={tokens.background} size={22} />
-              )}
-            </Pressable>
+              <Button.Icon
+                as={props.isPlaying ? PauseIcon : PlayIcon}
+                color={tokens.background}
+                size={22}
+              />
+            </Button>
             <SkipButton
               testID="readerAudioNextVerse"
               label={t('audio.verseIndicator', { verse: '', defaultValue: 'Next verse' })}
@@ -408,15 +411,16 @@ function PlayPauseButton({
   onPress: () => void
 }): ReactNode {
   return (
-    <Pressable
-      accessibilityRole="button"
+    <Button
+      variant="ghost"
+      size="icon"
       accessibilityLabel={label}
       testID={testID}
       onPress={onPress}
       style={styles.iconHit}
     >
-      {playing ? <PauseIcon color={color} size={18} /> : <PlayIcon color={color} size={18} />}
-    </Pressable>
+      <Button.Icon as={playing ? PauseIcon : PlayIcon} color={color} size={18} />
+    </Button>
   )
 }
 
@@ -449,23 +453,6 @@ function SkipButton({
     >
       <SkipIcon color={color} kind={icon} direction={direction} />
     </Pressable>
-  )
-}
-
-function PlayIcon({ color, size }: { color: string; size: number }): ReactNode {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24">
-      <Path d="M8 5v14l11-7L8 5z" fill={color} />
-    </Svg>
-  )
-}
-
-function PauseIcon({ color, size }: { color: string; size: number }): ReactNode {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24">
-      <Rect x="6" y="5" width="4" height="14" rx="1" fill={color} />
-      <Rect x="14" y="5" width="4" height="14" rx="1" fill={color} />
-    </Svg>
   )
 }
 
@@ -558,7 +545,7 @@ const styles = StyleSheet.create({
   titles: { flex: 1, alignItems: 'center', paddingHorizontal: 8 },
   iconHit: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   transport: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 },
-  play: { width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center' },
+  play: { width: 58, height: 58 },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   menuTrigger: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
   menuRow: { minHeight: 44, paddingHorizontal: 8 },
