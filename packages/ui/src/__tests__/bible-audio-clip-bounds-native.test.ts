@@ -6,6 +6,12 @@ import packageJson from '../../package.json'
 const packageRoot = resolve(__dirname, '../..')
 
 describe('bible audio clip bounds native module', () => {
+  it('loads the native helper through the declared Expo peer', () => {
+    const source = readFileSync(join(packageRoot, 'src/native/bible-audio-clip-bounds.ts'), 'utf8')
+    expect(source).toContain("from 'expo'")
+    expect(source.includes("from 'expo-modules-core'")).toBe(false)
+  })
+
   it('imports PlayerMessage from Media3 ExoPlayer', () => {
     const source = androidModuleSource()
     expect(source).toContain('import androidx.media3.exoplayer.PlayerMessage')

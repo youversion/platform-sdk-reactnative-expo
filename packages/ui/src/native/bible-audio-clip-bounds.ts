@@ -1,4 +1,4 @@
-import { requireOptionalNativeModule } from 'expo-modules-core'
+import { requireOptionalNativeModule } from 'expo'
 import type { AudioPlayer } from 'expo-audio'
 
 export type NativeClipBounds = {
