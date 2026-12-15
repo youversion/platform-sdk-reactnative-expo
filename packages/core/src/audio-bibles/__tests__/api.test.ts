@@ -1,5 +1,6 @@
-import { AUDIO_BIBLES_PATH } from '../../interim/platform-core-audio-bibles'
 import { createAudioBiblesApi } from '../api'
+
+const AUDIO_BIBLES_PATH = '/v1/audio-bibles'
 
 const mockFetch: jest.MockedFunction<typeof fetch> = jest.fn()
 
@@ -35,6 +36,7 @@ function lastRequest(): LastRequest {
 
 const recording = {
   id: 'rec-1',
+  stable_id: 'stable-rec-1',
   title: 'NIV',
   dramatized: false,
   has_timings: true,

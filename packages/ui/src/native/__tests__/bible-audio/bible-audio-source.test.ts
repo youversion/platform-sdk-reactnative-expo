@@ -491,6 +491,7 @@ function page(
 function recording(id: string, bibleId: number): AudioBible {
   return {
     id,
+    stable_id: `stable-${id}`,
     title: 'Narrator',
     dramatized: false,
     has_timings: id !== 'untimed',

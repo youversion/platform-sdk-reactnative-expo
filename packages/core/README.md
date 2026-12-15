@@ -349,7 +349,7 @@ function useEnglishRecordingForVersion(bibleId: number) {
 }
 ```
 
-`createAudioBiblesApi` and the interim platform-core client are not package exports.
+`createAudioBiblesApi` and `AudioBiblesClient` are not package exports.
 
 ### Verse of the day
 

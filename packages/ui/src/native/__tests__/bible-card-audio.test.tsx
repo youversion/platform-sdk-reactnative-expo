@@ -43,6 +43,7 @@ const sampleMetadata = {
 function recording(id: string, versionId: number): AudioBible {
   return {
     id,
+    stable_id: `stable-${id}`,
     title: id === 'anglicised' ? 'NIV Anglicised' : 'Narrator',
     dramatized: false,
     has_timings: true,

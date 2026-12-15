@@ -64,6 +64,7 @@ describe('useAudioBibles', () => {
       new Response(
         JSON.stringify({
           id: 'rec-1',
+          stable_id: 'stable-rec-1',
           title: 'NIV',
           dramatized: false,
           has_timings: true,
@@ -114,6 +115,7 @@ describe('useAudioBibles', () => {
       new Response(
         JSON.stringify({
           id: 'rec-1',
+          stable_id: 'stable-rec-1',
           title: 'NIV',
           dramatized: false,
           has_timings: true,
@@ -154,6 +156,7 @@ describe('useAudioBibles', () => {
       new Response(
         JSON.stringify({
           id: 'rec-1',
+          stable_id: 'stable-rec-1',
           title: 'NIV',
           dramatized: false,
           has_timings: true,
@@ -191,6 +194,7 @@ describe('useAudioBibles', () => {
       new Response(
         JSON.stringify({
           id: 'rec-1',
+          stable_id: 'stable-rec-1',
           title: 'NIV',
           dramatized: false,
           has_timings: true,
@@ -219,6 +223,7 @@ describe('useAudioBibles', () => {
         ok: true as const,
         value: {
           id: 'stub',
+          stable_id: 'stable-stub',
           title: 'stub',
           dramatized: false,
           has_timings: false,

@@ -65,7 +65,7 @@ describe('audio bibles package exports', () => {
     expect(core.useAudioBibles).toEqual(expect.any(Function))
   })
 
-  it('keeps the interim client, factories, and Result seam internal', () => {
+  it('keeps AudioBiblesClient, factories, and the Result seam internal', () => {
     const names = Object.keys(core)
     expect(names).not.toContain('AudioBiblesClient')
     expect(names).not.toContain('createAudioBiblesApi')
@@ -82,6 +82,7 @@ describe('audio bibles package exports', () => {
       data: [
         {
           id: 'rec-1',
+          stable_id: 'stable-rec-1',
           title: 'NIV',
           dramatized: false,
           has_timings: true,
@@ -96,6 +97,7 @@ describe('audio bibles package exports', () => {
     } satisfies YouVersionAudioBiblePage
     const recording: AudioBible = {
       id: 'rec-1',
+      stable_id: 'stable-rec-1',
       title: 'NIV',
       dramatized: false,
       has_timings: true,
