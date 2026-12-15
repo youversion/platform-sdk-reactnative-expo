@@ -7,6 +7,7 @@ import {
 
 import type { AudioTransport, AudioTransportListener } from './bible-audio-types'
 
+/** Stop this far before the cue end. JavaScript cannot cut exactly on the boundary. */
 const END_TIME_TOLERANCE = 0.09
 const STATUS_INTERVAL_MS = 50
 
