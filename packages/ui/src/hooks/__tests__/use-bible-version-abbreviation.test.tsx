@@ -1,8 +1,13 @@
-import { act, renderHook, waitFor } from '@testing-library/react-native'
-import { mmkvStorage } from '@youversion/platform-react-native-expo-core'
+import { act, render, renderHook, waitFor } from '@testing-library/react-native'
+import {
+  YouVersionProvider as CoreYouVersionProvider,
+  mmkvStorage,
+} from '@youversion/platform-react-native-expo-core'
 
+import { defaultHookOverrides } from '../../test-utils/default-hook-overrides'
 import { youVersionProviderWrapper as wrapper } from '../../test-utils/youversion-provider-wrapper'
 import {
+  clearBibleVersionAbbreviationCache,
   useBibleVersionAbbreviation,
   type BibleVersionAbbreviation,
 } from '../use-bible-version-abbreviation'
@@ -85,6 +90,7 @@ function versionBodyResponse(payload: {
 describe('useBibleVersionAbbreviation', () => {
   beforeEach(() => {
     mmkvStorage.clearAll()
+    clearBibleVersionAbbreviationCache()
     fetchMock.mockClear()
   })
 
@@ -498,5 +504,272 @@ describe('useBibleVersionAbbreviation', () => {
     rerender({ versionId: 111 })
     expect(result.current.abbreviation).toBe('NIV')
     expect(versionCalls).toBe(1)
+  })
+
+  it('shares one in-flight lookup across hooks in the same provider', async () => {
+    let resolveVersion!: (value: Response) => void
+    const pending = new Promise<Response>((resolve) => {
+      resolveVersion = resolve
+    })
+    let versionCalls = 0
+
+    fetchMock.mockImplementation((input: RequestInfo | URL) => {
+      const url = urlFromFetchInput(input)
+      if (isVersionUrl(url) && url.includes('/111')) {
+        versionCalls += 1
+        return pending
+      }
+      if (url.includes('/v1/fonts/')) {
+        return fontResponse()
+      }
+      return Promise.reject(new Error(`unexpected fetch in UI tests: ${url}`))
+    })
+
+    const { result } = renderHook(
+      () => ({
+        first: useBibleVersionAbbreviation(111),
+        second: useBibleVersionAbbreviation(111),
+      }),
+      { wrapper: wrapper() },
+    )
+
+    await waitFor(() => {
+      expect(versionCalls).toBe(1)
+    })
+    expect(result.current.first.isLoading).toBe(true)
+    expect(result.current.second.isLoading).toBe(true)
+
+    await act(async () => {
+      resolveVersion(
+        new Response(JSON.stringify({ abbreviation: 'NIV', language_tag: 'en' }), {
+          status: 200,
+          headers: { 'content-type': 'application/json', 'cache-control': 'max-age=3600' },
+        }),
+      )
+      await pending
+    })
+    await waitFor(() => {
+      expect(shown(result.current.first).abbreviation).toBe('NIV')
+      expect(shown(result.current.second).abbreviation).toBe('NIV')
+    })
+    expect(versionCalls).toBe(1)
+  })
+
+  it('refetches a shared failure when both hooks retry', async () => {
+    let fail = true
+    let versionCalls = 0
+
+    fetchMock.mockImplementation((input: RequestInfo | URL) => {
+      const url = urlFromFetchInput(input)
+      if (isVersionUrl(url) && url.includes('/3034')) {
+        versionCalls += 1
+        if (fail) {
+          return Promise.reject(new Error('network down'))
+        }
+        return versionResponse('BSB', 'en')
+      }
+      if (url.includes('/v1/fonts/')) {
+        return fontResponse()
+      }
+      return Promise.reject(new Error(`unexpected fetch in UI tests: ${url}`))
+    })
+
+    const { result } = renderHook(
+      () => ({
+        first: useBibleVersionAbbreviation(3034),
+        second: useBibleVersionAbbreviation(3034),
+      }),
+      { wrapper: wrapper() },
+    )
+
+    await waitFor(() => {
+      expect(result.current.first.error).toBe('offline')
+      expect(result.current.second.error).toBe('offline')
+    })
+    expect(versionCalls).toBe(1)
+
+    fail = false
+    act(() => {
+      result.current.first.retry()
+      result.current.second.retry()
+    })
+
+    await waitFor(() => {
+      expect(shown(result.current.first)).toEqual({
+        abbreviation: 'BSB',
+        languageId: 'en',
+        isLoading: false,
+        error: null,
+      })
+      expect(shown(result.current.second)).toEqual({
+        abbreviation: 'BSB',
+        languageId: 'en',
+        isLoading: false,
+        error: null,
+      })
+    })
+    expect(versionCalls).toBe(2)
+  })
+
+  it('asks Core again when a no-store lookup unmounts', async () => {
+    let abbreviation = 'OLD'
+    let versionCalls = 0
+    fetchMock.mockImplementation((input: RequestInfo | URL) => {
+      const url = urlFromFetchInput(input)
+      if (isVersionUrl(url) && url.includes('/111')) {
+        versionCalls += 1
+        return Promise.resolve(
+          new Response(JSON.stringify({ abbreviation, language_tag: 'en' }), {
+            status: 200,
+            headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+          }),
+        )
+      }
+      if (url.includes('/v1/fonts/')) {
+        return fontResponse()
+      }
+      return Promise.reject(new Error(`unexpected fetch in UI tests: ${url}`))
+    })
+
+    let shownAbbreviation: string | null = null
+    function Lookup() {
+      const value = useBibleVersionAbbreviation(111)
+      shownAbbreviation = value.abbreviation
+      return null
+    }
+    function Fixture({ show }: { show: boolean }) {
+      if (!show) {
+        return null
+      }
+      return <Lookup />
+    }
+
+    const { rerender } = render(<Fixture show />, { wrapper: wrapper() })
+    await waitFor(() => {
+      expect(shownAbbreviation).toBe('OLD')
+    })
+    expect(versionCalls).toBe(1)
+
+    rerender(<Fixture show={false} />)
+    abbreviation = 'NEW'
+    rerender(<Fixture show />)
+    await waitFor(() => {
+      expect(shownAbbreviation).toBe('NEW')
+    })
+    expect(versionCalls).toBe(2)
+  })
+
+  it('loads again when the provider API host changes', async () => {
+    let abbreviation = 'OLD'
+    let versionCalls = 0
+    fetchMock.mockImplementation((input: RequestInfo | URL) => {
+      const url = urlFromFetchInput(input)
+      if (isVersionUrl(url) && url.includes('/111')) {
+        versionCalls += 1
+        return Promise.resolve(
+          new Response(JSON.stringify({ abbreviation, language_tag: 'en' }), {
+            status: 200,
+            headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+          }),
+        )
+      }
+      if (url.includes('/v1/fonts/')) {
+        return fontResponse()
+      }
+      return Promise.reject(new Error(`unexpected fetch in UI tests: ${url}`))
+    })
+
+    let shownAbbreviation: string | null = null
+    function Lookup() {
+      const value = useBibleVersionAbbreviation(111)
+      shownAbbreviation = value.abbreviation
+      return null
+    }
+    function Host({ apiHost }: { apiHost: string }) {
+      return (
+        <CoreYouVersionProvider appKey="test-key" apiHost={apiHost} hookOverrides={defaultHookOverrides}>
+          <Lookup />
+        </CoreYouVersionProvider>
+      )
+    }
+
+    const { rerender } = render(<Host apiHost="api-old.test" />)
+    await waitFor(() => {
+      expect(shownAbbreviation).toBe('OLD')
+    })
+    expect(versionCalls).toBe(1)
+
+    abbreviation = 'NEW'
+    rerender(<Host apiHost="api-new.test" />)
+    await waitFor(() => {
+      expect(shownAbbreviation).toBe('NEW')
+    })
+    expect(versionCalls).toBe(2)
+  })
+
+  it('keeps a fresh Core entry when a card remounts', async () => {
+    let versionCalls = 0
+    fetchMock.mockImplementation((input: RequestInfo | URL) => {
+      const url = urlFromFetchInput(input)
+      if (isVersionUrl(url) && url.includes('/111')) {
+        versionCalls += 1
+        return versionResponse('NIV', 'en')
+      }
+      if (url.includes('/v1/fonts/')) {
+        return fontResponse()
+      }
+      return Promise.reject(new Error(`unexpected fetch in UI tests: ${url}`))
+    })
+
+    let shownAbbreviation: string | null = null
+    let shownLoading = true
+    function Lookup() {
+      const value = useBibleVersionAbbreviation(111)
+      shownAbbreviation = value.abbreviation
+      shownLoading = value.isLoading
+      return null
+    }
+    function Fixture({ show }: { show: boolean }) {
+      if (!show) {
+        return null
+      }
+      return <Lookup />
+    }
+
+    const { rerender } = render(<Fixture show />, { wrapper: wrapper() })
+    await waitFor(() => {
+      expect(shownAbbreviation).toBe('NIV')
+    })
+    expect(versionCalls).toBe(1)
+
+    rerender(<Fixture show={false} />)
+    rerender(<Fixture show />)
+    await waitFor(() => {
+      expect(shownAbbreviation).toBe('NIV')
+      expect(shownLoading).toBe(false)
+    })
+    expect(versionCalls).toBe(1)
+  })
+
+  it('does not share a lookup across providers', async () => {
+    let versionCalls = 0
+    fetchMock.mockImplementation((input: RequestInfo | URL) => {
+      const url = urlFromFetchInput(input)
+      if (isVersionUrl(url) && url.includes('/111')) {
+        versionCalls += 1
+        return versionResponse('NIV', 'en')
+      }
+      if (url.includes('/v1/fonts/')) {
+        return fontResponse()
+      }
+      return Promise.reject(new Error(`unexpected fetch in UI tests: ${url}`))
+    })
+
+    renderHook(() => useBibleVersionAbbreviation(111), { wrapper: wrapper() })
+    renderHook(() => useBibleVersionAbbreviation(111), { wrapper: wrapper() })
+
+    await waitFor(() => {
+      expect(versionCalls).toBe(2)
+    })
   })
 })

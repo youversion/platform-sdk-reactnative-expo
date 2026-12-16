@@ -234,6 +234,7 @@ packages/core/src/
   passage-anchor.ts  biblePassageAnchorFromPassageId
   search/    useSearch
   images/    useImages
+  audio-bibles/  useAudioBibles
   storage/   MMKV and SecureStore adapters
 
 apps/example/  Expo Router app consuming both packages via workspace:*

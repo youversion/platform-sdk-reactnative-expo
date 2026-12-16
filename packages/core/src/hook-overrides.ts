@@ -1,6 +1,7 @@
 import type { AuthContextValue } from './auth/auth-context'
 import type { UseHighlightPermissionFlowResult } from './highlights/use-highlight-permission-flow'
 import type { UseHighlightsOptions, UseHighlightsResult } from './highlights/use-highlights'
+import type { UseAudioBiblesResult } from './audio-bibles/use-audio-bibles'
 import type { UseImagesResult } from './images/use-images'
 import type { UseNotesResult } from './notes/use-notes'
 import type { UsePlaylistsResult } from './playlists/use-playlists'
@@ -30,6 +31,7 @@ export type HookOverrides = {
     options?: UseUnifiedSearchOptions,
   ) => UseUnifiedSearchResult
   useImages?: () => UseImagesResult
+  useAudioBibles?: () => UseAudioBiblesResult
   useNotes?: () => UseNotesResult
   useVideos?: () => UseVideosResult
   usePlaylists?: () => UsePlaylistsResult

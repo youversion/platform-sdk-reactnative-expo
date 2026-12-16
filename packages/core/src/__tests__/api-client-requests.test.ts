@@ -1,4 +1,5 @@
 import pkg from '../../package.json'
+import { createAudioBiblesApi } from '../audio-bibles/api'
 import { createDataExchangeApi } from '../auth/data-exchange-api'
 import { createHighlightsApi } from '../highlights/api'
 import { createImagesApi } from '../images/api'
@@ -57,6 +58,7 @@ const sitesWithHeaders: ReadonlyArray<
     (config) =>
       createHighlightsApi(config).getHighlights('tok', { version_id: 111, passage_id: 'JHN.3' }),
   ],
+  ['audio bibles', (config) => createAudioBiblesApi(config).list()],
 ]
 
 const sites: ReadonlyArray<[string, (config: Credentials) => Promise<ApiOutcome>]> = [

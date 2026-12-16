@@ -107,13 +107,13 @@ describe('toSearchView', () => {
     const loaded = searchReducer(browsing, {
       type: 'trendingLoaded',
       epoch: browsing.epoch,
-      queries: [query('alpha'), query('beta'), query('gamma'), query('delta')],
+      queries: [query('alpha'), query('bravo'), query('gamma'), query('delta')],
     })
     const recents = [query('one'), query('two'), query('three'), query('four')]
 
     expect(toSearchView(loaded, recents, handlers())).toEqual({
       phase: 'browsing',
-      trending: { status: 'done', value: ['alpha', 'beta', 'gamma'] },
+      trending: { status: 'done', value: ['alpha', 'bravo', 'gamma'] },
       recents: ['one', 'two', 'three'],
     })
   })

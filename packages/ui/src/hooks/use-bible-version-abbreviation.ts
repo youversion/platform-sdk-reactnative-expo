@@ -1,4 +1,4 @@
-import { useYouVersion } from '@youversion/platform-react-native-expo-core'
+import { useYouVersion, type FetchBibleContent } from '@youversion/platform-react-native-expo-core'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { versionMetaFromBody, type VersionMeta } from '../lib/bible-version-abbreviation'
@@ -22,6 +22,70 @@ type OwnedMeta = {
   value: VersionMeta
 }
 
+type VersionLookupResult =
+  | { ok: true; meta: VersionMeta }
+  | { ok: false; error: VersionLookupError }
+
+type PendingLookup = {
+  promise: Promise<VersionLookupResult>
+}
+
+type VersionCache = {
+  epoch: number
+  entries: Map<number, PendingLookup>
+}
+
+const caches = new WeakMap<FetchBibleContent, VersionCache>()
+let cacheEpoch = 0
+
+function entriesFor(fetchBibleContent: FetchBibleContent): Map<number, PendingLookup> {
+  const existing = caches.get(fetchBibleContent)
+  if (existing !== undefined && existing.epoch === cacheEpoch) {
+    return existing.entries
+  }
+  const entries = new Map<number, PendingLookup>()
+  caches.set(fetchBibleContent, { epoch: cacheEpoch, entries })
+  return entries
+}
+
+function loadShared(
+  fetchBibleContent: FetchBibleContent,
+  versionId: number,
+): Promise<VersionLookupResult> {
+  const entries = entriesFor(fetchBibleContent)
+  const existing = entries.get(versionId)
+  if (existing !== undefined) {
+    return existing.promise
+  }
+
+  const promise = fetchBibleContent({
+    path: `/v1/bibles/${versionId}`,
+  })
+    .then((response): VersionLookupResult => {
+      if (response.status !== 200) {
+        return { ok: false, error: 'failed' }
+      }
+      return { ok: true, meta: versionMetaFromBody(response.body) }
+    })
+    .catch((): VersionLookupResult => ({ ok: false, error: 'offline' }))
+
+  const pending: PendingLookup = { promise }
+  entries.set(versionId, pending)
+
+  void promise.finally(() => {
+    if (entries.get(versionId) === pending) {
+      entries.delete(versionId)
+    }
+  })
+
+  return promise
+}
+
+/** Drops in-flight abbreviation requests so the next test starts clean. */
+export function clearBibleVersionAbbreviationCache(): void {
+  cacheEpoch += 1
+}
+
 /** Loads the short version name and language for the toolbar. */
 export function useBibleVersionAbbreviation(
   versionId: number,
@@ -29,8 +93,9 @@ export function useBibleVersionAbbreviation(
 ): BibleVersionAbbreviation {
   const enabled = options?.enabled ?? true
   const { fetchBibleContent } = useYouVersion()
-  const cacheRef = useRef(new Map<number, VersionMeta>())
-  const generationRef = useRef(new Map<number, number>())
+  // Settled names stay on this mount. A later mount asks Core, which applies Cache-Control.
+  const settledByVersion = useRef(new Map<number, VersionMeta>())
+  const settledForFetch = useRef(fetchBibleContent)
   const [versionIdForState, setVersionIdForState] = useState(versionId)
   // One version's short name and language move together: a mix of two versions would hand the
   // consumer this version's name with the last one's language.
@@ -42,19 +107,39 @@ export function useBibleVersionAbbreviation(
     error: VersionLookupError
   } | null>(null)
   const retry = useCallback(() => {
+    settledByVersion.current.delete(versionId)
+    entriesFor(fetchBibleContent).delete(versionId)
     setErrorOwned(null)
     setSettled(false)
     setAttempt((n) => n + 1)
-  }, [])
+  }, [fetchBibleContent, versionId])
+
+  if (settledForFetch.current !== fetchBibleContent) {
+    settledForFetch.current = fetchBibleContent
+    settledByVersion.current.clear()
+    setMeta(null)
+    setSettled(false)
+    setErrorOwned(null)
+  }
 
   if (versionIdForState !== versionId) {
     setVersionIdForState(versionId)
-    const cached = cacheRef.current.get(versionId)
-    if (cached !== undefined) {
-      setMeta({ versionId, value: cached })
+    const ready = settledByVersion.current.get(versionId)
+    if (ready !== undefined) {
+      setMeta({ versionId, value: ready })
       setSettled(true)
+      setErrorOwned(null)
     } else {
       setSettled(false)
+    }
+  }
+
+  if (enabled && !settled) {
+    const ready = settledByVersion.current.get(versionId)
+    if (ready !== undefined) {
+      setMeta({ versionId, value: ready })
+      setErrorOwned(null)
+      setSettled(true)
     }
   }
 
@@ -62,44 +147,31 @@ export function useBibleVersionAbbreviation(
     if (!enabled) {
       return
     }
-    const cached = cacheRef.current.get(versionId)
-    if (cached !== undefined) {
-      setMeta({ versionId, value: cached })
+    const ready = settledByVersion.current.get(versionId)
+    if (ready !== undefined) {
+      setMeta({ versionId, value: ready })
       setSettled(true)
       setErrorOwned(null)
       return
     }
 
     let cancelled = false
-    const generation = (generationRef.current.get(versionId) ?? 0) + 1
-    generationRef.current.set(versionId, generation)
     setSettled(false)
 
-    void fetchBibleContent({
-      path: `/v1/bibles/${versionId}`,
-    })
-      .then((response) => {
+    void loadShared(fetchBibleContent, versionId)
+      .then((result) => {
         if (cancelled) {
           return
         }
-        if (response.status !== 200) {
-          setErrorOwned({ versionId, error: 'failed' })
+        if (!result.ok) {
+          // Leave `meta` on the version it came from. `isStale` then drops it, so a
+          // failed lookup cannot keep the previous version's name or language.
+          setErrorOwned({ versionId, error: result.error })
           return
         }
-        const next = versionMetaFromBody(response.body)
-        if (generationRef.current.get(versionId) === generation) {
-          cacheRef.current.set(versionId, next)
-        }
-        setMeta({ versionId, value: next })
+        settledByVersion.current.set(versionId, result.meta)
+        setMeta({ versionId, value: result.meta })
         setErrorOwned(null)
-      })
-      .catch(() => {
-        if (cancelled) {
-          return
-        }
-        // Leave `meta` on the version it came from. `isStale` then drops it, so a
-        // failed lookup cannot keep the previous version's name or language.
-        setErrorOwned({ versionId, error: 'offline' })
       })
       .finally(() => {
         if (!cancelled) {
@@ -117,6 +189,8 @@ export function useBibleVersionAbbreviation(
   // covers it with a spinner.
   const isStale = meta === null || (meta.versionId !== versionId && !isLoading)
   const error =
-    errorOwned !== null && errorOwned.versionId === versionId && !isLoading ? errorOwned.error : null
+    errorOwned !== null && errorOwned.versionId === versionId && !isLoading
+      ? errorOwned.error
+      : null
   return { ...(isStale ? EMPTY_META : meta.value), isLoading, error, retry }
 }

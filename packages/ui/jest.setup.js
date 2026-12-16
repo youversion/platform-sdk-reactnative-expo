@@ -374,3 +374,18 @@ jest.mock('expo-crypto', () => ({
   ...jest.requireActual('expo-crypto'),
   randomUUID: () => require('node:crypto').randomUUID(),
 }))
+
+jest.mock('expo-audio', () => ({
+  createAudioPlayer: jest.fn(() => ({
+    play: jest.fn(),
+    pause: jest.fn(),
+    seekTo: jest.fn(() => Promise.resolve()),
+    remove: jest.fn(),
+    addListener: jest.fn(() => ({ remove: jest.fn() })),
+    currentTime: 0,
+    duration: 0,
+    isLoaded: true,
+    playing: false,
+  })),
+  setAudioModeAsync: jest.fn(() => Promise.resolve()),
+}))
