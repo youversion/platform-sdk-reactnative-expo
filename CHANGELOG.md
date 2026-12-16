@@ -10,6 +10,22 @@ it affected.
 Generated from the per-package changelogs by `scripts/build-root-changelog.mjs`. Edit those,
 or the changeset, rather than this file.
 
+## 2.7.0
+
+### Minor Changes
+
+- _(@youversion/platform-react-native-expo-core)_ e0f0790: Add `useAudioBibles` for Audio Bible catalog and playable chapter reads (YPE-6942).
+
+- _(@youversion/platform-react-native-expo-ui)_ e0f0790: Add opt-in BibleCard play/pause and clip progress (YPE-6945). `expo-audio` is a required peer dependency of the UI package (no longer optional in `peerDependenciesMeta`); add it and the config plugin when upgrading.
+
+### Patch Changes
+
+- _(@youversion/platform-react-native-expo-ui)_ a790206: Sync localization from platform-localization (86791d5): update 1 keys in en.
+
+- _(@youversion/platform-react-native-expo-ui)_ e2dc78f: Sync localization from platform-localization (ebee568): update 1 keys in en.
+
+- _(@youversion/platform-react-native-expo-ui)_ c97f187: Sync localization from platform-localization (f193780): update 2 keys in en.
+
 ## 2.6.0
 
 ### Minor Changes
