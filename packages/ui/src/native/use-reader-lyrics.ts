@@ -86,6 +86,11 @@ export function useReaderLyrics({
       if (playback === null) {
         return
       }
+      const interrupted = playback.takeInterruptedPosition(ownerId)
+      if (interrupted !== null) {
+        controller.noteIdle(interrupted)
+        return
+      }
       if (playback.getCompletedOwnerId() !== ownerId) {
         return
       }

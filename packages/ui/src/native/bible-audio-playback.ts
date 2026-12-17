@@ -23,6 +23,7 @@ export class BibleAudioPlayback {
   private positionSeconds = 0
   private pendingSeekSeconds: number | null = null
   private completedOwnerId: string | null = null
+  private interrupted: { ownerId: string; positionSeconds: number } | null = null
   private rate = 1
   private clipStart = 0
   private clipEnd = 0
@@ -88,6 +89,7 @@ export class BibleAudioPlayback {
     }
 
     this.nativeInterrupted = false
+    this.interrupted = null
     if (this.activeOwnerId !== ownerId) {
       this.endPlayback()
       this.activeOwnerId = ownerId
@@ -118,10 +120,12 @@ export class BibleAudioPlayback {
     }
   }
 
+  /** Stops for backgrounding; the owner can recover its position with `takeInterruptedPosition`. */
   stopAll(): void {
     if (this.activeOwnerId === null) {
       return
     }
+    this.interrupted = { ownerId: this.activeOwnerId, positionSeconds: this.positionSeconds }
     this.endPlayback()
   }
 
@@ -134,6 +138,15 @@ export class BibleAudioPlayback {
       return null
     }
     return this.positionSeconds
+  }
+
+  takeInterruptedPosition(ownerId: string): number | null {
+    if (this.interrupted?.ownerId !== ownerId) {
+      return null
+    }
+    const { positionSeconds } = this.interrupted
+    this.interrupted = null
+    return positionSeconds
   }
 
   getCompletedOwnerId(): string | null {
@@ -155,6 +168,7 @@ export class BibleAudioPlayback {
     rate: number,
   ): void {
     const sameOwner = this.activeOwnerId === ownerId
+    this.interrupted = null
     if (!sameOwner) {
       this.endPlayback()
       this.activeOwnerId = ownerId

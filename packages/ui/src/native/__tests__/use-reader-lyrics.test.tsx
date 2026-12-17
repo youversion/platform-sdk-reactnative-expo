@@ -10,7 +10,11 @@ import { FakeAudioTransport } from '../../test-utils/fake-audio-transport'
 import { youVersionProviderWrapper } from '../../test-utils/youversion-provider-wrapper'
 import { clearBibleAudioCatalogCache } from '../bible-audio-catalog-cache'
 import { BibleAudioPlayback } from '../bible-audio-playback'
-import { resetBibleAudioSessionForTests, setSharedBibleAudioPlayback } from '../bible-audio-session'
+import {
+  getSharedBibleAudioPlayback,
+  resetBibleAudioSessionForTests,
+  setSharedBibleAudioPlayback,
+} from '../bible-audio-session'
 import type { AudioBibleSelection } from '../bible-audio-types'
 import { useReaderLyrics, useReaderLyricsLive, type ReaderChapterStep } from '../use-reader-lyrics'
 
@@ -324,6 +328,22 @@ describe('useReaderLyrics — entry, collapse, and back', () => {
     expect(result.current.lyrics.isPlaying).toBe(true)
     await press(() => result.current.lyrics.toggleDrawer())
     expect(result.current.lyrics.isPlaying).toBe(true)
+  })
+
+  it('backgrounding stops playback but keeps the verse and resume point', async () => {
+    const { result } = await mount()
+    await press(() => result.current.lyrics.openLyrics())
+    await progress(7)
+    expect(result.current.lyrics.verse?.verses).toEqual([2])
+
+    await press(() => getSharedBibleAudioPlayback().stopAll())
+    expect(result.current.lyrics.showsLyrics).toBe(true)
+    expect(result.current.lyrics.isPlaying).toBe(false)
+    expect(result.current.lyrics.verse?.verses).toEqual([2])
+
+    await press(() => result.current.lyrics.togglePlay())
+    expect(result.current.lyrics.isPlaying).toBe(true)
+    expect(transport.startSeconds).toBe(7)
   })
 
   it('Back returns to reading and ends playback', async () => {
