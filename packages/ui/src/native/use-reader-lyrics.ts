@@ -34,6 +34,7 @@ export type ReaderLyricsApi = {
   sleepMinutes: number | null
   recording: ReaderRecording | null
   recordings: readonly ReaderRecording[]
+  narratorsLoading: boolean
   position: number
   isPlaying: boolean
   verse: TimedVerse | null
@@ -41,6 +42,8 @@ export type ReaderLyricsApi = {
   canNextChapter: boolean
   canPreviousVerse: boolean
   canNextVerse: boolean
+  previousVerseTarget: TimedVerse | null
+  nextVerseTarget: TimedVerse | null
   openLyrics: () => void
   dismiss: () => void
   toggleDrawer: () => void
@@ -125,11 +128,11 @@ export function useReaderLyrics({
         preferredId: controller.preferredRecordingId(),
         signal: abort.signal,
       },
-      (recording) => {
+      (recording, hasMore) => {
         if (abort.signal.aborted) {
           return
         }
-        const play = controller.offerFirst(generation, key, recording)
+        const play = controller.offerFirst(generation, key, recording, hasMore)
         if (play) {
           started = true
           playRecording(playback, controller, ownerId, recording.clip, null)
@@ -198,6 +201,8 @@ export function useReaderLyrics({
   const position = controller.position(live.ownerId === ownerId ? live.position : null)
   const isPlaying = live.ownerId === ownerId && live.playing
   const verse = controller.displayed(live.ownerId === ownerId ? live.position : null)
+  const previousVerseTarget = controller.neighbor(live.ownerId === ownerId ? live.position : null, false)
+  const nextVerseTarget = controller.neighbor(live.ownerId === ownerId ? live.position : null, true)
 
   const playFrom = (at: number | null) => {
     const recording = controller.getSnapshot().recording
@@ -217,13 +222,16 @@ export function useReaderLyrics({
     sleepMinutes: snapshot.sleepMinutes,
     recording: snapshot.recording,
     recordings: snapshot.recordings,
+    narratorsLoading: snapshot.narratorsLoading,
     position,
     isPlaying,
     verse,
     canPreviousChapter: previousChapter !== null,
     canNextChapter: nextChapter !== null,
-    canPreviousVerse: controller.neighbor(live.ownerId === ownerId ? live.position : null, false) !== null,
-    canNextVerse: controller.neighbor(live.ownerId === ownerId ? live.position : null, true) !== null,
+    canPreviousVerse: previousVerseTarget !== null,
+    canNextVerse: nextVerseTarget !== null,
+    previousVerseTarget,
+    nextVerseTarget,
     openLyrics(): void {
       const play = controller.open()
       if (play) {
@@ -268,13 +276,13 @@ export function useReaderLyrics({
       if (previousChapter === null) {
         return
       }
-      goToChapter(controller, ownerId, isPlaying, versionId, previousChapter, changeRef.current)
+      goToChapter(controller, ownerId, controller.intendsPlay(isPlaying), versionId, previousChapter, changeRef.current)
     },
     nextChapter(): void {
       if (nextChapter === null) {
         return
       }
-      goToChapter(controller, ownerId, isPlaying, versionId, nextChapter, changeRef.current)
+      goToChapter(controller, ownerId, controller.intendsPlay(isPlaying), versionId, nextChapter, changeRef.current)
     },
     seek(seconds: number): void {
       const target = controller.seek(seconds)

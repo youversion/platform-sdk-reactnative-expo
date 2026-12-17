@@ -21,7 +21,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { Platform, Share, View } from 'react-native'
+import { Platform, Share, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useShallow } from 'zustand/react/shallow'
 import { getImpl } from './component-impls'
@@ -42,7 +42,10 @@ import type { ChapterVerseText } from './bible-reader-body-props'
 import { ReaderLyricsView } from './reader-lyrics-view'
 import { useReaderLyrics } from './use-reader-lyrics'
 import { DEFAULT_BIBLE_VERSION_ID } from '../lib/constants'
-import { computeReaderBottomScrollPadding } from '../lib/reader-bottom-scroll-padding'
+import {
+  computeReaderBottomScrollPadding,
+  readerLyricsBottomChromeInset,
+} from '../lib/reader-bottom-scroll-padding'
 import {
   reportHighlightWriteError,
   type HighlightWriteError,
@@ -195,6 +198,8 @@ export type BibleReaderProps = Omit<
   // The reader loads its own notes and opens the composer from a marker tap.
   | 'hasNote'
   | 'onNoteIndicatorPress'
+  // The reader feeds Lyrics its own chapter text.
+  | 'onChapterVerses'
   // `onVerseSelect` and `clearSelectionSignal` are deliberately kept. They are
   // the consumer's only handle on a selection. The reader taps both on the way
   // past: it mirrors the payload to raise the native verse action sheet, and it
@@ -1132,6 +1137,7 @@ export function BibleReader({
   // NativeTabs adjusts ScrollViews automatically, but the reader opts out. Clearance is owned here.
   const { bottom: bottomSafeArea } = useSafeAreaInsets()
   const bottomScrollPadding = computeReaderBottomScrollPadding(bottomSafeArea, Platform.OS)
+  const lyricsBottomChromeInset = readerLyricsBottomChromeInset(bottomSafeArea, Platform.OS)
 
   const versionDirections = useVersionDirections(context.fetchBibleContent, appliedVersionId)
 
@@ -1140,7 +1146,7 @@ export function BibleReader({
 
   return (
     <>
-      <View style={{ flex: 1 }}>
+      <View style={[lyrics.showsLyrics ? styles.lyricsHost : styles.readerHost]}>
         <ThemeContext.Provider value={resolvedTheme}>
           {showNativeToolbar ? (
             <BibleReaderToolbar
@@ -1195,7 +1201,7 @@ export function BibleReader({
               onOpenAudio={lyrics.available ? () => lyrics.openLyrics() : undefined}
             />
           ) : null}
-          <View style={{ flex: 1 }}>
+          <View style={lyrics.showsLyrics ? styles.lyricsNativeHost : styles.readerNativeHost}>
             <BibleReaderNative
               fetchBibleContent={context.fetchBibleContent}
               permittedVersionIds={context.permittedVersionIds}
@@ -1248,10 +1254,13 @@ export function BibleReader({
               sleepMinutes={lyrics.sleepMinutes}
               recording={lyrics.recording}
               recordings={lyrics.recordings}
+              narratorsLoading={lyrics.narratorsLoading}
               canPreviousChapter={lyrics.canPreviousChapter}
               canNextChapter={lyrics.canNextChapter}
               canPreviousVerse={lyrics.canPreviousVerse}
               canNextVerse={lyrics.canNextVerse}
+              previousVerseTarget={lyrics.previousVerseTarget}
+              nextVerseTarget={lyrics.nextVerseTarget}
               onBack={() => lyrics.dismiss()}
               onToggleDrawer={() => lyrics.toggleDrawer()}
               onTogglePlay={() => lyrics.togglePlay()}
@@ -1263,6 +1272,7 @@ export function BibleReader({
               onRate={(rate) => lyrics.setRate(rate)}
               onSleep={(minutes) => lyrics.setSleep(minutes)}
               onSelectNarrator={(id) => lyrics.selectNarrator(id)}
+              bottomChromeInset={lyricsBottomChromeInset}
             />
           )}
         </ThemeContext.Provider>
@@ -1429,3 +1439,10 @@ export function BibleReader({
     </>
   )
 }
+
+const styles = StyleSheet.create({
+  readerHost: { flex: 1 },
+  lyricsHost: { flex: 1, overflow: 'visible' },
+  readerNativeHost: { flex: 1 },
+  lyricsNativeHost: { flex: 1, overflow: 'hidden' },
+})

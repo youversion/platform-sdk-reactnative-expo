@@ -15,6 +15,10 @@ export type ReaderLyricsSnapshot = {
   sleepMinutes: number | null
   sleepUntil: number | null
   available: boolean
+  /** Other narrators are still loading; the drawer reserves Switch Narrator so it does not jump. */
+  narratorsLoading: boolean
+  /** Where playback resumes while the player holds no position. Published so a paused step redraws. */
+  idlePosition: number | null
 }
 
 type ChapterIntent = {
@@ -37,6 +41,8 @@ const EMPTY: ReaderLyricsSnapshot = {
   sleepMinutes: null,
   sleepUntil: null,
   available: false,
+  narratorsLoading: false,
+  idlePosition: null,
 }
 
 /** Reader Lyrics presentation. Playback stays in the shared audio player. */
@@ -45,11 +51,10 @@ export class ReaderLyricsController {
   private readonly listeners = new Set<() => void>()
   private generation = 0
   private hasOpenedAudio = false
-  private idlePosition: number | null = null
   private preferredId: string | null = null
+  private catalog: string | null = null
   private chapterIntent: ChapterIntent | null = null
   private pendingPlay = false
-  private playBlocked = false
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
@@ -64,7 +69,7 @@ export class ReaderLyricsController {
     if (live !== null) {
       return live
     }
-    return this.idlePosition ?? this.snapshot.recording?.clip.startSeconds ?? 0
+    return this.snapshot.idlePosition ?? this.snapshot.recording?.clip.startSeconds ?? 0
   }
 
   displayed(live: number | null): TimedVerse | null {
@@ -94,11 +99,10 @@ export class ReaderLyricsController {
   dismiss(): void {
     this.generation += 1
     this.hasOpenedAudio = false
-    this.idlePosition = null
     this.chapterIntent = null
     this.pendingPlay = false
-    this.playBlocked = false
     this.patch({
+      idlePosition: null,
       showsLyrics: false,
       showsDrawer: false,
       changingChapter: false,
@@ -128,7 +132,6 @@ export class ReaderLyricsController {
       this.chapterIntent = { ...this.chapterIntent, shouldPlay: false }
     }
     this.pendingPlay = false
-    this.playBlocked = true
     this.patch({ sleepMinutes: null, sleepUntil: null })
   }
 
@@ -150,8 +153,7 @@ export class ReaderLyricsController {
       }
     }
     this.preferredId = id
-    this.idlePosition = at
-    this.patch({ recording: replacement })
+    this.patch({ recording: replacement, idlePosition: at })
     return { play: playing, at }
   }
 
@@ -169,12 +171,12 @@ export class ReaderLyricsController {
       return null
     }
     const target = Math.min(Math.max(seconds, clip.startSeconds), clip.endSeconds)
-    this.idlePosition = target
+    this.patch({ idlePosition: target })
     return target
   }
 
   noteIdle(seconds: number): void {
-    this.idlePosition = seconds
+    this.patch({ idlePosition: seconds })
   }
 
   preferredRecordingId(): string | null {
@@ -185,45 +187,64 @@ export class ReaderLyricsController {
     this.chapterIntent = { key, shouldPlay }
   }
 
+  /** Play intent for the next chapter. A load in flight keeps the intent it started with. */
+  intendsPlay(playing: boolean): boolean {
+    if (playing) {
+      return true
+    }
+    if (this.chapterIntent !== null) {
+      return this.chapterIntent.shouldPlay
+    }
+    return this.snapshot.changingChapter && this.pendingPlay
+  }
+
   startLoad(key: string): ReaderLoadStart {
     this.generation += 1
     const intent = this.chapterIntent
     this.chapterIntent = null
     const continuing = intent?.key === key
+    // Narrator ids are scoped to one version's catalog.
+    const catalog = key.slice(0, key.indexOf(':'))
+    if (catalog !== this.catalog) {
+      this.catalog = catalog
+      this.preferredId = null
+    }
     if (!continuing) {
       this.hasOpenedAudio = false
-      this.idlePosition = null
       this.pendingPlay = false
       this.patch({
+        // A new chapter starts at its own beginning.
+        idlePosition: null,
         showsLyrics: false,
         showsDrawer: false,
         changingChapter: false,
         recordings: [],
         recording: null,
         available: false,
+        narratorsLoading: false,
         sleepMinutes: null,
         sleepUntil: null,
       })
     } else {
-      this.patch({ changingChapter: true, available: false })
+      this.patch({ changingChapter: true, available: false, narratorsLoading: false, idlePosition: null })
     }
     this.pendingPlay = continuing && intent.shouldPlay
-    return { generation: this.generation, shouldPlay: this.pendingPlay && !this.playBlocked }
+    return { generation: this.generation, shouldPlay: this.pendingPlay }
   }
 
   /** Stores the first playable narrator so playback can start before the rest load. */
-  offerFirst(generation: number, key: string, recording: ReaderRecording): boolean {
+  offerFirst(generation: number, key: string, recording: ReaderRecording, hasMore = false): boolean {
     if (generation !== this.generation) {
       return false
     }
-    const play = this.pendingPlay && !this.playBlocked
+    const play = this.pendingPlay
     this.pendingPlay = false
-    this.playBlocked = false
     this.patch({
       recording,
       recordings: [recording],
       changingChapter: false,
       available: true,
+      narratorsLoading: hasMore,
     })
     return play
   }
@@ -236,13 +257,13 @@ export class ReaderLyricsController {
     const recording = preferred ?? recordings[0] ?? null
     if (recording === null) {
       this.pendingPlay = false
-      this.playBlocked = false
       this.hasOpenedAudio = false
       this.patch({
         recordings: [],
         recording: null,
         changingChapter: false,
         available: false,
+        narratorsLoading: false,
         showsLyrics: false,
         showsDrawer: false,
         sleepMinutes: null,
@@ -250,16 +271,14 @@ export class ReaderLyricsController {
       })
       return false
     }
-    const play = this.pendingPlay && !this.playBlocked && this.snapshot.recording?.id !== recording.id
-    if (!this.pendingPlay) {
-      this.playBlocked = false
-    }
+    const play = this.pendingPlay && this.snapshot.recording?.id !== recording.id
     this.pendingPlay = false
     this.patch({
       recordings,
       recording: this.snapshot.recording ?? recording,
       changingChapter: false,
       available: true,
+      narratorsLoading: false,
     })
     return play
   }

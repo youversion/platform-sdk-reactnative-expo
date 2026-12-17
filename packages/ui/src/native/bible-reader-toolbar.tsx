@@ -362,6 +362,17 @@ export function BibleReaderToolbar({
       onLayout={onRowLayout}
       style={[styles.row, { backgroundColor: tokens.background }]}
     >
+      {onOpenAudio !== undefined && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('audio.play', { defaultValue: 'Play' })}
+          testID="readerAudioOpenLyrics"
+          onPress={onOpenAudio}
+          style={({ pressed }) => [styles.audio, capsule, pressed && styles.searchPressed]}
+        >
+          <PlayIcon color={tokens.foreground} size={18} />
+        </Pressable>
+      )}
       <View testID="reader-toolbar-chapter-capsule" style={[styles.chapterCapsule, capsule]}>
         <View testID="reader-toolbar-chapter-clip" style={[styles.chapterClip, clip]}>
           <Button
@@ -423,17 +434,6 @@ export function BibleReaderToolbar({
           </Button>
         </View>
       </View>
-      {onOpenAudio !== undefined && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('audio.play', { defaultValue: 'Play' })}
-          testID="readerAudioOpenLyrics"
-          onPress={onOpenAudio}
-          style={styles.audio}
-        >
-          <PlayIcon color={tokens.foreground} size={18} />
-        </Pressable>
-      )}
       <ToolbarSearchAction onPress={onSearchPress} />
       <ToolbarMoreMenu
         showAuth={showAuth}
@@ -458,8 +458,9 @@ const styles = StyleSheet.create({
     gap: CAPSULE_GAP,
   },
   audio: {
-    width: 44,
-    height: 44,
+    width: CHEVRON_HIT,
+    height: CAPSULE_MIN_HEIGHT,
+    minHeight: CAPSULE_MIN_HEIGHT,
     alignItems: 'center',
     justifyContent: 'center',
   },

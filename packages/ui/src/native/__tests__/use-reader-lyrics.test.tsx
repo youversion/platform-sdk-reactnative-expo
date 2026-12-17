@@ -1,0 +1,758 @@
+import { act, renderHook } from '@testing-library/react-native'
+import type {
+  AudioBible,
+  AudioBibleChapter,
+  UseAudioBiblesResult,
+} from '@youversion/platform-react-native-expo-core'
+import { useState } from 'react'
+
+import { FakeAudioTransport } from '../../test-utils/fake-audio-transport'
+import { youVersionProviderWrapper } from '../../test-utils/youversion-provider-wrapper'
+import { BibleAudioPlayback } from '../bible-audio-playback'
+import { resetBibleAudioSessionForTests, setSharedBibleAudioPlayback } from '../bible-audio-session'
+import type { AudioBibleSelection } from '../bible-audio-types'
+import { useReaderLyrics, type ReaderChapterStep } from '../use-reader-lyrics'
+
+type Timing = { verse: string; start: number; end: number }
+type ChapterAudio = { duration: number; timings: Timing[] | null }
+
+/** Reader order used for adjacent chapters: John → Acts crosses a book; Revelation 22 ends the Bible. */
+const ORDER = ['JHN.1', 'JHN.2', 'JHN.3', 'ACT.1', 'ACT.2', 'REV.22'] as const
+const VERSES = new Map<string, number[]>([
+  ['JHN.1', [1, 2, 3, 4, 5]],
+  ['JHN.2', [1, 2, 3]],
+  ['JHN.3', [1, 2, 3]],
+  ['ACT.1', [1, 2]],
+  ['ACT.2', [1, 2]],
+  ['REV.22', [1, 2]],
+])
+
+/** NIV John 1–3 with The Listener's Bible (3) and the synthetic voice (3112); timings are YPE-6873's. */
+const CHAPTER_TABLE = {
+  '3': {
+    'JHN.1': {
+      duration: 30,
+      timings: [
+        { verse: '1', start: 0.64, end: 5 },
+        { verse: '2', start: 5, end: 10 },
+        { verse: '3', start: 10, end: 15 },
+        // Grouped cue, then a gap before verse 5.
+        { verse: '4+JHN.1.5', start: 15, end: 20 },
+      ],
+    },
+    'JHN.2': {
+      duration: 20,
+      timings: [
+        { verse: '1', start: 0.36, end: 5 },
+        { verse: '2', start: 5, end: 10 },
+        { verse: '3', start: 10, end: 15 },
+      ],
+    },
+    'JHN.3': {
+      duration: 20,
+      timings: [
+        { verse: '1', start: 0.2, end: 5 },
+        { verse: '2', start: 5, end: 10 },
+        { verse: '3', start: 10, end: 15 },
+      ],
+    },
+    'ACT.1': {
+      duration: 12,
+      timings: [
+        { verse: '1', start: 1, end: 6 },
+        { verse: '2', start: 6, end: 12 },
+      ],
+    },
+    'REV.22': {
+      duration: 12,
+      timings: [
+        { verse: '1', start: 1, end: 6 },
+        { verse: '2', start: 6, end: 12 },
+      ],
+    },
+  },
+  '3112': {
+    'JHN.1': {
+      duration: 30,
+      timings: [
+        { verse: '1', start: 2, end: 7 },
+        { verse: '2', start: 7, end: 12 },
+        { verse: '3', start: 12, end: 17 },
+        { verse: '4', start: 17, end: 20 },
+        { verse: '5', start: 20, end: 24 },
+      ],
+    },
+    'JHN.2': {
+      duration: 20,
+      timings: [
+        { verse: '1', start: 2.3, end: 6 },
+        { verse: '2', start: 6, end: 11 },
+        { verse: '3', start: 11, end: 16 },
+      ],
+    },
+  },
+  untimed: {
+    'JHN.1': { duration: 40, timings: null },
+    'JHN.2': { duration: 40, timings: null },
+  },
+} satisfies Record<string, Record<string, ChapterAudio>>
+
+const CHAPTERS = new Map<string, ChapterAudio>(
+  Object.entries(CHAPTER_TABLE).flatMap(([id, chapters]) =>
+    Object.entries(chapters).map(([passage, chapter]): [string, ChapterAudio] => [
+      `${id}:${passage}`,
+      chapter,
+    ]),
+  ),
+)
+
+function catalogEntry(id: string, versionId: number): AudioBible {
+  return {
+    id,
+    title: id === '3' ? "The Listener's Bible" : id,
+    dramatized: false,
+    has_timings: id !== 'untimed',
+    copyright: `© ${id}`,
+    organization_id: null,
+    bible_ids: [versionId],
+    language_tag: 'en',
+  }
+}
+
+function deferred() {
+  let resolve = () => {}
+  const promise = new Promise<void>((done) => {
+    resolve = done
+  })
+  return { promise, resolve: () => resolve() }
+}
+
+class FakeAudioBibles {
+  catalog = ['3', '3112', 'untimed']
+  holds = new Map<string, Promise<void>>()
+  chapterCalls: string[] = []
+
+  hold(recordingId: string, passage: string): () => void {
+    const gate = deferred()
+    this.holds.set(`${recordingId}:${passage}`, gate.promise)
+    return () => gate.resolve()
+  }
+
+  private readonly unused = async () => ({
+    ok: false as const,
+    error: { kind: 'transient' as const, message: 'unused' },
+  })
+
+  readonly api: UseAudioBiblesResult = {
+    list: async (params) => ({
+      ok: true as const,
+      value: {
+        data: this.catalog.map((id) => catalogEntry(id, Number(params?.bible_id))),
+        next_page_token: null,
+        total_size: this.catalog.length,
+      },
+    }),
+    get: this.unused,
+    getIndex: this.unused,
+    getBooks: this.unused,
+    getBook: this.unused,
+    getChapters: this.unused,
+    getChapter: async (id, bookId, chapterId) => {
+      const passage = `${bookId}.${chapterId}`
+      this.chapterCalls.push(`${id}:${passage}`)
+      await this.holds.get(`${id}:${passage}`)
+      const audio = CHAPTERS.get(`${id}:${passage}`)
+      if (audio === undefined) {
+        return { ok: true as const, value: null }
+      }
+      const value: AudioBibleChapter = {
+        id: chapterId,
+        passage_id: passage,
+        duration_ms: audio.duration * 1000,
+        playback_sources: [{ format: 'mp3', url: `https://audio.test/${id}/${passage}.mp3` }],
+        timings:
+          audio.timings === null
+            ? null
+            : audio.timings.map((timing) => ({
+                passage_id: `${passage}.${timing.verse}`,
+                start_ms: Math.round(timing.start * 1000),
+                end_ms: Math.round(timing.end * 1000),
+              })),
+      }
+      return { ok: true as const, value }
+    },
+  }
+}
+
+function step(passage: string | undefined): ReaderChapterStep | null {
+  if (passage === undefined) {
+    return null
+  }
+  const [bookId = '', chapterId = ''] = passage.split('.')
+  return { bookId, chapterId }
+}
+
+type HarnessProps = { selection?: AudioBibleSelection; versionId?: number; verses?: number[] }
+
+function useHarness(start: string, { selection, versionId = 111, verses }: HarnessProps) {
+  const [location, setLocation] = useState(() => {
+    const [book = '', chapter = ''] = start.split('.')
+    return { book, chapter }
+  })
+  const passage = `${location.book}.${location.chapter}`
+  const index = ORDER.findIndex((entry) => entry === passage)
+  const lyrics = useReaderLyrics({
+    enabled: true,
+    versionId,
+    book: location.book,
+    chapter: location.chapter,
+    verseNumbers: verses ?? VERSES.get(passage) ?? null,
+    selection,
+    nextChapter: step(ORDER[index + 1]),
+    previousChapter: index > 0 ? step(ORDER[index - 1]) : null,
+    onChapterChange: (next) => setLocation(next),
+  })
+  return { passage, lyrics }
+}
+
+let transport: FakeAudioTransport
+let audio: FakeAudioBibles
+
+async function flush(): Promise<void> {
+  for (let i = 0; i < 6; i++) {
+    await act(async () => {})
+  }
+}
+
+async function mount(start = 'JHN.1', props: HarnessProps = {}) {
+  const wrapper = youVersionProviderWrapper('light', undefined, { useAudioBibles: () => audio.api })
+  const hook = renderHook((current: HarnessProps) => useHarness(start, current), {
+    wrapper,
+    initialProps: props,
+  })
+  await flush()
+  return hook
+}
+
+async function progress(seconds: number): Promise<void> {
+  await act(async () => {
+    transport.setPosition(seconds)
+  })
+}
+
+async function press(action: () => void): Promise<void> {
+  await act(async () => {
+    action()
+  })
+  await flush()
+}
+
+beforeEach(() => {
+  jest.useRealTimers()
+  resetBibleAudioSessionForTests()
+  transport = new FakeAudioTransport()
+  setSharedBibleAudioPlayback(new BibleAudioPlayback(transport))
+  audio = new FakeAudioBibles()
+})
+
+describe('useReaderLyrics — entry, collapse, and back', () => {
+  it('opens Lyrics from Reader Play and starts the chapter at offset 0', async () => {
+    const { result } = await mount()
+    expect(result.current.lyrics.available).toBe(true)
+
+    await press(() => result.current.lyrics.openLyrics())
+
+    expect(result.current.lyrics.showsLyrics).toBe(true)
+    expect(result.current.lyrics.showsDrawer).toBe(true)
+    expect(result.current.lyrics.isPlaying).toBe(true)
+    expect(transport.url).toBe('https://audio.test/3/JHN.1.mp3')
+    expect(transport.startSeconds).toBe(0)
+    expect(result.current.lyrics.verse?.verses).toEqual([1])
+  })
+
+  it('collapses only the controls and keeps the verse, position, and paused state', async () => {
+    const { result } = await mount()
+    await press(() => result.current.lyrics.openLyrics())
+    await progress(6)
+    await press(() => result.current.lyrics.togglePlay())
+    expect(result.current.lyrics.isPlaying).toBe(false)
+
+    await press(() => result.current.lyrics.toggleDrawer())
+    expect(result.current.lyrics.showsLyrics).toBe(true)
+    expect(result.current.lyrics.showsDrawer).toBe(false)
+    expect(result.current.lyrics.isPlaying).toBe(false)
+    expect(result.current.lyrics.position).toBe(6)
+    expect(result.current.lyrics.verse?.verses).toEqual([2])
+
+    await press(() => result.current.lyrics.toggleDrawer())
+    expect(result.current.lyrics.showsDrawer).toBe(true)
+    expect(result.current.lyrics.position).toBe(6)
+
+    await press(() => result.current.lyrics.togglePlay())
+    expect(result.current.lyrics.isPlaying).toBe(true)
+    expect(result.current.lyrics.position).toBe(6)
+  })
+
+  it('keeps playing while collapsed', async () => {
+    const { result } = await mount()
+    await press(() => result.current.lyrics.openLyrics())
+    await press(() => result.current.lyrics.toggleDrawer())
+    expect(result.current.lyrics.isPlaying).toBe(true)
+    await press(() => result.current.lyrics.toggleDrawer())
+    expect(result.current.lyrics.isPlaying).toBe(true)
+  })
+
+  it('Back returns to reading and ends playback', async () => {
+    const { result } = await mount()
+    await press(() => result.current.lyrics.openLyrics())
+    await press(() => result.current.lyrics.dismiss())
+    expect(result.current.lyrics.showsLyrics).toBe(false)
+    expect(result.current.lyrics.isPlaying).toBe(false)
+    expect(transport.url).toBeNull()
+
+    // Reopening starts a new session.
+    await press(() => result.current.lyrics.openLyrics())
+    expect(result.current.lyrics.isPlaying).toBe(true)
+    expect(transport.startSeconds).toBe(0)
+  })
+})
+
+describe('useReaderLyrics — verse navigation and cues (YPE-6873)', () => {
+  it('Next Verse during the announcement goes straight to verse 2', async () => {
+    const { result } = await mount()
+    await press(() => result.current.lyrics.openLyrics())
+    expect(result.current.lyrics.position).toBe(0)
+    expect(result.current.lyrics.canPreviousVerse).toBe(false)
+
+    await press(() => result.current.lyrics.nextVerse())
+    expect(transport.positionSeconds).toBe(5)
+    expect(result.current.lyrics.verse?.verses).toEqual([2])
+  })
+
+  it.each([
+    ['JHN.1', 0.64],
+    ['JHN.2', 0.36],
+    ['JHN.3', 0.2],
+  ])('seeking back to verse 1 in %s uses the verse 1 cue, not offset 0', async (passage, cue) => {
+    const { result } = await mount(passage)
+    await press(() => result.current.lyrics.openLyrics())
+    expect(transport.startSeconds).toBe(0)
+
+    await press(() => result.current.lyrics.nextVerse())
+    expect(result.current.lyrics.verse?.verses).toEqual([2])
+    await press(() => result.current.lyrics.previousVerse())
+    expect(transport.positionSeconds).toBe(cue)
+    expect(result.current.lyrics.verse?.verses).toEqual([1])
+  })
+
+  it('seeking back to verse 1 with the synthetic voice uses its 2.3s cue', async () => {
+    const { result } = await mount('JHN.2')
+    await press(() => result.current.lyrics.openLyrics())
+    await press(() => result.current.lyrics.selectNarrator('3112'))
+    await press(() => result.current.lyrics.nextVerse())
+    expect(transport.positionSeconds).toBe(6)
+    await press(() => result.current.lyrics.previousVerse())
+    expect(transport.positionSeconds).toBe(2.3)
+  })
+
+  it('shows grouped cues together and holds the last verse through a gap', async () => {
+    const { result } = await mount()
+    await press(() => result.current.lyrics.openLyrics())
+    await progress(16)
+    expect(result.current.lyrics.verse?.verses).toEqual([4, 5])
+    await progress(25)
+    expect(result.current.lyrics.verse?.verses).toEqual([4, 5])
+    expect(result.current.lyrics.canNextVerse).toBe(false)
+  })
+
+  it('follows cues through a seek', async () => {
+    const { result } = await mount()
+    await press(() => result.current.lyrics.openLyrics())
+    await press(() => result.current.lyrics.seek(11))
+    expect(result.current.lyrics.verse?.verses).toEqual([3])
+    await press(() => result.current.lyrics.seek(2))
+    expect(result.current.lyrics.verse?.verses).toEqual([1])
+  })
+
+  it('verse steps while paused move the resume point', async () => {
+    const { result } = await mount()
+    await press(() => result.current.lyrics.openLyrics())
+    await press(() => result.current.lyrics.togglePlay())
+    await press(() => result.current.lyrics.nextVerse())
+    expect(result.current.lyrics.verse?.verses).toEqual([2])
+    expect(result.current.lyrics.isPlaying).toBe(false)
+    await press(() => result.current.lyrics.togglePlay())
+    expect(transport.positionSeconds).toBe(5)
+  })
+  it('verse steps after a paused chapter change update the screen', async () => {
+    const { result } = await mount()
+    await press(() => result.current.lyrics.openLyrics())
+    await press(() => result.current.lyrics.togglePlay())
+    await press(() => result.current.lyrics.nextChapter())
+    expect(result.current.lyrics.isPlaying).toBe(false)
+    expect(result.current.lyrics.verse?.verses).toEqual([1])
+
+    await press(() => result.current.lyrics.nextVerse())
+    expect(result.current.lyrics.verse?.verses).toEqual([2])
+    expect(result.current.lyrics.position).toBe(5)
+    await press(() => result.current.lyrics.previousVerse())
+    expect(result.current.lyrics.verse?.verses).toEqual([1])
+    expect(result.current.lyrics.position).toBe(0.36)
+    await press(() => result.current.lyrics.togglePlay())
+    expect(transport.startSeconds).toBe(0.36)
+  })
+})
+
+describe('useReaderLyrics — untimed audio', () => {
+  it('plays an untimed whole chapter without verse stepping', async () => {
+    audio.catalog = ['untimed']
+    const { result } = await mount()
+    expect(result.current.lyrics.available).toBe(true)
+    await press(() => result.current.lyrics.openLyrics())
+    expect(result.current.lyrics.isPlaying).toBe(true)
+    expect(result.current.lyrics.recording?.clip).toMatchObject({ startSeconds: 0, endSeconds: 40 })
+    expect(result.current.lyrics.verse).toBeNull()
+    expect(result.current.lyrics.canNextVerse).toBe(false)
+    expect(result.current.lyrics.canPreviousVerse).toBe(false)
+  })
+
+  it('offers untimed audio for a chapter with no verse text', async () => {
+    const { result } = await mount('JHN.1', { verses: [] })
+    expect(result.current.lyrics.available).toBe(true)
+    expect(result.current.lyrics.recordings.map((recording) => recording.id)).toEqual(['untimed'])
+    await press(() => result.current.lyrics.openLyrics())
+    expect(result.current.lyrics.isPlaying).toBe(true)
+    expect(result.current.lyrics.verse).toBeNull()
+  })
+})
+
+describe('useReaderLyrics — chapter navigation', () => {
+  it.each([true, false])(
+    'manual next chapter preserves play intent (playing: %s)',
+    async (playing) => {
+      const { result } = await mount()
+      await press(() => result.current.lyrics.openLyrics())
+      if (!playing) {
+        await press(() => result.current.lyrics.togglePlay())
+      }
+      await press(() => result.current.lyrics.nextChapter())
+
+      expect(result.current.passage).toBe('JHN.2')
+      expect(result.current.lyrics.showsLyrics).toBe(true)
+      expect(result.current.lyrics.showsDrawer).toBe(true)
+      expect(result.current.lyrics.isPlaying).toBe(playing)
+      expect(result.current.lyrics.recording?.clip.url).toBe('https://audio.test/3/JHN.2.mp3')
+    },
+  )
+
+  it.each([true, false])(
+    'a manual chapter change after a verse step starts the new chapter at 0 (playing: %s)',
+    async (playing) => {
+      const { result } = await mount()
+      await press(() => result.current.lyrics.openLyrics())
+      await press(() => result.current.lyrics.nextVerse())
+      await press(() => result.current.lyrics.nextVerse())
+      if (!playing) {
+        await press(() => result.current.lyrics.togglePlay())
+      }
+      await press(() => result.current.lyrics.nextChapter())
+      expect(result.current.lyrics.position).toBe(0)
+      expect(result.current.lyrics.verse?.verses).toEqual([1])
+      if (!playing) {
+        await press(() => result.current.lyrics.togglePlay())
+      }
+      expect(transport.url).toBe('https://audio.test/3/JHN.2.mp3')
+      expect(transport.startSeconds).toBe(0)
+    },
+  )
+
+  it('previous chapter follows reader order across books', async () => {
+    const { result } = await mount('ACT.1')
+    await press(() => result.current.lyrics.openLyrics())
+    await press(() => result.current.lyrics.previousChapter())
+    expect(result.current.passage).toBe('JHN.3')
+    expect(result.current.lyrics.isPlaying).toBe(true)
+  })
+
+  it('keeps the controls and loading state during a slow chapter, then plays it', async () => {
+    const { result } = await mount()
+    await press(() => result.current.lyrics.openLyrics())
+    const release = audio.hold('3', 'JHN.2')
+    await press(() => result.current.lyrics.nextChapter())
+    expect(result.current.lyrics.showsLyrics).toBe(true)
+    expect(result.current.lyrics.showsDrawer).toBe(true)
+    expect(result.current.lyrics.changingChapter).toBe(true)
+    expect(result.current.lyrics.recording).not.toBeNull()
+
+    release()
+    await flush()
+    expect(result.current.lyrics.changingChapter).toBe(false)
+    expect(result.current.lyrics.isPlaying).toBe(true)
+    expect(transport.url).toBe('https://audio.test/3/JHN.2.mp3')
+  })
+
+  it('ignores a stale chapter response after rapid navigation', async () => {
+    const { result } = await mount()
+    await press(() => result.current.lyrics.openLyrics())
+    const releaseTwo = audio.hold('3', 'JHN.2')
+    await press(() => result.current.lyrics.nextChapter())
+    await press(() => result.current.lyrics.nextChapter())
+    expect(result.current.passage).toBe('JHN.3')
+    await flush()
+    expect(transport.url).toBe('https://audio.test/3/JHN.3.mp3')
+
+    releaseTwo()
+    await flush()
+    expect(result.current.lyrics.recording?.clip.url).toBe('https://audio.test/3/JHN.3.mp3')
+    expect(transport.url).toBe('https://audio.test/3/JHN.3.mp3')
+  })
+
+  it('continues into the next book when a chapter finishes', async () => {
+    const { result } = await mount('JHN.3')
+    await press(() => result.current.lyrics.openLyrics())
+    await act(async () => {
+      transport.end()
+    })
+    await flush()
+    expect(result.current.passage).toBe('ACT.1')
+    expect(result.current.lyrics.showsLyrics).toBe(true)
+    expect(result.current.lyrics.isPlaying).toBe(true)
+    expect(transport.url).toBe('https://audio.test/3/ACT.1.mp3')
+    expect(transport.startSeconds).toBe(0)
+  })
+
+  it('stops at the end of the Bible', async () => {
+    const { result } = await mount('REV.22')
+    await press(() => result.current.lyrics.openLyrics())
+    expect(result.current.lyrics.canNextChapter).toBe(false)
+    await act(async () => {
+      transport.end()
+    })
+    await flush()
+    expect(result.current.passage).toBe('REV.22')
+    expect(result.current.lyrics.isPlaying).toBe(false)
+  })
+
+  it('stops at the first adjacent chapter without eligible audio', async () => {
+    const { result } = await mount('ACT.1')
+    await press(() => result.current.lyrics.openLyrics())
+    await act(async () => {
+      transport.end()
+    })
+    await flush()
+    expect(result.current.passage).toBe('ACT.2')
+    expect(result.current.lyrics.isPlaying).toBe(false)
+    expect(result.current.lyrics.available).toBe(false)
+    expect(result.current.lyrics.showsLyrics).toBe(false)
+    // No further hop past the gap.
+    expect(audio.chapterCalls.some((call) => call.endsWith('REV.22'))).toBe(false)
+  })
+})
+
+describe('useReaderLyrics — narrators', () => {
+  it('passes the reference and the catalog in server order; keeps the host subset and order', async () => {
+    const seen: { reference: string; ids: string[] }[] = []
+    const selection: AudioBibleSelection = (passage, catalog) => {
+      seen.push({ reference: passage.reference, ids: catalog.map((entry) => entry.id) })
+      return [...catalog].reverse().filter((entry) => entry.id !== 'untimed')
+    }
+    const { result } = await mount('JHN.1', { selection })
+    expect(seen[0]).toEqual({ reference: 'JHN.1', ids: ['3', '3112', 'untimed'] })
+    expect(result.current.lyrics.recordings.map((entry) => entry.id)).toEqual(['3112', '3'])
+    expect(result.current.lyrics.recording?.id).toBe('3112')
+  })
+
+  it('makes audio unavailable for an empty selection', async () => {
+    const { result } = await mount('JHN.1', { selection: () => [] })
+    expect(result.current.lyrics.available).toBe(false)
+    expect(result.current.lyrics.recording).toBeNull()
+  })
+
+  it('drops a selected narrator without eligible audio for the chapter', async () => {
+    const { result } = await mount('JHN.3')
+    expect(result.current.lyrics.recordings.map((entry) => entry.id)).toEqual(['3'])
+  })
+
+  it('keeps the chosen narrator while eligible and falls back when it is not', async () => {
+    const { result } = await mount('JHN.1')
+    await press(() => result.current.lyrics.openLyrics())
+    await press(() => result.current.lyrics.selectNarrator('3112'))
+    await press(() => result.current.lyrics.nextChapter())
+    expect(result.current.lyrics.recording?.id).toBe('3112')
+    await press(() => result.current.lyrics.nextChapter())
+    // 3112 has no John 3 — fall back to the first eligible option.
+    expect(result.current.lyrics.recording?.id).toBe('3')
+    expect(result.current.lyrics.isPlaying).toBe(true)
+  })
+
+  it('does not carry a narrator id into another version catalog', async () => {
+    const { result, rerender } = await mount('JHN.1')
+    await press(() => result.current.lyrics.selectNarrator('3112'))
+    expect(result.current.lyrics.recording?.id).toBe('3112')
+    rerender({ versionId: 222 })
+    await flush()
+    expect(result.current.lyrics.recording?.id).toBe('3')
+  })
+
+  it.each([true, false])(
+    'switching narrator keeps the displayed verse and play intent (playing: %s)',
+    async (playing) => {
+      const { result } = await mount('JHN.2')
+      await press(() => result.current.lyrics.openLyrics())
+      await press(() => result.current.lyrics.nextVerse())
+      if (!playing) {
+        await press(() => result.current.lyrics.togglePlay())
+      }
+      await press(() => result.current.lyrics.selectNarrator('3112'))
+      expect(result.current.lyrics.recording?.id).toBe('3112')
+      expect(result.current.lyrics.verse?.verses).toEqual([2])
+      expect(result.current.lyrics.position).toBe(6)
+      expect(result.current.lyrics.isPlaying).toBe(playing)
+    },
+  )
+
+  it('during the preamble, a narrator switch seeks to the new verse 1 cue', async () => {
+    const { result } = await mount('JHN.2')
+    await press(() => result.current.lyrics.openLyrics())
+    await press(() => result.current.lyrics.selectNarrator('3112'))
+    expect(result.current.lyrics.position).toBe(2.3)
+    expect(result.current.lyrics.verse?.verses).toEqual([1])
+  })
+
+  it('falls back to the clip start when the new narrator has no matching cue', async () => {
+    const { result } = await mount('JHN.1')
+    await press(() => result.current.lyrics.openLyrics())
+    await press(() => result.current.lyrics.nextVerse())
+    await press(() => result.current.lyrics.selectNarrator('untimed'))
+    expect(result.current.lyrics.recording?.id).toBe('untimed')
+    expect(result.current.lyrics.position).toBe(0)
+    expect(result.current.lyrics.isPlaying).toBe(true)
+  })
+
+  it('enables playback once the preferred narrator is ready, before the others load', async () => {
+    const release = audio.hold('3112', 'JHN.1')
+    const { result } = await mount('JHN.1')
+    expect(result.current.lyrics.available).toBe(true)
+    expect(result.current.lyrics.recordings.map((entry) => entry.id)).toEqual(['3'])
+    expect(result.current.lyrics.narratorsLoading).toBe(true)
+    await press(() => result.current.lyrics.openLyrics())
+    expect(result.current.lyrics.isPlaying).toBe(true)
+
+    release()
+    await flush()
+    expect(result.current.lyrics.recordings.map((entry) => entry.id)).toEqual([
+      '3',
+      '3112',
+      'untimed',
+    ])
+    expect(result.current.lyrics.recording?.id).toBe('3')
+    expect(result.current.lyrics.narratorsLoading).toBe(false)
+  })
+
+  it('does not report narrators loading when the catalog has one', async () => {
+    audio.catalog = ['3']
+    const { result } = await mount('JHN.1')
+    expect(result.current.lyrics.available).toBe(true)
+    expect(result.current.lyrics.narratorsLoading).toBe(false)
+  })
+})
+
+describe('useReaderLyrics — sleep timer', () => {
+  beforeEach(() => {
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] })
+  })
+
+  afterEach(() => {
+    jest.useRealTimers()
+  })
+
+  async function advance(ms: number): Promise<void> {
+    await act(async () => {
+      jest.advanceTimersByTime(ms)
+    })
+    await flush()
+  }
+
+  it('counts down through pause, collapse, and chapter changes, then pauses and clears', async () => {
+    const { result } = await mount()
+    await press(() => result.current.lyrics.openLyrics())
+    await press(() => result.current.lyrics.setSleep(5))
+    expect(result.current.lyrics.sleepMinutes).toBe(5)
+
+    await advance(60_000)
+    await press(() => result.current.lyrics.togglePlay())
+    await press(() => result.current.lyrics.toggleDrawer())
+    await press(() => result.current.lyrics.toggleDrawer())
+    await press(() => result.current.lyrics.togglePlay())
+    await press(() => result.current.lyrics.nextChapter())
+    expect(result.current.lyrics.sleepMinutes).toBe(5)
+    expect(result.current.lyrics.isPlaying).toBe(true)
+
+    await advance(4 * 60_000)
+    expect(result.current.lyrics.isPlaying).toBe(false)
+    expect(result.current.lyrics.sleepMinutes).toBeNull()
+    expect(result.current.lyrics.showsLyrics).toBe(true)
+  })
+
+  it('turning it off cancels the countdown', async () => {
+    const { result } = await mount()
+    await press(() => result.current.lyrics.openLyrics())
+    await press(() => result.current.lyrics.setSleep(5))
+    await press(() => result.current.lyrics.setSleep(null))
+    await advance(10 * 60_000)
+    expect(result.current.lyrics.isPlaying).toBe(true)
+  })
+
+  it('a replaced timer never fires', async () => {
+    const { result } = await mount()
+    await press(() => result.current.lyrics.openLyrics())
+    await press(() => result.current.lyrics.setSleep(5))
+    await press(() => result.current.lyrics.setSleep(10))
+    await advance(6 * 60_000)
+    expect(result.current.lyrics.isPlaying).toBe(true)
+    expect(result.current.lyrics.sleepMinutes).toBe(10)
+    await advance(4 * 60_000)
+    expect(result.current.lyrics.isPlaying).toBe(false)
+  })
+
+  it('leaving the session cancels the countdown', async () => {
+    const { result } = await mount()
+    await press(() => result.current.lyrics.openLyrics())
+    await press(() => result.current.lyrics.setSleep(5))
+    await press(() => result.current.lyrics.dismiss())
+    expect(result.current.lyrics.sleepMinutes).toBeNull()
+    await press(() => result.current.lyrics.openLyrics())
+    await advance(6 * 60_000)
+    expect(result.current.lyrics.isPlaying).toBe(true)
+  })
+
+  it('a chapter load in flight cannot restart playback after expiry', async () => {
+    const { result } = await mount()
+    await press(() => result.current.lyrics.openLyrics())
+    await press(() => result.current.lyrics.setSleep(5))
+    const release = audio.hold('3', 'JHN.2')
+    await press(() => result.current.lyrics.nextChapter())
+    expect(result.current.lyrics.changingChapter).toBe(true)
+
+    await advance(5 * 60_000)
+    expect(result.current.lyrics.sleepMinutes).toBeNull()
+    release()
+    await flush()
+    expect(result.current.lyrics.changingChapter).toBe(false)
+    expect(result.current.lyrics.recording?.clip.url).toBe('https://audio.test/3/JHN.2.mp3')
+    expect(result.current.lyrics.isPlaying).toBe(false)
+    expect(result.current.lyrics.showsLyrics).toBe(true)
+  })
+
+  it('after expiry, resuming and changing chapter plays the new chapter', async () => {
+    const { result } = await mount()
+    await press(() => result.current.lyrics.openLyrics())
+    await press(() => result.current.lyrics.setSleep(5))
+    await advance(5 * 60_000)
+    expect(result.current.lyrics.isPlaying).toBe(false)
+    await press(() => result.current.lyrics.togglePlay())
+    expect(result.current.lyrics.isPlaying).toBe(true)
+    await press(() => result.current.lyrics.nextChapter())
+    expect(result.current.lyrics.isPlaying).toBe(true)
+  })
+})

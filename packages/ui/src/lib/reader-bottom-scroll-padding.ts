@@ -28,3 +28,17 @@ export function computeReaderBottomScrollPadding(
   }
   return 0
 }
+
+/** Space for Lyrics audio card above native tab bar + home indicator. */
+export function readerLyricsBottomChromeInset(
+  bottomSafeArea: number,
+  platform: ReaderBottomScrollPaddingPlatform = 'default',
+): number {
+  if (platform === 'ios') {
+    return IOS_TAB_BAR_CLEARANCE + bottomSafeArea
+  }
+  if (platform === 'android') {
+    return bottomSafeArea
+  }
+  return 0
+}

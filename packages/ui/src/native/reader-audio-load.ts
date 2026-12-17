@@ -27,16 +27,17 @@ export type ReaderAudioLoad = {
   signal?: AbortSignal
 }
 
-/** Loads every playable narrator for a chapter. Calls `onFirst` as soon as one can play. */
+/**
+ * Loads every playable narrator for a chapter. Calls `onFirst` as soon as one can play;
+ * `hasMore` says whether other narrators are still being fetched.
+ */
 export async function loadReaderRecordings(
   api: AudioBiblesClipApi,
   request: ReaderAudioLoad,
-  onFirst?: (recording: ReaderRecording) => void,
+  onFirst?: (recording: ReaderRecording, hasMore: boolean) => void,
 ): Promise<ReaderRecording[] | null> {
   const { verseNumbers, signal } = request
-  if (verseNumbers.length === 0) {
-    return []
-  }
+  // A chapter with no verse text (an audio-only version) can still play untimed audio.
   const passage: AudioBiblePassage = {
     reference: `${request.bookId}.${request.chapter}`,
     versionId: request.versionId,
@@ -53,7 +54,7 @@ export async function loadReaderRecordings(
   const fetchOrder = preferredFirst(selected, request.preferredId ?? null)
   const found = new Map<string, ReaderRecording>()
   let announced = false
-  for (const entry of fetchOrder) {
+  for (const [index, entry] of fetchOrder.entries()) {
     if (signal?.aborted) {
       return null
     }
@@ -67,7 +68,7 @@ export async function loadReaderRecordings(
     found.set(recording.id, recording)
     if (!announced) {
       announced = true
-      onFirst?.(recording)
+      onFirst?.(recording, index < fetchOrder.length - 1)
     }
   }
   const ordered: ReaderRecording[] = []

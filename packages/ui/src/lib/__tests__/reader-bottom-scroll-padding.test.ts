@@ -2,6 +2,7 @@ import {
   IOS_TAB_BAR_CLEARANCE,
   READER_SCROLL_END_GAP,
   computeReaderBottomScrollPadding,
+  readerLyricsBottomChromeInset,
 } from '../reader-bottom-scroll-padding'
 
 describe('computeReaderBottomScrollPadding', () => {
@@ -23,5 +24,15 @@ describe('computeReaderBottomScrollPadding', () => {
 
   it('adds only a small gap on Android when bottom safe area is present', () => {
     expect(computeReaderBottomScrollPadding(24, 'android')).toBe(READER_SCROLL_END_GAP)
+  })
+})
+
+describe('readerLyricsBottomChromeInset', () => {
+  it('clears tab bar and home indicator on iOS', () => {
+    expect(readerLyricsBottomChromeInset(34, 'ios')).toBe(IOS_TAB_BAR_CLEARANCE + 34)
+  })
+
+  it('uses only the home indicator on Android', () => {
+    expect(readerLyricsBottomChromeInset(24, 'android')).toBe(24)
   })
 })
