@@ -19,6 +19,7 @@ import { useTheme } from '../hooks/use-theme'
 import { useTokens } from '../hooks/use-tokens'
 import { useSdkTranslation } from '../i18n/use-sdk-translation'
 import type { FontFamily } from '../lib/reader-fonts'
+import { sleepTimerLabel } from '../lib/sleep-timer-label'
 import {
   READER_LYRICS_DRAWER_RADIUS,
   READER_LYRICS_DRAWER_SHADOW,
@@ -514,7 +515,7 @@ function SleepMenu({
   iconWhenIdle?: boolean
 }): ReactNode {
   const tokens = useTokens()
-  const { t } = useSdkTranslation()
+  const { t, i18n } = useSdkTranslation()
   const showIcon = iconWhenIdle && minutes === null
   return (
     <Popover>
@@ -527,7 +528,7 @@ function SleepMenu({
           <ClockIcon color={tokens.foreground} size={24} />
         ) : (
           <Text style={labelStyle(minutes === null ? tokens.mutedForeground : tokens.foreground)}>
-            {minutes === null ? t('audio.sleepTimer') : sleepLabel(minutes, t)}
+            {minutes === null ? t('audio.sleepTimer') : sleepTimerLabel(minutes, i18n.language)}
           </Text>
         )}
       </Popover.Trigger>
@@ -540,7 +541,7 @@ function SleepMenu({
         {SLEEP_MINUTES.map((option) => (
           <MenuOption
             key={option}
-            label={sleepLabel(option, t)}
+            label={sleepTimerLabel(option, i18n.language)}
             selected={minutes === option}
             onPress={() => onSleep(option)}
           />
@@ -786,19 +787,6 @@ function narratorTitle(
     return recording.title
   }
   return t('audio.dramatizedNarrator', { narrator: recording.title })
-}
-
-function sleepLabel(
-  minutes: number,
-  t: (key: string, options?: { defaultValue?: string; count?: number }) => string,
-): string {
-  if (minutes >= 60) {
-    return t('audio.sleepTimerHours', {
-      count: minutes / 60,
-      defaultValue: '{{count}} hr',
-    })
-  }
-  return t('audio.sleepTimerMinutes', { count: minutes, defaultValue: '{{count}} min' })
 }
 
 function rateLabel(rate: number): string {
