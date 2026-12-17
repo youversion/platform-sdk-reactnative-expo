@@ -1,5 +1,5 @@
 import { useAudioBibles, useYouVersion } from '@youversion/platform-react-native-expo-core'
-import { useEffect, useId, useRef, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useId, useRef, useSyncExternalStore } from 'react'
 
 import type { TimedVerse } from './bible-audio-clip'
 import type { BibleAudioPlayback } from './bible-audio-playback'
@@ -34,16 +34,10 @@ export type ReaderLyricsApi = {
   sleepMinutes: number | null
   recording: ReaderRecording | null
   recordings: readonly ReaderRecording[]
-  narratorsLoading: boolean
-  position: number
-  isPlaying: boolean
-  verse: TimedVerse | null
   canPreviousChapter: boolean
   canNextChapter: boolean
-  canPreviousVerse: boolean
-  canNextVerse: boolean
-  previousVerseTarget: TimedVerse | null
-  nextVerseTarget: TimedVerse | null
+  /** Feeds `useReaderLyricsLive`; only the view that shows playback should subscribe. */
+  live: ReaderLyricsLiveSource
   openLyrics: () => void
   dismiss: () => void
   toggleDrawer: () => void
@@ -74,7 +68,7 @@ export function useReaderLyrics({
   const ownerId = `reader-lyrics:${useId()}`
   const controller = useRef(new ReaderLyricsController()).current
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot)
-  const live = useSyncExternalStore(subscribePlayback, getLive)
+  const liveSource = useRef<ReaderLyricsLiveSource>({ controller, ownerId }).current
   const selectionRef = useRef(selection)
   selectionRef.current = selection
   const nextRef = useRef(nextChapter)
@@ -130,11 +124,11 @@ export function useReaderLyrics({
         preferredId: controller.preferredRecordingId(),
         signal: abort.signal,
       },
-      (recording, hasMore) => {
+      (recording) => {
         if (abort.signal.aborted) {
           return
         }
-        const play = controller.offerFirst(generation, key, recording, hasMore)
+        const play = controller.offerFirst(generation, key, recording)
         if (play) {
           started = true
           playRecording(playback, controller, ownerId, recording.clip, null)
@@ -203,11 +197,9 @@ export function useReaderLyrics({
     }
   }, [controller, ownerId])
 
-  const position = controller.position(live.ownerId === ownerId ? live.position : null)
-  const isPlaying = live.ownerId === ownerId && live.playing
-  const verse = controller.displayed(live.ownerId === ownerId ? live.position : null)
-  const previousVerseTarget = controller.neighbor(live.ownerId === ownerId ? live.position : null, false)
-  const nextVerseTarget = controller.neighbor(live.ownerId === ownerId ? live.position : null, true)
+  // Read at call time: subscribing here would re-render the whole Reader on every status tick.
+  const ownerPosition = () => sharedPlayback()?.getOwnerPosition(ownerId) ?? null
+  const ownerPlaying = () => sharedPlayback()?.isOwnerPlaying(ownerId) ?? false
 
   const playFrom = (at: number | null) => {
     const recording = controller.getSnapshot().recording
@@ -227,16 +219,9 @@ export function useReaderLyrics({
     sleepMinutes: snapshot.sleepMinutes,
     recording: snapshot.recording,
     recordings: snapshot.recordings,
-    narratorsLoading: snapshot.narratorsLoading,
-    position,
-    isPlaying,
-    verse,
     canPreviousChapter: previousChapter !== null,
     canNextChapter: nextChapter !== null,
-    canPreviousVerse: previousVerseTarget !== null,
-    canNextVerse: nextVerseTarget !== null,
-    previousVerseTarget,
-    nextVerseTarget,
+    live: liveSource,
     openLyrics(): void {
       const play = controller.open()
       if (play) {
@@ -266,13 +251,13 @@ export function useReaderLyrics({
       playFrom(null)
     },
     previousVerse(): void {
-      const target = controller.moveVerse(false, live.ownerId === ownerId ? live.position : null)
+      const target = controller.moveVerse(false, ownerPosition())
       if (target !== null) {
         seekOrRemember(ownerId, target)
       }
     },
     nextVerse(): void {
-      const target = controller.moveVerse(true, live.ownerId === ownerId ? live.position : null)
+      const target = controller.moveVerse(true, ownerPosition())
       if (target !== null) {
         seekOrRemember(ownerId, target)
       }
@@ -281,13 +266,27 @@ export function useReaderLyrics({
       if (previousChapter === null) {
         return
       }
-      goToChapter(controller, ownerId, controller.intendsPlay(isPlaying), versionId, previousChapter, changeRef.current)
+      goToChapter(
+        controller,
+        ownerId,
+        controller.intendsPlay(ownerPlaying()),
+        versionId,
+        previousChapter,
+        changeRef.current,
+      )
     },
     nextChapter(): void {
       if (nextChapter === null) {
         return
       }
-      goToChapter(controller, ownerId, controller.intendsPlay(isPlaying), versionId, nextChapter, changeRef.current)
+      goToChapter(
+        controller,
+        ownerId,
+        controller.intendsPlay(ownerPlaying()),
+        versionId,
+        nextChapter,
+        changeRef.current,
+      )
     },
     seek(seconds: number): void {
       const target = controller.seek(seconds)
@@ -303,11 +302,7 @@ export function useReaderLyrics({
       controller.setSleep(minutes, Date.now())
     },
     selectNarrator(id: string): void {
-      const result = controller.select(
-        id,
-        live.ownerId === ownerId ? live.position : null,
-        isPlaying,
-      )
+      const result = controller.select(id, ownerPosition(), ownerPlaying())
       if (result === null) {
         return
       }
@@ -358,8 +353,103 @@ function subscribePlayback(listener: () => void): () => void {
   }
 }
 
-function getLive(): LivePlayback {
-  return livePlayback
+export type ReaderLyricsLiveSource = {
+  readonly controller: ReaderLyricsController
+  readonly ownerId: string
+}
+
+export type ReaderLyricsLive = {
+  position: number
+  isPlaying: boolean
+  verse: TimedVerse | null
+  canPreviousVerse: boolean
+  canNextVerse: boolean
+  previousVerseTarget: TimedVerse | null
+  nextVerseTarget: TimedVerse | null
+}
+
+type LiveEntry = {
+  value: ReaderLyricsLive
+  controllerSnapshot: unknown
+  display: string
+}
+
+/**
+ * Playback state for the Lyrics view. Status ticks arrive every 50 ms; this re-renders only when
+ * something on screen changes (a timer second, the verse, play state), about once a second.
+ */
+export function useReaderLyricsLive(source: ReaderLyricsLiveSource): ReaderLyricsLive {
+  const { controller } = source
+  const cache = useRef<LiveEntry | null>(null)
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      const stopPlayback = subscribePlayback(listener)
+      const stopController = controller.subscribe(listener)
+      return () => {
+        stopPlayback()
+        stopController()
+      }
+    },
+    [controller],
+  )
+  const getSnapshot = (): ReaderLyricsLive => {
+    const entry = readLive(controller, source.ownerId)
+    const previous = cache.current
+    if (
+      previous !== null &&
+      previous.controllerSnapshot === entry.controllerSnapshot &&
+      previous.display === entry.display
+    ) {
+      return previous.value
+    }
+    cache.current = entry
+    return entry.value
+  }
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+}
+
+function readLive(controller: ReaderLyricsController, ownerId: string): LiveEntry {
+  const live = livePlayback.ownerId === ownerId ? livePlayback.position : null
+  const controllerSnapshot = controller.getSnapshot()
+  const position = controller.position(live)
+  const isPlaying = livePlayback.ownerId === ownerId && livePlayback.playing
+  const verse = controller.displayed(live)
+  const previousVerseTarget = controller.neighbor(live, false)
+  const nextVerseTarget = controller.neighbor(live, true)
+  const clip = controllerSnapshot.recording?.clip
+  return {
+    value: {
+      position,
+      isPlaying,
+      verse,
+      canPreviousVerse: previousVerseTarget !== null,
+      canNextVerse: nextVerseTarget !== null,
+      previousVerseTarget,
+      nextVerseTarget,
+    },
+    controllerSnapshot,
+    display: [
+      isPlaying,
+      live === null,
+      clip === undefined
+        ? position
+        : displayedSeconds(position, clip.startSeconds, clip.endSeconds),
+      verseKey(verse),
+      verseKey(previousVerseTarget),
+      verseKey(nextVerseTarget),
+    ].join('|'),
+  }
+}
+
+/** The whole seconds the scrubber prints, elapsed and remaining. */
+function displayedSeconds(position: number, start: number, end: number): string {
+  const duration = Math.max(end - start, 0)
+  const elapsed = Math.min(Math.max(position - start, 0), duration)
+  return `${Math.floor(elapsed)}/${Math.floor(duration - elapsed)}`
+}
+
+function verseKey(verse: TimedVerse | null): string {
+  return verse === null ? '' : `${verse.verses.join(',')}@${verse.startSeconds}`
 }
 
 function publishLive(playback: BibleAudioPlayback): void {

@@ -14,6 +14,3 @@ export const READER_LYRICS_DRAWER_SHADOW = {
   shadowRadius: 5,
   elevation: 4,
 } as const
-
-/** Figma expressive orange playing bars (5961:6839). */
-export const READER_LYRICS_PLAYING_BAR = palette.orange30Dm

@@ -15,8 +15,6 @@ export type ReaderLyricsSnapshot = {
   sleepMinutes: number | null
   sleepUntil: number | null
   available: boolean
-  /** Other narrators are still loading; the drawer reserves Switch Narrator so it does not jump. */
-  narratorsLoading: boolean
   /** Where playback resumes while the player holds no position. Published so a paused step redraws. */
   idlePosition: number | null
 }
@@ -41,7 +39,6 @@ const EMPTY: ReaderLyricsSnapshot = {
   sleepMinutes: null,
   sleepUntil: null,
   available: false,
-  narratorsLoading: false,
   idlePosition: null,
 }
 
@@ -221,19 +218,18 @@ export class ReaderLyricsController {
         recordings: [],
         recording: null,
         available: false,
-        narratorsLoading: false,
         sleepMinutes: null,
         sleepUntil: null,
       })
     } else {
-      this.patch({ changingChapter: true, available: false, narratorsLoading: false, idlePosition: null })
+      this.patch({ changingChapter: true, available: false, idlePosition: null })
     }
     this.pendingPlay = continuing && intent.shouldPlay
     return { generation: this.generation, shouldPlay: this.pendingPlay }
   }
 
   /** Stores the first playable narrator so playback can start before the rest load. */
-  offerFirst(generation: number, key: string, recording: ReaderRecording, hasMore = false): boolean {
+  offerFirst(generation: number, key: string, recording: ReaderRecording): boolean {
     if (generation !== this.generation) {
       return false
     }
@@ -244,7 +240,6 @@ export class ReaderLyricsController {
       recordings: [recording],
       changingChapter: false,
       available: true,
-      narratorsLoading: hasMore,
     })
     return play
   }
@@ -263,7 +258,6 @@ export class ReaderLyricsController {
         recording: null,
         changingChapter: false,
         available: false,
-        narratorsLoading: false,
         showsLyrics: false,
         showsDrawer: false,
         sleepMinutes: null,
@@ -278,7 +272,6 @@ export class ReaderLyricsController {
       recording: this.snapshot.recording ?? recording,
       changingChapter: false,
       available: true,
-      narratorsLoading: false,
     })
     return play
   }

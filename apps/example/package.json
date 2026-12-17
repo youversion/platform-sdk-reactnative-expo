@@ -61,6 +61,7 @@
   },
   "devDependencies": {
     "@types/react": "19.2.14",
+    "expo-mcp": "0.2.4",
     "typescript": "7.0.2"
   },
   "expo": {

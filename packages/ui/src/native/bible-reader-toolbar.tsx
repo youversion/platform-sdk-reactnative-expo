@@ -24,7 +24,7 @@ import { ChevronRightIcon } from './icons/chevron-right-icon'
 import { MoreIcon } from './icons/more-icon'
 import { PersonIcon } from './icons/person-icon'
 import { SearchIcon } from './icons/search-icon'
-import { SfPlayIcon } from './icons/transport-icons'
+import { TransportPlayIcon } from './icons/transport-icons'
 
 // Swift sets the picker labels in `.subheadline` (15/20). Inter ships no
 // semibold face, so bold is the closest registered weight.
@@ -370,7 +370,7 @@ export function BibleReaderToolbar({
           onPress={onOpenAudio}
           style={({ pressed }) => [styles.audio, capsule, pressed && styles.searchPressed]}
         >
-          <SfPlayIcon color={tokens.foreground} size={15} />
+          <TransportPlayIcon color={tokens.foreground} size={16} />
         </Pressable>
       )}
       <View testID="reader-toolbar-chapter-capsule" style={[styles.chapterCapsule, capsule]}>

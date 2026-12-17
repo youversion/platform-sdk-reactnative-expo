@@ -12,7 +12,7 @@ import { clearBibleAudioCatalogCache } from '../bible-audio-catalog-cache'
 import { BibleAudioPlayback } from '../bible-audio-playback'
 import { resetBibleAudioSessionForTests, setSharedBibleAudioPlayback } from '../bible-audio-session'
 import type { AudioBibleSelection } from '../bible-audio-types'
-import { useReaderLyrics, type ReaderChapterStep } from '../use-reader-lyrics'
+import { useReaderLyrics, useReaderLyricsLive, type ReaderChapterStep } from '../use-reader-lyrics'
 
 type Timing = { verse: string; start: number; end: number }
 type ChapterAudio = { duration: number; timings: Timing[] | null }
@@ -196,7 +196,10 @@ function step(passage: string | undefined): ReaderChapterStep | null {
 
 type HarnessProps = { selection?: AudioBibleSelection; versionId?: number; verses?: number[] }
 
+let harnessRenders = 0
+
 function useHarness(start: string, { selection, versionId = 111, verses }: HarnessProps) {
+  harnessRenders += 1
   const [location, setLocation] = useState(() => {
     const [book = '', chapter = ''] = start.split('.')
     return { book, chapter }
@@ -214,7 +217,8 @@ function useHarness(start: string, { selection, versionId = 111, verses }: Harne
     previousChapter: index > 0 ? step(ORDER[index - 1]) : null,
     onChapterChange: (next) => setLocation(next),
   })
-  return { passage, lyrics }
+  const live = useReaderLyricsLive(lyrics.live)
+  return { passage, lyrics: { ...lyrics, ...live } }
 }
 
 let transport: FakeAudioTransport
@@ -271,6 +275,23 @@ describe('useReaderLyrics — entry, collapse, and back', () => {
     expect(transport.url).toBe('https://audio.test/3/JHN.1.mp3')
     expect(transport.startSeconds).toBe(0)
     expect(result.current.lyrics.verse?.verses).toEqual([1])
+  })
+
+  it('re-renders when the shown second changes, not on every status tick', async () => {
+    const { result } = await mount()
+    await press(() => result.current.lyrics.openLyrics())
+    await progress(2.1)
+    const before = harnessRenders
+
+    await progress(2.3)
+    await progress(2.6)
+    await progress(2.95)
+    expect(harnessRenders).toBe(before)
+    expect(result.current.lyrics.position).toBe(2.1)
+
+    await progress(3.05)
+    expect(harnessRenders).toBe(before + 1)
+    expect(result.current.lyrics.position).toBe(3.05)
   })
 
   it('collapses only the controls and keeps the verse, position, and paused state', async () => {
@@ -637,7 +658,6 @@ describe('useReaderLyrics — narrators', () => {
     const { result } = await mount('JHN.1')
     expect(result.current.lyrics.available).toBe(true)
     expect(result.current.lyrics.recordings.map((entry) => entry.id)).toEqual(['3'])
-    expect(result.current.lyrics.narratorsLoading).toBe(true)
     await press(() => result.current.lyrics.openLyrics())
     expect(result.current.lyrics.isPlaying).toBe(true)
 
@@ -649,14 +669,6 @@ describe('useReaderLyrics — narrators', () => {
       'untimed',
     ])
     expect(result.current.lyrics.recording?.id).toBe('3')
-    expect(result.current.lyrics.narratorsLoading).toBe(false)
-  })
-
-  it('does not report narrators loading when the catalog has one', async () => {
-    audio.catalog = ['3']
-    const { result } = await mount('JHN.1')
-    expect(result.current.lyrics.available).toBe(true)
-    expect(result.current.lyrics.narratorsLoading).toBe(false)
   })
 })
 

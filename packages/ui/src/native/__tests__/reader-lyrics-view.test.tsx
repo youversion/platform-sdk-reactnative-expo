@@ -3,7 +3,10 @@ import { render, screen } from '@testing-library/react-native'
 import { youVersionProviderWrapper } from '../../test-utils/youversion-provider-wrapper'
 import { UNTITLED_SERIF_FONT } from '../../lib/reader-fonts'
 import { READER_LINE_SPACING } from '../../stores/types/reader-line-spacing'
-import { SymbolPauseIcon as PauseIcon, SymbolPlayIcon as PlayIcon } from '../icons/transport-icons'
+import {
+  TransportPauseIcon as PauseIcon,
+  TransportPlayIcon as PlayIcon,
+} from '../icons/transport-icons'
 import type { ReaderRecording } from '../reader-audio-load'
 import { ReaderLyricsView, type ReaderLyricsViewProps } from '../reader-lyrics-view'
 

@@ -39,7 +39,7 @@ import type {
 } from '../types/bible-ui-types'
 import type { AudioBibleSelection } from './bible-audio-types'
 import type { ChapterVerseText } from './bible-reader-body-props'
-import { ReaderLyricsView } from './reader-lyrics-view'
+import { ReaderLyricsLiveView } from './reader-lyrics-view'
 import { useReaderLyrics } from './use-reader-lyrics'
 import { DEFAULT_BIBLE_VERSION_ID } from '../lib/constants'
 import {
@@ -1148,7 +1148,8 @@ export function BibleReader({
     <>
       <View style={[lyrics.showsLyrics ? styles.lyricsHost : styles.readerHost]}>
         <ThemeContext.Provider value={resolvedTheme}>
-          {showNativeToolbar ? (
+          {/* Lyrics covers the toolbar; unmounted, its shadow can't bleed past Lyrics' top edge or VoiceOver reach it. */}
+          {showNativeToolbar && !lyrics.showsLyrics ? (
             <BibleReaderToolbar
               bookLabel={bookLabel}
               isBookTitleLoading={isBookTitleLoading}
@@ -1234,7 +1235,7 @@ export function BibleReader({
             />
           </View>
           {lyrics.showsLyrics && (
-            <ReaderLyricsView
+            <ReaderLyricsLiveView
               title={`${bookLabel} ${chapterLabel}`.trim()}
               versionLabel={versionLabel}
               blocks={lyricsVerses?.blocks ?? []}
@@ -1245,22 +1246,15 @@ export function BibleReader({
               fontFamily={fontFamily}
               lineSpacing={lineSpacing}
               foregroundColor={foregroundColor}
-              verse={lyrics.verse}
-              position={lyrics.position}
-              isPlaying={lyrics.isPlaying}
+              live={lyrics.live}
               showsDrawer={lyrics.showsDrawer}
               changingChapter={lyrics.changingChapter}
               rate={lyrics.rate}
               sleepMinutes={lyrics.sleepMinutes}
               recording={lyrics.recording}
               recordings={lyrics.recordings}
-              narratorsLoading={lyrics.narratorsLoading}
               canPreviousChapter={lyrics.canPreviousChapter}
               canNextChapter={lyrics.canNextChapter}
-              canPreviousVerse={lyrics.canPreviousVerse}
-              canNextVerse={lyrics.canNextVerse}
-              previousVerseTarget={lyrics.previousVerseTarget}
-              nextVerseTarget={lyrics.nextVerseTarget}
               onBack={() => lyrics.dismiss()}
               onToggleDrawer={() => lyrics.toggleDrawer()}
               onTogglePlay={() => lyrics.togglePlay()}

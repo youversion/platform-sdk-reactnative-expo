@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
   AccessibilityInfo,
   ActivityIndicator,
@@ -30,11 +30,7 @@ import type { TimedVerse } from './bible-audio-clip'
 import { CheckIcon } from './icons/check-icon'
 import { ChevronLeftIcon } from './icons/chevron-left-icon'
 import { ChevronRightIcon } from './icons/chevron-right-icon'
-import {
-  SymbolPauseIcon,
-  SymbolPlayIcon,
-  SymbolSkipIcon,
-} from './icons/transport-icons'
+import { TransportPauseIcon, TransportPlayIcon, TransportSkipIcon } from './icons/transport-icons'
 import type { ReaderRecording } from './reader-audio-load'
 import { PLAYBACK_RATES, SLEEP_MINUTES } from './reader-lyrics-controller'
 import { ReaderLyricsPassage } from './reader-lyrics-passage'
@@ -99,8 +95,8 @@ export function ReaderLyricsLiveView({ live, ...props }: ReaderLyricsLiveViewPro
 export function ReaderLyricsView(props: ReaderLyricsViewProps): ReactNode {
   const tokens = useTokens()
   const { t } = useSdkTranslation()
-  const insets = useSafeAreaInsets()
   const reduceMotion = useReduceMotion()
+  const topInset = useStatusBarOverlap()
   // iOS: the host's bottom edge differs from the tab bar's, so the card's clearance is measured,
   // not derived from the tab bar. Matched to Swift's Lyrics card on iPhone 17 Pro.
   const bottomChromeInset = Platform.OS === 'ios' ? IOS_LYRICS_DOCK_CLEARANCE : (props.bottomChromeInset ?? 0)
@@ -108,14 +104,10 @@ export function ReaderLyricsView(props: ReaderLyricsViewProps): ReactNode {
 
   return (
     <View
+      ref={topInset.ref}
+      onLayout={topInset.onLayout}
       testID="reader-lyrics"
-      style={[
-        styles.fill,
-        {
-          backgroundColor: tokens.background,
-          paddingTop: insets.top,
-        },
-      ]}
+      style={[styles.fill, { backgroundColor: tokens.background, paddingTop: topInset.padding }]}
     >
       <View style={styles.passage}>
         <Pressable
@@ -153,6 +145,22 @@ export function ReaderLyricsView(props: ReaderLyricsViewProps): ReactNode {
       </View>
     </View>
   )
+}
+
+/**
+ * The part of the top safe area this view actually sits under. Hosts often place the
+ * reader below the status bar already; padding the full inset there doubles the gap.
+ */
+function useStatusBarOverlap() {
+  const { top } = useSafeAreaInsets()
+  const ref = useRef<View>(null)
+  const [windowY, setWindowY] = useState(0)
+  const measure = (): void => {
+    ref.current?.measureInWindow((_x, y) => setWindowY(y))
+  }
+  // Fabric measures synchronously here, so the first paint already has the right padding.
+  useLayoutEffect(measure, [])
+  return { ref, onLayout: measure, padding: Math.max(0, top - windowY) }
 }
 
 /** Measured on iPhone 17 Pro against Swift's Lyrics card. Not derived from the tab bar. */
@@ -221,9 +229,9 @@ function Drawer(props: ReaderLyricsViewProps): ReactNode {
               style={[styles.play, { backgroundColor: tokens.foreground }]}
             >
               <Button.Icon
-                as={props.isPlaying ? SymbolPauseIcon : SymbolPlayIcon}
+                as={props.isPlaying ? TransportPauseIcon : TransportPlayIcon}
                 color={tokens.background}
-                size={22}
+                size={24}
               />
             </Button>
             <SkipButton
@@ -343,9 +351,9 @@ function CompactDrawer(
             style={styles.compactPlayingHit}
           >
             {isPlaying ? (
-              <SymbolPauseIcon color={tokens.foreground} size={20} />
+              <TransportPauseIcon color={tokens.foreground} size={20} />
             ) : (
-              <SymbolPlayIcon color={tokens.foreground} size={20} />
+              <TransportPlayIcon color={tokens.foreground} size={20} />
             )}
           </Pressable>
         ) : null}
@@ -755,7 +763,7 @@ function SkipButton({
       onPress={onPress}
       style={[styles.iconHit, disabled && styles.disabled]}
     >
-      <SymbolSkipIcon color={color} kind={icon} direction={direction} />
+      <TransportSkipIcon color={color} kind={icon} direction={direction} />
     </Pressable>
   )
 }
