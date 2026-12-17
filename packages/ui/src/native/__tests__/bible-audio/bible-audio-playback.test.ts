@@ -253,6 +253,26 @@ describe('BibleAudioPlayback', () => {
     expect(playback.getSnapshot()).toEqual({ status: 'idle' })
   })
 
+  it('applies a seek requested while the clip is still loading', async () => {
+    const transport = new FakeAudioTransport()
+    let releaseLoad: () => void = () => {}
+    transport.loadGate = new Promise((resolve) => {
+      releaseLoad = resolve
+    })
+    const playback = new BibleAudioPlayback(transport)
+    playback.playOwned(clip, 'reader', 'reader', null, 1)
+    playback.seekOwned('reader', 7)
+    expect(playback.getOwnerPosition('reader')).toBe(7)
+
+    releaseLoad()
+    await flush()
+    await flush()
+
+    expect(transport.positionSeconds).toBe(7)
+    expect(playback.getOwnerPosition('reader')).toBe(7)
+    expect(playback.getSnapshot()).toMatchObject({ status: 'playing', progress: 0.7 })
+  })
+
   it('clears the owner on natural end', async () => {
     const transport = new FakeAudioTransport()
     const playback = new BibleAudioPlayback(transport)

@@ -21,6 +21,7 @@ export class BibleAudioPlayback {
   private seeking = false
   private progress: number | null = null
   private positionSeconds = 0
+  private pendingSeekSeconds: number | null = null
   private completedOwnerId: string | null = null
   private rate = 1
   private clipStart = 0
@@ -191,7 +192,7 @@ export class BibleAudioPlayback {
   }
 
   seekOwned(ownerId: string, seconds: number): void {
-    if (this.activeOwnerId !== ownerId || !this.ready) {
+    if (this.activeOwnerId !== ownerId) {
       return
     }
     this.positionSeconds = seconds
@@ -200,6 +201,11 @@ export class BibleAudioPlayback {
       this.progress = Math.min(Math.max((seconds - this.clipStart) / duration, 0), 1)
     }
     this.publish()
+    if (!this.ready) {
+      // The clip is still loading; preparePlayback applies this once it lands.
+      this.pendingSeekSeconds = seconds
+      return
+    }
     void this.transport.seek(seconds)
   }
 
@@ -213,6 +219,7 @@ export class BibleAudioPlayback {
   private schedulePlayback(clip: BibleAudioClip, resuming: boolean, startSeconds = clip.startSeconds): void {
     this.generation += 1
     const generation = this.generation
+    this.pendingSeekSeconds = null
     const needsLoad =
       !this.ready || this.loadedClip === null || !sameClip(this.loadedClip, clip)
     this.seeking = needsLoad
@@ -239,6 +246,15 @@ export class BibleAudioPlayback {
           return
         }
       }
+      let startPosition = startSeconds
+      while (this.pendingSeekSeconds !== null) {
+        startPosition = this.pendingSeekSeconds
+        this.pendingSeekSeconds = null
+        await this.transport.seek(startPosition)
+        if (generation !== this.generation) {
+          return
+        }
+      }
       this.transport.setRate(this.rate)
       this.ready = true
       this.seeking = false
@@ -253,7 +269,7 @@ export class BibleAudioPlayback {
         this.hasStarted = true
         this.handle({ kind: resuming ? 'resumed' : 'started' })
         if (!resuming) {
-          this.updateProgress(this.clipStart)
+          this.updateProgress(startPosition)
         }
       }
     } catch {
@@ -315,6 +331,7 @@ export class BibleAudioPlayback {
     this.activeOwnerId = null
     this.activeScopeId = null
     this.progress = null
+    this.pendingSeekSeconds = null
     this.loadedClip = null
     this.seeking = false
     this.onStarted = undefined
