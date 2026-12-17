@@ -22,13 +22,10 @@ import { useTokens } from '../hooks/use-tokens'
 import { useSdkTranslation } from '../i18n/use-sdk-translation'
 import type { FontFamily } from '../lib/reader-fonts'
 import {
-  READER_LYRICS_ATTRIBUTION_MUTED,
   READER_LYRICS_DRAWER_RADIUS,
   READER_LYRICS_DRAWER_SHADOW,
   READER_LYRICS_DRAWER_TAB_GAP,
   READER_LYRICS_PLAYING_BAR,
-  READER_LYRICS_SCRUB_TRACK,
-  READER_LYRICS_VERSION_MUTED,
 } from '../theme/reader-lyrics-drawer'
 import { sansFace } from '../theme/fonts'
 import type { TimedVerse } from './bible-audio-clip'
@@ -344,7 +341,7 @@ function CompactDrawer(
         >
           {title}
         </Text>
-        {versionLabel.length > 0 && <Text style={versionStyle(true)}>{versionLabel}</Text>}
+        {versionLabel.length > 0 && <Text style={versionStyle(tokens.mutedForeground, true)}>{versionLabel}</Text>}
       </View>
       {props.changingChapter ? (
         <ActivityIndicator
@@ -380,7 +377,7 @@ function DrawerHeader({
           {title}
         </Text>
         {versionLabel.length > 0 && (
-          <Text style={[versionStyle(), styles.versionExpanded]}>{versionLabel}</Text>
+          <Text style={[versionStyle(tokens.mutedForeground), styles.versionExpanded]}>{versionLabel}</Text>
         )}
       </View>
       <View style={styles.headerControls}>
@@ -404,6 +401,7 @@ function DrawerHeader({
 }
 
 function PlayingBars({ active }: { active: boolean }): ReactNode {
+  const tokens = useTokens()
   const reduceMotion = useReduceMotion()
   const bars = useRef([
     new Animated.Value(0.75),
@@ -459,7 +457,7 @@ function PlayingBars({ active }: { active: boolean }): ReactNode {
               styles.playingBar,
               {
                 height,
-                backgroundColor: active ? READER_LYRICS_PLAYING_BAR : READER_LYRICS_SCRUB_TRACK,
+                backgroundColor: active ? READER_LYRICS_PLAYING_BAR : tokens.border,
                 transform: [{ scaleY: scale }],
               },
             ]}
@@ -509,7 +507,7 @@ function PlaybackMeter({
         end={end}
         position={position}
         color={ink}
-        track={READER_LYRICS_SCRUB_TRACK}
+        track={tokens.border}
         onSeek={onSeek}
         leading={<SpeedMenu rate={rate} onRate={onRate} compact />}
         trailing={<SleepMenu minutes={sleepMinutes} onSleep={onSleep} iconWhenIdle />}
@@ -675,6 +673,7 @@ function Attribution({
   compact?: boolean
 }): ReactNode {
   const { t } = useSdkTranslation()
+  const tokens = useTokens()
   const summary = recording.copyright ?? recording.title
   // A popover, not inline text: the compact card has a fixed height and would clip it (Swift does the same).
   return (
@@ -684,10 +683,10 @@ function Attribution({
         accessibilityRole="button"
         style={[styles.attributionRow, compact && styles.attributionCompact]}
       >
-        <Text style={[attributionStyle(), styles.attributionText]} numberOfLines={1}>
+        <Text style={[attributionStyle(tokens.mutedForeground), styles.attributionText]} numberOfLines={1}>
           {summary}
         </Text>
-        <ChevronRightIcon color={READER_LYRICS_ATTRIBUTION_MUTED} size={14} />
+        <ChevronRightIcon color={tokens.mutedForeground} size={14} />
       </Popover.Trigger>
       <Popover.Content side="top" style={styles.attributionPopover}>
         <ScrollView style={styles.attributionScroll} testID="readerAudioAttributionDetails">
@@ -871,11 +870,11 @@ function drawerTitleStyle(color: string) {
   return { fontSize: 13, lineHeight: 16, color, textAlign: 'center' as const }
 }
 
-function versionStyle(compact = false) {
+function versionStyle(color: string, compact = false) {
   return {
     fontSize: 11,
     lineHeight: 14,
-    color: READER_LYRICS_VERSION_MUTED,
+    color,
     textAlign: 'center' as const,
     marginTop: compact ? 7 : 2,
   }
@@ -885,8 +884,8 @@ function labelStyle(color: string) {
   return { fontSize: 11, lineHeight: 14, color, textAlign: 'center' as const }
 }
 
-function attributionStyle() {
-  return { fontSize: 13, lineHeight: 16, color: READER_LYRICS_ATTRIBUTION_MUTED, textAlign: 'center' as const }
+function attributionStyle(color: string) {
+  return { fontSize: 13, lineHeight: 16, color, textAlign: 'center' as const }
 }
 
 function formatVerseLabel(verse: TimedVerse | null, t: DrawerChromeProps['t']): string | null {
