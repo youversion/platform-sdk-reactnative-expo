@@ -2,8 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   AccessibilityInfo,
   ActivityIndicator,
-  Animated,
-  Easing,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,7 +11,7 @@ import {
   type LayoutChangeEvent,
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import Svg, { Path, Rect } from 'react-native-svg'
+import Svg, { Path } from 'react-native-svg'
 
 import { Button } from '../components/ui/button'
 import { Popover } from '../components/ui/popover'
@@ -25,19 +24,22 @@ import {
   READER_LYRICS_DRAWER_RADIUS,
   READER_LYRICS_DRAWER_SHADOW,
   READER_LYRICS_DRAWER_TAB_GAP,
-  READER_LYRICS_PLAYING_BAR,
 } from '../theme/reader-lyrics-drawer'
 import { sansFace } from '../theme/fonts'
 import type { TimedVerse } from './bible-audio-clip'
 import { CheckIcon } from './icons/check-icon'
 import { ChevronLeftIcon } from './icons/chevron-left-icon'
 import { ChevronRightIcon } from './icons/chevron-right-icon'
-import { PauseIcon } from './icons/pause-icon'
-import { PlayIcon } from './icons/play-icon'
+import {
+  SymbolPauseIcon,
+  SymbolPlayIcon,
+  SymbolSkipIcon,
+} from './icons/transport-icons'
 import type { ReaderRecording } from './reader-audio-load'
 import { PLAYBACK_RATES, SLEEP_MINUTES } from './reader-lyrics-controller'
 import { ReaderLyricsPassage } from './reader-lyrics-passage'
 import type { Block } from './scripture/parse-passage'
+import { useReaderLyricsLive, type ReaderLyricsLive, type ReaderLyricsLiveSource } from './use-reader-lyrics'
 
 export type ReaderLyricsViewProps = {
   title: string
@@ -59,7 +61,6 @@ export type ReaderLyricsViewProps = {
   sleepMinutes: number | null
   recording: ReaderRecording | null
   recordings: readonly ReaderRecording[]
-  narratorsLoading?: boolean
   canPreviousChapter: boolean
   canNextChapter: boolean
   canPreviousVerse: boolean
@@ -85,12 +86,24 @@ export type ReaderLyricsViewProps = {
   bottomChromeInset?: number
 }
 
+export type ReaderLyricsLiveViewProps = Omit<ReaderLyricsViewProps, keyof ReaderLyricsLive> & {
+  live: ReaderLyricsLiveSource
+}
+
+/** Subscribes to playback here, below the Reader, so status ticks re-render only the Lyrics view. */
+export function ReaderLyricsLiveView({ live, ...props }: ReaderLyricsLiveViewProps): ReactNode {
+  const state = useReaderLyricsLive(live)
+  return <ReaderLyricsView {...props} {...state} />
+}
+
 export function ReaderLyricsView(props: ReaderLyricsViewProps): ReactNode {
   const tokens = useTokens()
   const { t } = useSdkTranslation()
   const insets = useSafeAreaInsets()
   const reduceMotion = useReduceMotion()
-  const bottomChromeInset = props.bottomChromeInset ?? 0
+  // iOS: the host's bottom edge differs from the tab bar's, so the card's clearance is measured,
+  // not derived from the tab bar. Matched to Swift's Lyrics card on iPhone 17 Pro.
+  const bottomChromeInset = Platform.OS === 'ios' ? IOS_LYRICS_DOCK_CLEARANCE : (props.bottomChromeInset ?? 0)
   const dockBottom = bottomChromeInset + READER_LYRICS_DRAWER_TAB_GAP
 
   return (
@@ -141,6 +154,9 @@ export function ReaderLyricsView(props: ReaderLyricsViewProps): ReactNode {
     </View>
   )
 }
+
+/** Measured on iPhone 17 Pro against Swift's Lyrics card. Not derived from the tab bar. */
+const IOS_LYRICS_DOCK_CLEARANCE = 88
 
 function Drawer(props: ReaderLyricsViewProps): ReactNode {
   const tokens = useTokens()
@@ -205,7 +221,7 @@ function Drawer(props: ReaderLyricsViewProps): ReactNode {
               style={[styles.play, { backgroundColor: tokens.foreground }]}
             >
               <Button.Icon
-                as={props.isPlaying ? PauseIcon : PlayIcon}
+                as={props.isPlaying ? SymbolPauseIcon : SymbolPlayIcon}
                 color={tokens.background}
                 size={22}
               />
@@ -244,7 +260,6 @@ function Drawer(props: ReaderLyricsViewProps): ReactNode {
           />
           <NarratorMenu
             recordings={props.recordings}
-            loading={props.narratorsLoading === true}
             currentId={recording.id}
             onSelect={props.onSelectNarrator}
           />
@@ -327,7 +342,11 @@ function CompactDrawer(
             onPress={onTogglePlay}
             style={styles.compactPlayingHit}
           >
-            {isPlaying ? <PlayingBars active /> : <PlayIcon color={tokens.foreground} size={20} />}
+            {isPlaying ? (
+              <SymbolPauseIcon color={tokens.foreground} size={20} />
+            ) : (
+              <SymbolPlayIcon color={tokens.foreground} size={20} />
+            )}
           </Pressable>
         ) : null}
       </View>
@@ -370,7 +389,6 @@ function DrawerHeader({
           style={{
             ...drawerTitleStyle(tokens.foreground),
             ...sansFace(tokens.fontFamily.sans, 700),
-            marginTop: 16,
           }}
           numberOfLines={2}
         >
@@ -396,74 +414,6 @@ function DrawerHeader({
         </Pressable>
         <View style={styles.headerSpacer} />
       </View>
-    </View>
-  )
-}
-
-function PlayingBars({ active }: { active: boolean }): ReactNode {
-  const tokens = useTokens()
-  const reduceMotion = useReduceMotion()
-  const bars = useRef([
-    new Animated.Value(0.75),
-    new Animated.Value(1),
-    new Animated.Value(0.56),
-  ]).current
-  useEffect(() => {
-    if (!active || reduceMotion) {
-      bars[0]?.setValue(0.75)
-      bars[1]?.setValue(1)
-      bars[2]?.setValue(0.56)
-      return
-    }
-    const animations = bars.map((value, index) =>
-      Animated.loop(
-        Animated.sequence([
-          Animated.timing(value, {
-            toValue: 0.45 + (index % 3) * 0.12,
-            duration: 280 + index * 60,
-            easing: Easing.inOut(Easing.ease),
-            useNativeDriver: true,
-          }),
-          Animated.timing(value, {
-            toValue: 1,
-            duration: 280 + index * 60,
-            easing: Easing.inOut(Easing.ease),
-            useNativeDriver: true,
-          }),
-        ]),
-      ),
-    )
-    for (const animation of animations) {
-      animation.start()
-    }
-    return () => {
-      for (const animation of animations) {
-        animation.stop()
-      }
-    }
-  }, [active, bars, reduceMotion])
-  const heights = [12, 16, 9]
-  return (
-    <View style={styles.playingBars} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      {heights.map((height, index) => {
-        const scale = bars[index]
-        if (scale === undefined) {
-          return null
-        }
-        return (
-          <Animated.View
-            key={index}
-            style={[
-              styles.playingBar,
-              {
-                height,
-                backgroundColor: active ? READER_LYRICS_PLAYING_BAR : tokens.border,
-                transform: [{ scaleY: scale }],
-              },
-            ]}
-          />
-        )
-      })}
     </View>
   )
 }
@@ -620,26 +570,23 @@ function MenuOption({
 
 function NarratorMenu({
   recordings,
-  loading,
   currentId,
   onSelect,
 }: {
   recordings: readonly ReaderRecording[]
-  loading: boolean
   currentId: string
   onSelect: (id: string) => void
 }): ReactNode {
   const tokens = useTokens()
   const { t } = useSdkTranslation()
-  // Hold the pill (disabled) while alternates load so the drawer keeps its height.
-  if (recordings.length < 2 && !loading) {
+  // Hidden until a second narrator can play, including while alternates load (matches Swift).
+  if (recordings.length < 2) {
     return null
   }
   return (
     <Popover>
       <Popover.Trigger
         testID="readerAudioNarrator"
-        disabled={recordings.length < 2}
         style={[styles.narratorPill, { borderColor: tokens.border }]}
       >
         <Text style={{ ...labelStyle(tokens.foreground), ...sansFace(tokens.fontFamily.sans, 500) }} numberOfLines={1}>
@@ -683,7 +630,7 @@ function Attribution({
         accessibilityRole="button"
         style={[styles.attributionRow, compact && styles.attributionCompact]}
       >
-        <Text style={[attributionStyle(tokens.mutedForeground), styles.attributionText]} numberOfLines={1}>
+        <Text style={[attributionStyle(tokens.mutedForeground), styles.attributionText]} numberOfLines={compact ? 1 : 2}>
           {summary}
         </Text>
         <ChevronRightIcon color={tokens.mutedForeground} size={14} />
@@ -808,27 +755,8 @@ function SkipButton({
       onPress={onPress}
       style={[styles.iconHit, disabled && styles.disabled]}
     >
-      <SkipIcon color={color} kind={icon} direction={direction} />
+      <SymbolSkipIcon color={color} kind={icon} direction={direction} />
     </Pressable>
-  )
-}
-
-function SkipIcon({
-  color,
-  kind,
-  direction,
-}: {
-  color: string
-  kind: 'verse' | 'chapter'
-  direction: 'previous' | 'next'
-}): ReactNode {
-  const flip = direction === 'next' ? '0deg' : '180deg'
-  return (
-    <Svg width={28} height={22} viewBox="0 0 28 22" style={{ transform: [{ rotate: flip }] }}>
-      <Path d="M4 4l8 7-8 7V4z" fill={color} />
-      {kind === 'chapter' ? <Rect x="14" y="4" width="2" height="14" fill={color} /> : null}
-      {kind === 'verse' ? <Path d="M14 4l8 7-8 7V4z" fill={color} /> : null}
-    </Svg>
   )
 }
 
@@ -955,13 +883,11 @@ const styles = StyleSheet.create({
   compactPlayingHit: { width: 44, height: 24, marginRight: 4, alignItems: 'center', justifyContent: 'center' },
   compactMeta: { paddingTop: 24, alignItems: 'center', paddingHorizontal: 48 },
   compactLoading: { position: 'absolute', top: 64, alignSelf: 'center' },
-  playingBars: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, height: 16 },
-  playingBar: { width: 4, borderRadius: 17 },
   headerStack: { minHeight: 44 },
   headerTitles: { alignItems: 'center', paddingHorizontal: 48 },
   headerControls: { position: 'absolute', left: 0, right: 0, top: 0, flexDirection: 'row', alignItems: 'flex-start' },
   headerSpacer: { flex: 1 },
-  versionExpanded: { marginTop: 4, marginBottom: 12 },
+  versionExpanded: { marginTop: 4, marginBottom: 0 },
   iconHit: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   attributionRow: {
     flexDirection: 'row',
@@ -985,7 +911,7 @@ const styles = StyleSheet.create({
   chapterLoading: { flex: 1, paddingVertical: 8, alignSelf: 'center' },
   transport: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 20 },
   play: { width: 58, height: 58, borderRadius: 29 },
-  meterBlock: { gap: 6 },
+  meterBlock: { gap: 0 },
   versePill: { alignSelf: 'center', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 4 },
   menuTrigger: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
   speedCompact: { width: 32, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
@@ -995,6 +921,7 @@ const styles = StyleSheet.create({
   menuOptionText: { flexShrink: 1 },
   menuCheck: { width: 18, marginLeft: 'auto' },
   narratorPill: {
+    marginTop: 10,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
