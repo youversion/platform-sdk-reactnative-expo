@@ -664,6 +664,9 @@ function Attribution({
   )
 }
 
+const SCRUB_STEP_SECONDS = 15
+const SCRUB_ACTIONS = [{ name: 'increment' }, { name: 'decrement' }] as const
+
 function Scrubber({
   start,
   end,
@@ -684,6 +687,7 @@ function Scrubber({
   trailing?: ReactNode
 }): ReactNode {
   const tokens = useTokens()
+  const { t } = useSdkTranslation()
   const width = useRef(1)
   const duration = Math.max(end - start, 0)
   const elapsed = Math.min(Math.max(position - start, 0), duration)
@@ -702,6 +706,13 @@ function Scrubber({
       <Pressable
         testID="readerAudioPosition"
         accessibilityRole="adjustable"
+        accessibilityLabel={t('audio.progress')}
+        accessibilityValue={{ min: 0, max: Math.round(duration), now: Math.round(elapsed) }}
+        accessibilityActions={SCRUB_ACTIONS}
+        onAccessibilityAction={(event) => {
+          const step = event.nativeEvent.actionName === 'increment' ? SCRUB_STEP_SECONDS : -SCRUB_STEP_SECONDS
+          onSeek(start + Math.min(Math.max(elapsed + step, 0), duration))
+        }}
         onLayout={(event: LayoutChangeEvent) => {
           width.current = Math.max(event.nativeEvent.layout.width, 1)
         }}

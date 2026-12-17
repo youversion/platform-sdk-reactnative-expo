@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react-native'
+import { fireEvent, render, screen } from '@testing-library/react-native'
 
 import { youVersionProviderWrapper } from '../../test-utils/youversion-provider-wrapper'
 import { UNTITLED_SERIF_FONT } from '../../lib/reader-fonts'
@@ -99,5 +99,19 @@ describe('ReaderLyricsView — collapsed control', () => {
     expect(control.props.accessibilityLabel).toBe('Play')
     expect(control.findAllByType(PlayIcon)).toHaveLength(1)
     expect(control.findAllByType(PauseIcon)).toHaveLength(0)
+  })
+})
+
+describe('ReaderLyricsView — scrubber accessibility', () => {
+  it('reports the position and seeks on increment and decrement', () => {
+    const onSeek = jest.fn()
+    show({ position: 5, onSeek })
+    const scrubber = screen.getByTestId('readerAudioPosition')
+    expect(scrubber.props.accessibilityValue).toEqual({ min: 0, max: 20, now: 5 })
+
+    fireEvent(scrubber, 'accessibilityAction', { nativeEvent: { actionName: 'increment' } })
+    expect(onSeek).toHaveBeenLastCalledWith(20)
+    fireEvent(scrubber, 'accessibilityAction', { nativeEvent: { actionName: 'decrement' } })
+    expect(onSeek).toHaveBeenLastCalledWith(0)
   })
 })
