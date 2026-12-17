@@ -318,6 +318,18 @@ type DrawerChromeProps = {
   t: (key: string, options?: { defaultValue?: string; verse?: string | number; verses?: string }) => string
 }
 
+const CHEVRON_UP = { transform: [{ rotate: '90deg' }] }
+const CHEVRON_DOWN = { transform: [{ rotate: '-90deg' }] }
+
+/** `Button.Icon` takes no style, so the rotation lives in a wrapper. */
+function ChevronUpIcon({ color, size }: { color: string; size: number }): ReactNode {
+  return <ChevronLeftIcon color={color} size={size} style={CHEVRON_UP} />
+}
+
+function ChevronDownIcon({ color, size }: { color: string; size: number }): ReactNode {
+  return <ChevronLeftIcon color={color} size={size} style={CHEVRON_DOWN} />
+}
+
 function CompactDrawer(
   props: ReaderLyricsViewProps & DrawerChromeProps & { recording: ReaderRecording | null },
 ): ReactNode {
@@ -328,19 +340,16 @@ function CompactDrawer(
   return (
     <View style={styles.compactSheet}>
       <View style={styles.compactControls}>
-        <Pressable
-          accessibilityRole="button"
+        <Button
+          variant="ghost"
+          size="icon"
           accessibilityLabel={t('audio.expandControls')}
           testID="readerAudioExpand"
           onPress={onToggleDrawer}
-          style={styles.compactChevronHit}
+          style={styles.compactChevronButton}
         >
-          <ChevronLeftIcon
-            color={tokens.mutedForeground}
-            size={24}
-            style={{ transform: [{ rotate: '90deg' }] }}
-          />
-        </Pressable>
+          <Button.Icon as={ChevronUpIcon} color={tokens.mutedForeground} />
+        </Button>
         <View style={styles.headerSpacer} />
         {props.recording !== null ? (
           <Pressable
@@ -407,19 +416,16 @@ function DrawerHeader({
         )}
       </View>
       <View style={styles.headerControls}>
-        <Pressable
-          accessibilityRole="button"
+        <Button
+          variant="ghost"
+          size="icon"
           accessibilityLabel={t('audio.collapseControls')}
           testID="readerAudioCollapse"
           onPress={onToggleDrawer}
-          style={styles.iconHit}
+          style={styles.headerChevronButton}
         >
-          <ChevronLeftIcon
-            color={tokens.mutedForeground}
-            size={24}
-            style={{ transform: [{ rotate: '-90deg' }] }}
-          />
-        </Pressable>
+          <Button.Icon as={ChevronDownIcon} color={tokens.mutedForeground} />
+        </Button>
         <View style={styles.headerSpacer} />
       </View>
     </View>
@@ -887,7 +893,10 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     paddingHorizontal: 7,
   },
-  compactChevronHit: { width: 44, height: 24, alignItems: 'center', justifyContent: 'center' },
+  // Offsets keep the 36pt Button's chevron where the old 44x24 hit area centered it.
+  compactChevronButton: { marginLeft: 4, marginTop: -6 },
+  // Centers the 36pt Button where the old 44pt hit area put the chevron.
+  headerChevronButton: { margin: 4 },
   compactPlayingHit: { width: 44, height: 24, marginRight: 4, alignItems: 'center', justifyContent: 'center' },
   compactMeta: { paddingTop: 24, alignItems: 'center', paddingHorizontal: 48 },
   compactLoading: { position: 'absolute', top: 64, alignSelf: 'center' },
