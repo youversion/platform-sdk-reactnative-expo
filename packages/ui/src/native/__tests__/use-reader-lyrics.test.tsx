@@ -135,6 +135,7 @@ function deferred() {
 
 class FakeAudioBibles {
   catalog = ['3', '3112', 'untimed']
+  catalogFails = false
   holds = new Map<string, Promise<void>>()
   chapterCalls: string[] = []
 
@@ -150,14 +151,17 @@ class FakeAudioBibles {
   })
 
   readonly api: UseAudioBiblesResult = {
-    list: async (params) => ({
-      ok: true as const,
-      value: {
-        data: this.catalog.map((id) => catalogEntry(id, Number(params?.bible_id))),
-        next_page_token: null,
-        total_size: this.catalog.length,
-      },
-    }),
+    list: async (params) =>
+      this.catalogFails
+        ? { ok: false as const, error: { kind: 'transient' as const, message: 'offline' } }
+        : {
+            ok: true as const,
+            value: {
+              data: this.catalog.map((id) => catalogEntry(id, Number(params?.bible_id))),
+              next_page_token: null,
+              total_size: this.catalog.length,
+            },
+          },
     get: this.unused,
     getIndex: this.unused,
     getBooks: this.unused,
@@ -623,6 +627,37 @@ describe('useReaderLyrics — chapter navigation', () => {
     await flush()
     expect(result.current.passage).toBe('REV.22')
     expect(result.current.lyrics.isPlaying).toBe(false)
+  })
+
+  it('closes Lyrics when the catalog fails during a chapter step', async () => {
+    const { result } = await mount()
+    await press(() => result.current.lyrics.openLyrics())
+    clearBibleAudioCatalogCache()
+    audio.catalogFails = true
+    await press(() => result.current.lyrics.nextChapter())
+
+    expect(result.current.passage).toBe('JHN.2')
+    expect(result.current.lyrics.changingChapter).toBe(false)
+    expect(result.current.lyrics.showsLyrics).toBe(false)
+    expect(result.current.lyrics.available).toBe(false)
+  })
+
+  it('Play after the last chapter finishes restarts it, not the last seek', async () => {
+    const { result } = await mount('REV.22')
+    await press(() => result.current.lyrics.openLyrics())
+    await press(() => result.current.lyrics.togglePlay())
+    await press(() => result.current.lyrics.seek(6))
+    await press(() => result.current.lyrics.togglePlay())
+    await act(async () => {
+      transport.end()
+    })
+    await flush()
+    expect(result.current.lyrics.isPlaying).toBe(false)
+
+    await press(() => result.current.lyrics.togglePlay())
+    expect(result.current.lyrics.isPlaying).toBe(true)
+    expect(transport.url).toBe('https://audio.test/3/REV.22.mp3')
+    expect(transport.startSeconds).toBe(0)
   })
 
   it('stops at the first adjacent chapter without eligible audio', async () => {

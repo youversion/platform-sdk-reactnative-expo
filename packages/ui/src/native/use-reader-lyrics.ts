@@ -97,6 +97,11 @@ export function useReaderLyrics({
       playback.acknowledgeCompleted(ownerId)
       const next = nextRef.current
       if (next === null) {
+        // Pin the finished position so Play restarts the chapter, as Swift's retainsPositionAtEnd does.
+        const clip = controller.getSnapshot().recording?.clip
+        if (clip !== undefined) {
+          controller.noteIdle(clip.endSeconds)
+        }
         return
       }
       controller.prepareChapter(chapterKey(versionId, next.bookId, next.chapterId), true)
@@ -150,7 +155,12 @@ export function useReaderLyrics({
       },
     )
       .then((recordings) => {
-        if (recordings === null || abort.signal.aborted) {
+        if (abort.signal.aborted) {
+          return
+        }
+        // A failed catalog closes Lyrics like a thrown load, or a chapter step keeps its spinner.
+        if (recordings === null) {
+          controller.finishLoad(generation, key, [])
           return
         }
         const play = controller.finishLoad(generation, key, recordings)

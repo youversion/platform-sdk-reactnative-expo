@@ -846,10 +846,25 @@ function formatVerseLabel(verse: TimedVerse | null, t: DrawerChromeProps['t']): 
     }
     return t('audio.verseIndicator', { verse: number, defaultValue: `Verse ${number}` })
   }
-  return t('audio.versesIndicator', {
-    verses: verse.verses.join('–'),
-    defaultValue: `Verses ${verse.verses.join('–')}`,
-  })
+  const verses = formatVerseRuns(verse.verses)
+  return t('audio.versesIndicator', { verses, defaultValue: `Verses ${verses}` })
+}
+
+/**
+ * Collapses consecutive verses into `first–last` runs, like Swift's drawer. Runs join with a
+ * comma: Swift's localized "and" list needs `Intl.ListFormat`, which Hermes may not ship.
+ */
+function formatVerseRuns(verses: readonly number[]): string {
+  const runs: [number, number][] = []
+  for (const number of verses) {
+    const run = runs[runs.length - 1]
+    if (run !== undefined && number === run[1] + 1) {
+      run[1] = number
+    } else {
+      runs.push([number, number])
+    }
+  }
+  return runs.map(([first, last]) => (first === last ? `${first}` : `${first}–${last}`)).join(', ')
 }
 
 function useReduceMotion(): boolean {

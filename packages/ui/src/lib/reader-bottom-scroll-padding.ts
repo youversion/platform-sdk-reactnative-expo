@@ -30,10 +30,10 @@ export function computeReaderBottomScrollPadding(
 }
 
 /**
- * iOS Lyrics card clearance, measured on iPhone 17 Pro against Swift's card. The Lyrics host's
- * bottom edge differs from the tab bar's, so it is not derived from the safe area.
+ * iOS Lyrics card gap over the safe area. Under NativeTabs the reader's bottom inset already
+ * includes the tab bar (83 pt on iPhone 17 Pro and SE, where Swift's card measured 88 pt).
  */
-export const IOS_LYRICS_DOCK_CLEARANCE = 88
+export const IOS_LYRICS_DOCK_EXTRA = 5
 
 /** Space for Lyrics audio card above native tab bar + home indicator. */
 export function readerLyricsBottomChromeInset(
@@ -41,7 +41,7 @@ export function readerLyricsBottomChromeInset(
   platform: ReaderBottomScrollPaddingPlatform = 'default',
 ): number {
   if (platform === 'ios') {
-    return IOS_LYRICS_DOCK_CLEARANCE
+    return bottomSafeArea + IOS_LYRICS_DOCK_EXTRA
   }
   if (platform === 'android') {
     return bottomSafeArea

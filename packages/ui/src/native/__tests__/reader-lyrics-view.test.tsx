@@ -138,6 +138,18 @@ describe('ReaderLyricsView — passage', () => {
   })
 })
 
+describe('ReaderLyricsView — verse label', () => {
+  it.each([
+    [[3], 'Verse 3'],
+    [[1, 2, 3], 'Verses 1–3'],
+    [[4, 6], 'Verses 4, 6'],
+    [[1, 2, 5, 7, 8], 'Verses 1–2, 5, 7–8'],
+  ])('labels cue verses %j as %s', (verses, label) => {
+    show({ verse: { verses, startSeconds: 0, endSeconds: 10 } })
+    expect(screen.getByText(label)).toBeTruthy()
+  })
+})
+
 describe('ReaderLyricsView — control labels', () => {
   it('names the speed menu and keeps the rate as its value', () => {
     show({ rate: 1.5 })

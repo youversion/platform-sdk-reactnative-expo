@@ -220,6 +220,16 @@ describe('createExpoAudioTransport', () => {
     expect(captured.seekTo).toHaveBeenCalledWith(10, 0, 0)
   })
 
+  it('seeks a loaded file with zero tolerance, as load does', async () => {
+    const captured = capturePlayer({ isLoaded: true })
+    const transport = createExpoAudioTransport()
+    await transport.load('https://example.test/chapter.mp3', 0, 30)
+
+    await transport.seek(42)
+
+    expect(captured.seekTo).toHaveBeenLastCalledWith(42, 0, 0)
+  })
+
   it('fails the load when the player errors before it is ready', async () => {
     const captured = capturePlayer({ isLoaded: false })
     const transport = createExpoAudioTransport()

@@ -1,5 +1,4 @@
 import {
-  IOS_LYRICS_DOCK_CLEARANCE,
   IOS_TAB_BAR_CLEARANCE,
   READER_SCROLL_END_GAP,
   computeReaderBottomScrollPadding,
@@ -29,8 +28,13 @@ describe('computeReaderBottomScrollPadding', () => {
 })
 
 describe('readerLyricsBottomChromeInset', () => {
-  it('uses the measured dock clearance on iOS', () => {
-    expect(readerLyricsBottomChromeInset(34, 'ios')).toBe(IOS_LYRICS_DOCK_CLEARANCE)
+  // iOS 26 NativeTabs reports 83 inside the tab screen on iPhone 17 Pro and iPhone SE alike.
+  it('keeps the 88 pt measured against Swift inside a tab', () => {
+    expect(readerLyricsBottomChromeInset(83, 'ios')).toBe(88)
+  })
+
+  it('sits just above the home indicator in a host without tabs', () => {
+    expect(readerLyricsBottomChromeInset(34, 'ios')).toBe(39)
   })
 
   it('uses only the home indicator on Android', () => {
