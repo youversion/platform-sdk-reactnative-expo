@@ -1202,7 +1202,12 @@ export function BibleReader({
               onOpenAudio={lyrics.available ? () => lyrics.openLyrics() : undefined}
             />
           ) : null}
-          <View style={lyrics.showsLyrics ? styles.lyricsNativeHost : styles.readerNativeHost}>
+          <View
+            style={lyrics.showsLyrics ? styles.lyricsNativeHost : styles.readerNativeHost}
+            // Lyrics covers the body but leaves it mounted; keep screen readers off it.
+            accessibilityElementsHidden={lyrics.showsLyrics}
+            importantForAccessibility={lyrics.showsLyrics ? 'no-hide-descendants' : 'auto'}
+          >
             <BibleReaderNative
               fetchBibleContent={context.fetchBibleContent}
               permittedVersionIds={context.permittedVersionIds}
