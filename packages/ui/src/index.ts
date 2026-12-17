@@ -37,6 +37,8 @@ export type {
   BibleTextViewProps,
   BibleVersionPickerSheetProps,
   HighlightWriteError,
+  UseChapterNotesOptions,
+  UseChapterNotesResult,
   VerseIndicatorStyle,
   VerseIndicatorStyleResolver,
   VerseIndicatorTarget,
@@ -45,7 +47,7 @@ export type {
   YouVersionProviderProps,
   YouVersionTheme,
 } from './native'
-export { useSignOutGuard } from './native'
+export { useChapterNotes, useSignOutGuard } from './native'
 export { useTokens } from './hooks'
 export { getTokens } from './theme'
 export type { Tokens } from './theme'

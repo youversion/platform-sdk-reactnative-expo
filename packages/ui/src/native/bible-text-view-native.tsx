@@ -8,10 +8,7 @@ import { ActivityIndicator, Platform, View } from 'react-native'
 
 import { Button, Text } from '../components/ui'
 import type { BibleTextViewPassageState, FootnoteData } from '../types/bible-ui-types'
-import type {
-  VerseIndicatorStyleResolver,
-  VerseIndicatorTarget,
-} from '../types/verse-hook-types'
+import type { VerseIndicatorStyleResolver, VerseIndicatorTarget } from '../types/verse-hook-types'
 import { useBibleVersionAbbreviation } from '../hooks/use-bible-version-abbreviation'
 import { useTokens } from '../hooks/use-tokens'
 import { useSdkTranslation } from '../i18n/use-sdk-translation'
@@ -132,8 +129,8 @@ export function BibleTextViewNative({
   const scope = useMemo(() => highlightScopeFor(reference, versionId), [reference, versionId])
   const highlights = useHighlightPaint(scope)
   const noteMode = onNoteIndicatorPress !== undefined
-  const notes = useChapterNotes({
-    scope: scope ?? NO_SCOPE,
+  const { notes } = useChapterNotes({
+    ...(scope ?? NO_SCOPE),
     enabled: noteMode && scope !== null && Platform.OS !== 'web',
   })
   const multiple = resolvedLineMultiple(lineHeight)
