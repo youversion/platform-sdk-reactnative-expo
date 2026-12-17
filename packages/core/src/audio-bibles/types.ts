@@ -1,13 +1,14 @@
-import type { BibleBook, BibleChapter, Collection } from '@youversion/platform-core'
-
 import type {
   AudioBible,
   AudioBibleChapter,
   AudioBibleIndex,
   AudioBiblePlaybackSource,
   AudioBibleTiming,
+  BibleBook,
+  BibleChapter,
+  Collection,
   GetAudioBiblesOptions,
-} from '../interim/platform-core-audio-bibles/schemas/audio-bible'
+} from '@youversion/platform-core'
 import type { Result } from '../result'
 
 export type {

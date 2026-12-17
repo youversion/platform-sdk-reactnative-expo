@@ -1,4 +1,4 @@
-import { useAudioBibles } from '@youversion/platform-react-native-expo-core'
+import { useAudioBibles, useYouVersion } from '@youversion/platform-react-native-expo-core'
 import { useEffect, useId, useRef, useSyncExternalStore } from 'react'
 
 import type { TimedVerse } from './bible-audio-clip'
@@ -70,6 +70,7 @@ export function useReaderLyrics({
   onChapterChange,
 }: UseReaderLyricsOptions): ReaderLyricsApi {
   const audio = useAudioBibles()
+  const { appKey, apiHost, installationId } = useYouVersion()
   const ownerId = `reader-lyrics:${useId()}`
   const controller = useRef(new ReaderLyricsController()).current
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot)
@@ -120,6 +121,7 @@ export function useReaderLyrics({
     void loadReaderRecordings(
       audio,
       {
+        source: { appKey, apiHost, installationId },
         versionId,
         bookId: book,
         chapter: chapterNumber,
@@ -158,6 +160,8 @@ export function useReaderLyrics({
       abort.abort()
     }
   }, [
+    apiHost,
+    appKey,
     audio,
     book,
     chapter,
@@ -165,6 +169,7 @@ export function useReaderLyrics({
     chapterReady,
     controller,
     enabled,
+    installationId,
     loadKey,
     numbersKey,
     ownerId,

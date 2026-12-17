@@ -1,5 +1,7 @@
 import { createAudioBiblesApi } from '../api'
 
+const AUDIO_BIBLES_PATH = '/v1/audio-bibles'
+
 const mockFetch: jest.MockedFunction<typeof fetch> = jest.fn()
 
 beforeEach(() => {
@@ -34,6 +36,7 @@ function lastRequest(): LastRequest {
 
 const recording = {
   id: 'rec-1',
+  stable_id: 'stable-rec-1',
   title: 'NIV',
   dramatized: false,
   has_timings: true,
@@ -75,7 +78,7 @@ const api = () =>
   })
 
 describe('createAudioBiblesApi', () => {
-  it('lists recordings on /v1-beta/audio-bibles and maps HTTP 204 to an empty page', async () => {
+  it('lists recordings on the audio-bibles catalog path and maps HTTP 204 to an empty page', async () => {
     mockFetch.mockResolvedValueOnce(
       jsonResponse({ data: [recording], next_page_token: null, total_size: 1 }),
     )
@@ -84,7 +87,7 @@ describe('createAudioBiblesApi', () => {
       ok: true,
       value: { data: [recording], next_page_token: null, total_size: 1 },
     })
-    expect(lastRequest().url.pathname).toBe('/v1-beta/audio-bibles')
+    expect(lastRequest().url.pathname).toBe(AUDIO_BIBLES_PATH)
     expect(lastRequest().url.searchParams.get('bible_id')).toBe('111')
 
     mockFetch.mockResolvedValueOnce(new Response(null, { status: 204 }))
@@ -123,28 +126,28 @@ describe('createAudioBiblesApi', () => {
     mockFetch.mockResolvedValueOnce(jsonResponse({ books: [bibleBook] }))
     const result = await api().getIndex('rec-1')
     expect(result).toEqual({ ok: true, value: { books: [bibleBook] } })
-    expect(lastRequest().url.pathname).toBe('/v1-beta/audio-bibles/rec-1/index')
+    expect(lastRequest().url.pathname).toBe(`${AUDIO_BIBLES_PATH}/rec-1/index`)
   })
 
   it('lists books for a recording', async () => {
     mockFetch.mockResolvedValueOnce(jsonResponse({ data: [bibleBook] }))
     const result = await api().getBooks('rec-1')
     expect(result).toEqual({ ok: true, value: [bibleBook] })
-    expect(lastRequest().url.pathname).toBe('/v1-beta/audio-bibles/rec-1/books')
+    expect(lastRequest().url.pathname).toBe(`${AUDIO_BIBLES_PATH}/rec-1/books`)
   })
 
   it('fetches one book', async () => {
     mockFetch.mockResolvedValueOnce(jsonResponse(bibleBook))
     const result = await api().getBook('rec-1', 'JHN')
     expect(result).toEqual({ ok: true, value: bibleBook })
-    expect(lastRequest().url.pathname).toBe('/v1-beta/audio-bibles/rec-1/books/JHN')
+    expect(lastRequest().url.pathname).toBe(`${AUDIO_BIBLES_PATH}/rec-1/books/JHN`)
   })
 
   it('lists chapters for a book', async () => {
     mockFetch.mockResolvedValueOnce(jsonResponse({ data: [chapterMeta] }))
     const result = await api().getChapters('rec-1', 'JHN')
     expect(result).toEqual({ ok: true, value: [chapterMeta] })
-    expect(lastRequest().url.pathname).toBe('/v1-beta/audio-bibles/rec-1/books/JHN/chapters')
+    expect(lastRequest().url.pathname).toBe(`${AUDIO_BIBLES_PATH}/rec-1/books/JHN/chapters`)
   })
 
   it('maps a missing book on getBook to not-found', async () => {
@@ -172,7 +175,7 @@ describe('createAudioBiblesApi', () => {
     mockFetch.mockResolvedValueOnce(jsonResponse(playableChapter))
     const result = await api().getChapter('rec-1', 'JHN', '3')
     expect(result).toEqual({ ok: true, value: playableChapter })
-    expect(lastRequest().url.pathname).toBe('/v1-beta/audio-bibles/rec-1/books/JHN/chapters/3')
+    expect(lastRequest().url.pathname).toBe(`${AUDIO_BIBLES_PATH}/rec-1/books/JHN/chapters/3`)
   })
 
   it('maps transport failures to transient errors', async () => {

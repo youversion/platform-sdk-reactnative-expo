@@ -1,5 +1,19 @@
 # @youversion/platform-react-native-expo-ui
 
+## 2.7.0
+
+### Minor Changes
+
+- e0f0790: Add opt-in BibleCard play/pause and clip progress (YPE-6945). `expo-audio` is a required peer dependency of the UI package (no longer optional in `peerDependenciesMeta`); add it and the config plugin when upgrading.
+
+### Patch Changes
+
+- a790206: Sync localization from platform-localization (86791d5): update 1 keys in en.
+- e2dc78f: Sync localization from platform-localization (ebee568): update 1 keys in en.
+- c97f187: Sync localization from platform-localization (f193780): update 2 keys in en.
+- Updated dependencies [e0f0790]
+  - @youversion/platform-react-native-expo-core@2.7.0
+
 ## 2.6.0
 
 ### Minor Changes

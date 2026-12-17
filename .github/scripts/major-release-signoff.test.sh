@@ -6,6 +6,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 WORKFLOW="$ROOT/.github/workflows/major-release-signoff.yml"
 TRIGGER="$ROOT/.github/workflows/major-release-signoff-trigger.yml"
 GATE="$ROOT/.github/workflows/major-release-signoff-gate.yml"
+RELEASE="$ROOT/.github/workflows/release.yml"
 TMP=$(mktemp -d)
 passes=0
 failures=0
@@ -497,7 +498,7 @@ run_decision_case "ordinary major previews still require signoff" \
 run_decision_case "failed ordinary previews remain blocked, not major" \
   'blocked=release preview did not succeed (failure)' false false skipped '' failure ''
 
-if pnpm exec prettier --check "$WORKFLOW" "$TRIGGER" "$GATE" >/dev/null; then
+if pnpm exec prettier --check "$WORKFLOW" "$TRIGGER" "$GATE" "$RELEASE" >/dev/null; then
   pass "workflow YAML parses and is formatted"
 else
   fail "workflow YAML parses and is formatted" "prettier rejected a signoff workflow"
@@ -520,13 +521,49 @@ else
   fail "the pull_request trigger holds no scopes and evaluates nothing" \
     "a PR could rewrite whatever this file runs and keep the scopes it declares"
 fi
-if ! grep -qE '^  (pull_request|pull_request_target):' "$WORKFLOW" "$GATE" \
+if ! grep -qE '^  (pull_request|pull_request_target):' "$WORKFLOW" "$GATE" "$RELEASE" \
   && grep -q '^  workflow_call:' "$WORKFLOW" \
-  && grep -q 'uses: ./.github/workflows/major-release-signoff.yml' "$GATE"; then
+  && grep -q 'uses: ./.github/workflows/major-release-signoff.yml' "$GATE" \
+  && grep -q 'uses: ./.github/workflows/major-release-signoff.yml' "$RELEASE"; then
   pass "status writers only run from the default branch"
 else
   fail "status writers only run from the default branch" \
     "the evaluation is reachable from a PR-authored workflow run"
+fi
+
+# GITHUB_TOKEN-authored Version Packages PRs never emit workflow_run, even after a
+# maintainer approves the waiting pull_request trigger. Release has to evaluate the
+# PR it just opened in the same trusted run, or the required signoff check hangs
+# until a human closes and reopens the PR.
+callers=$(grep -l 'uses: \./.github/workflows/major-release-signoff.yml' \
+  "$ROOT"/.github/workflows/*.yml | sort)
+expected=$(printf '%s\n' "$GATE" "$RELEASE" | sort)
+if [ "$callers" = "$expected" ] \
+  && grep -q 'pull_request_number: \${{ steps.changesets.outputs.pullRequestNumber }}' "$RELEASE" \
+  && grep -q 'pr_number: \${{ fromJSON(needs.release.outputs.pull_request_number) }}' "$RELEASE" \
+  && grep -q 'group: major-release-signoff-\${{ needs.release.outputs.pull_request_number }}' "$RELEASE"; then
+  pass "Release evaluates the Version Packages PR it just opened"
+else
+  fail "Release evaluates the Version Packages PR it just opened" \
+    "the Version Packages PR would hang on major-release-signoff until close/reopen"
+fi
+if grep -q "if: needs.release.outputs.pull_request_number != ''" "$RELEASE"; then
+  pass "Release skips signoff evaluation when there is no Version Packages PR"
+else
+  fail "Release skips signoff evaluation when there is no Version Packages PR" \
+    "a publish run would call fromJSON on an empty pull request number"
+fi
+if ! grep -qE '^[[:space:]]+(head_sha|base_ref):' "$RELEASE"; then
+  pass "Release looks up the Version Packages PR head instead of posting on github.sha"
+else
+  fail "Release looks up the Version Packages PR head instead of posting on github.sha" \
+    "passing head_sha from Release would post the required check on the wrong commit"
+fi
+if grep -q 'fail_on_pending: false' "$RELEASE"; then
+  pass "Release does not fail when the Version Packages PR is awaiting signoff"
+else
+  fail "Release does not fail when the Version Packages PR is awaiting signoff" \
+    "a major waiting on signoff would paint main's Release run red"
 fi
 
 # The gate decides which PRs to evaluate from the API, never from the trigger run.

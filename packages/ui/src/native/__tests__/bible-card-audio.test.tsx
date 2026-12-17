@@ -15,6 +15,7 @@ import {
 } from '../../theme/bible-card-audio'
 import { getTokens } from '../../theme'
 import { palette } from '../../theme/palette'
+import { clearBibleAudioCatalogCache } from '../bible-audio-catalog-cache'
 import { BibleAudioPlayback } from '../bible-audio-playback'
 import {
   getSharedBibleAudioPlayback,
@@ -25,7 +26,12 @@ import { BibleCard } from '../bible-card'
 import { BibleCardAudioPlaybackScope } from '../bible-card-audio-scope'
 import { YouVersionProvider } from '../youversion-provider'
 import * as bibleCardMetadata from '../bible-card-metadata'
+import { clearBibleVersionAbbreviationCache } from '../../hooks/use-bible-version-abbreviation'
 import { FakeAudioTransport } from '../../test-utils/fake-audio-transport'
+import en from '../../i18n/locales/en.json'
+
+const audioPlayLabel = en['audio.play']
+const audioPauseLabel = en['audio.pause']
 
 const sampleMetadata = {
   reference: 'John 1:1',
@@ -37,6 +43,7 @@ const sampleMetadata = {
 function recording(id: string, versionId: number): AudioBible {
   return {
     id,
+    stable_id: `stable-${id}`,
     title: id === 'anglicised' ? 'NIV Anglicised' : 'Narrator',
     dramatized: false,
     has_timings: true,
@@ -100,6 +107,8 @@ describe('BibleCard audio', () => {
 
   beforeEach(() => {
     resetBibleAudioSessionForTests()
+    clearBibleAudioCatalogCache()
+    clearBibleVersionAbbreviationCache()
     installBibleContentFetch()
     setImpl('FootnoteContent', () => <View testID="mock-footnote" />)
     setImpl('BibleVersionPickerSheet', () => <View testID="mock-version-picker-sheet-stub" />)
@@ -214,7 +223,7 @@ describe('BibleCard audio', () => {
     )
     await act(async () => {})
     expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('playing')
-    expect(screen.getByLabelText('Pause')).toBeTruthy()
+    expect(screen.getByLabelText(audioPauseLabel)).toBeTruthy()
     expect(getChapter.mock.calls.length).toBe(chapterCallsBeforeRerender)
     expect(list.mock.calls.length).toBe(listCallsBeforeRerender)
     expect(renderCount).toBeGreaterThan(0)
@@ -247,7 +256,7 @@ describe('BibleCard audio', () => {
       progress: expect.any(Number),
     })
     expect(list.mock.calls.length).toBe(listCalls)
-    expect(screen.getByLabelText('Pause')).toBeTruthy()
+    expect(screen.getByLabelText(audioPauseLabel)).toBeTruthy()
   })
 
   it('stops playback when selection returns no recordings', async () => {
@@ -279,25 +288,24 @@ describe('BibleCard audio', () => {
     expect(screen.queryByTestId('bible-card-audio')).toBeNull()
   })
 
-  it('shows Play when a later catalog page fails after a playable selection', async () => {
-    const audio = playableAudioBibles({
-      list: jest.fn(async (options) => {
-        if (options?.page_token != null) {
-          return {
-            ok: false as const,
-            error: { kind: 'transient' as const, status: 500, message: 'later page' },
-          }
-        }
+  it('hides Play when a later catalog page fails', async () => {
+    const list = jest.fn(async (options) => {
+      if (options?.page_token != null) {
         return {
-          ok: true as const,
-          value: {
-            data: [recording('exact', 111)],
-            next_page_token: 'page-2',
-            total_size: 2,
-          },
+          ok: false as const,
+          error: { kind: 'transient' as const, status: 500, message: 'later page' },
         }
-      }),
+      }
+      return {
+        ok: true as const,
+        value: {
+          data: [recording('exact', 111)],
+          next_page_token: 'page-2',
+          total_size: 2,
+        },
+      }
     })
+    const audio = playableAudioBibles({ list })
     await renderCard(
       <BibleCard
         reference="JHN.1.1"
@@ -308,7 +316,52 @@ describe('BibleCard audio', () => {
       'light',
       audio,
     )
-    expect(await screen.findByTestId('bible-card-audio')).toBeTruthy()
+    await waitFor(() => {
+      expect(list).toHaveBeenCalledTimes(2)
+    })
+    expect(screen.queryByTestId('bible-card-audio')).toBeNull()
+    expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('idle')
+  })
+
+  it('stops the default clip when a custom selector is added and a later catalog page fails', async () => {
+    const list = jest.fn(async (options) => {
+      if (options?.page_token != null) {
+        return {
+          ok: false as const,
+          error: { kind: 'transient' as const, status: 500, message: 'later page' },
+        }
+      }
+      return {
+        ok: true as const,
+        value: {
+          data: [recording('exact', 111)],
+          next_page_token: 'page-2',
+          total_size: 2,
+        },
+      }
+    })
+    const audio = playableAudioBibles({ list })
+    const TestWrapper = wrapperWithAudio('light', audio)
+    const { rerender } = render(
+      <BibleCard reference="JHN.1.1" versionId={111} audioPlayback />,
+      { wrapper: TestWrapper },
+    )
+    fireEvent.press(await screen.findByTestId('bible-card-audio'))
+    await act(async () => {})
+    expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('playing')
+
+    rerender(
+      <BibleCard
+        reference="JHN.1.1"
+        versionId={111}
+        audioPlayback
+        audioBibleSelection={() => []}
+      />,
+    )
+    await waitFor(() => {
+      expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('idle')
+    })
+    expect(screen.queryByTestId('bible-card-audio')).toBeNull()
   })
 
   it('reloads audio when the provider API instance changes', async () => {
@@ -336,10 +389,16 @@ describe('BibleCard audio', () => {
         },
       })),
     })
-    function Harness({ audio }: { audio: UseAudioBiblesResult }) {
+    function Harness({
+      audio,
+      appKey,
+    }: {
+      audio: UseAudioBiblesResult
+      appKey: string
+    }) {
       return (
         <YouVersionProvider
-          appKey="test-key"
+          appKey={appKey}
           theme="light"
           hookOverrides={{
             ...defaultHookOverrides,
@@ -355,14 +414,14 @@ describe('BibleCard audio', () => {
         </YouVersionProvider>
       )
     }
-    const { rerender } = render(<Harness audio={audio1} />)
+    const { rerender } = render(<Harness audio={audio1} appKey="first-key" />)
     fireEvent.press(await screen.findByTestId('bible-card-audio'))
     await act(async () => {})
     expect(transport.url).toBe('https://example.test/first.mp3')
 
-    rerender(<Harness audio={audio2} />)
+    rerender(<Harness audio={audio2} appKey="second-key" />)
     await waitFor(() => {
-      expect(screen.getByLabelText('Play')).toBeTruthy()
+      expect(screen.getByLabelText(audioPlayLabel)).toBeTruthy()
     })
     fireEvent.press(screen.getByTestId('bible-card-audio'))
     await act(async () => {})
@@ -413,23 +472,239 @@ describe('BibleCard audio', () => {
     expect(screen.queryByTestId('bible-card-audio')).toBeNull()
   })
 
+  it('waits for the full catalog before a custom narrator choice', async () => {
+    type ListResult = Awaited<ReturnType<UseAudioBiblesResult['list']>>
+    let resolveSecondPage: (value: ListResult) => void = () => {}
+    const getChapter = jest.fn(async (id: string, bookId: string, chapterId: string) => ({
+      ok: true as const,
+      value: {
+        id: chapterId,
+        passage_id: `${bookId}.${chapterId}`,
+        duration_ms: 6000,
+        playback_sources: [{ format: 'mp3' as const, url: `https://example.test/${id}.mp3` }],
+        timings: [{ passage_id: `${bookId}.${chapterId}.1`, start_ms: 0, end_ms: 3250 }],
+      },
+    }))
+    const audio = playableAudioBibles({
+      list: jest.fn(async (options): Promise<ListResult> => {
+        if (options?.page_token != null) {
+          return new Promise<ListResult>((resolve) => {
+            resolveSecondPage = resolve
+          })
+        }
+        return {
+          ok: true as const,
+          value: {
+            data: [recording('fallback', 111)],
+            next_page_token: 'page-2',
+            total_size: 2,
+          },
+        }
+      }),
+      getChapter,
+    })
+    await renderCard(
+      <BibleCard
+        reference="JHN.1.1"
+        versionId={111}
+        audioPlayback
+        audioBibleSelection={(_passage, recordings) => {
+          const preferred = recordings.filter((entry) => entry.id === 'preferred')
+          if (preferred.length > 0) {
+            return preferred
+          }
+          return recordings
+        }}
+      />,
+      'light',
+      audio,
+    )
+    expect(screen.queryByTestId('bible-card-audio')).toBeNull()
+    expect(getChapter).not.toHaveBeenCalled()
+    expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('idle')
+
+    await act(async () => {
+      resolveSecondPage({
+        ok: true,
+        value: {
+          data: [recording('preferred', 111)],
+          next_page_token: null,
+          total_size: 2,
+        },
+      })
+    })
+    fireEvent.press(await screen.findByTestId('bible-card-audio'))
+    await act(async () => {})
+    expect(transport.url).toBe('https://example.test/preferred.mp3')
+    expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('playing')
+  })
+
+  it('stops an excluded fallback while the replacement chapter is still loading', async () => {
+    type ChapterResult = Awaited<ReturnType<UseAudioBiblesResult['getChapter']>>
+    let resolveReplacement: (value: ChapterResult) => void = () => {}
+    const playableChapter = (url: string): ChapterResult => ({
+      ok: true,
+      value: {
+        id: '1',
+        passage_id: 'JHN.1',
+        duration_ms: 6000,
+        playback_sources: [{ format: 'mp3', url }],
+        timings: [{ passage_id: 'JHN.1.1', start_ms: 0, end_ms: 3250 }],
+      },
+    })
+    const getChapter = jest.fn(
+      async (id: string, _bookId: string, _chapterId: string): Promise<ChapterResult> => {
+        if (id === 'narrator-a') {
+          return { ok: true, value: null }
+        }
+        if (id === 'narrator-c') {
+          return new Promise<ChapterResult>((resolve) => {
+            resolveReplacement = resolve
+          })
+        }
+        return playableChapter('https://example.test/narrator-b.mp3')
+      },
+    )
+    const audio = playableAudioBibles({
+      list: async () => ({
+        ok: true,
+        value: {
+          data: [
+            recording('narrator-a', 111),
+            recording('narrator-b', 111),
+            recording('narrator-c', 111),
+          ],
+          next_page_token: null,
+          total_size: 3,
+        },
+      }),
+      getChapter,
+    })
+    const TestWrapper = wrapperWithAudio('light', audio)
+    const { rerender } = render(
+      <BibleCard
+        reference="JHN.1.1"
+        versionId={111}
+        audioPlayback
+        audioBibleSelection={(_passage, recordings) =>
+          recordings.filter((entry) => entry.id === 'narrator-a' || entry.id === 'narrator-b')
+        }
+      />,
+      { wrapper: TestWrapper },
+    )
+    fireEvent.press(await screen.findByTestId('bible-card-audio'))
+    await act(async () => {})
+    expect(transport.url).toBe('https://example.test/narrator-b.mp3')
+    expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('playing')
+
+    rerender(
+      <BibleCard
+        reference="JHN.1.1"
+        versionId={111}
+        audioPlayback
+        audioBibleSelection={(_passage, recordings) =>
+          recordings.filter((entry) => entry.id === 'narrator-a' || entry.id === 'narrator-c')
+        }
+      />,
+    )
+    await waitFor(() => {
+      expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('idle')
+      expect(screen.queryByTestId('bible-card-audio')).toBeNull()
+    })
+    expect(getChapter).toHaveBeenCalledWith('narrator-c', 'JHN', '1')
+    expect(screen.queryByTestId('bible-card-audio')).toBeNull()
+
+    await act(async () => {
+      resolveReplacement(playableChapter('https://example.test/narrator-c.mp3'))
+    })
+    expect(await screen.findByTestId('bible-card-audio')).toBeTruthy()
+  })
+
+  it('chooses a fallback only after the full catalog loads', async () => {
+    type ListResult = Awaited<ReturnType<UseAudioBiblesResult['list']>>
+    let resolveSecondPage: (value: ListResult) => void = () => {}
+    const audio = playableAudioBibles({
+      list: jest.fn(async (options): Promise<ListResult> => {
+        if (options?.page_token != null) {
+          return new Promise<ListResult>((resolve) => {
+            resolveSecondPage = resolve
+          })
+        }
+        return {
+          ok: true,
+          value: {
+            data: [recording('narrator-a', 111), recording('narrator-b', 111)],
+            next_page_token: 'page-2',
+            total_size: 3,
+          },
+        }
+      }),
+      getChapter: async (id, bookId, chapterId) => {
+        if (id === 'narrator-a') {
+          return { ok: true, value: null }
+        }
+        return {
+          ok: true,
+          value: {
+            id: chapterId,
+            passage_id: `${bookId}.${chapterId}`,
+            duration_ms: 6000,
+            playback_sources: [{ format: 'mp3', url: 'https://example.test/narrator-b.mp3' }],
+            timings: [{ passage_id: `${bookId}.${chapterId}.1`, start_ms: 0, end_ms: 3250 }],
+          },
+        }
+      },
+    })
+    await renderCard(
+      <BibleCard
+        reference="JHN.1.1"
+        versionId={111}
+        audioPlayback
+        audioBibleSelection={(_passage, recordings) => recordings}
+      />,
+      'light',
+      audio,
+    )
+    expect(screen.queryByTestId('bible-card-audio')).toBeNull()
+    expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('idle')
+
+    await act(async () => {
+      resolveSecondPage({
+        ok: true,
+        value: {
+          data: [recording('narrator-d', 111)],
+          next_page_token: null,
+          total_size: 3,
+        },
+      })
+    })
+    fireEvent.press(await screen.findByTestId('bible-card-audio'))
+    await act(async () => {})
+    expect(transport.url).toBe('https://example.test/narrator-b.mp3')
+    expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('playing')
+  })
+
   it('re-resolves when audioBibleSelection changes', async () => {
-    const getChapter = jest.fn(async (id: string, bookId: string, chapterId: string) => {
-      const url =
-        id === 'anglicised'
-          ? 'https://example.test/anglicised.mp3'
-          : 'https://example.test/exact.mp3'
+    type ChapterResult = Awaited<ReturnType<UseAudioBiblesResult['getChapter']>>
+    let resolveAnglicised: (value: ChapterResult) => void = () => {}
+    const getChapter: UseAudioBiblesResult['getChapter'] = async (id, bookId, chapterId) => {
+      if (id === 'anglicised') {
+        return new Promise<ChapterResult>((resolve) => {
+          resolveAnglicised = resolve
+        })
+      }
       return {
         ok: true as const,
         value: {
           id: chapterId,
           passage_id: `${bookId}.${chapterId}`,
           duration_ms: 6000,
-          playback_sources: [{ format: 'mp3' as const, url }],
+          playback_sources: [{ format: 'mp3' as const, url: 'https://example.test/exact.mp3' }],
           timings: [{ passage_id: `${bookId}.${chapterId}.1`, start_ms: 0, end_ms: 3250 }],
         },
       }
-    })
+    }
+    const getChapterMock = jest.fn(getChapter)
     const audio = playableAudioBibles({
       list: async () => ({
         ok: true,
@@ -439,7 +714,7 @@ describe('BibleCard audio', () => {
           total_size: 2,
         },
       }),
-      getChapter,
+      getChapter: getChapterMock,
     })
     const TestWrapper = wrapperWithAudio('light', audio)
     const { rerender } = render(
@@ -469,10 +744,24 @@ describe('BibleCard audio', () => {
       />,
     )
     await waitFor(() => {
-      expect(getChapter).toHaveBeenCalledWith('anglicised', 'JHN', '1')
+      expect(getChapterMock).toHaveBeenCalledWith('anglicised', 'JHN', '1')
       expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('idle')
+      expect(screen.queryByTestId('bible-card-audio')).toBeNull()
     })
-    fireEvent.press(screen.getByTestId('bible-card-audio'))
+
+    await act(async () => {
+      resolveAnglicised({
+        ok: true,
+        value: {
+          id: '1',
+          passage_id: 'JHN.1',
+          duration_ms: 6000,
+          playback_sources: [{ format: 'mp3', url: 'https://example.test/anglicised.mp3' }],
+          timings: [{ passage_id: 'JHN.1.1', start_ms: 0, end_ms: 3250 }],
+        },
+      })
+    })
+    fireEvent.press(await screen.findByTestId('bible-card-audio'))
     await act(async () => {})
     expect(transport.url).toBe('https://example.test/anglicised.mp3')
   })
@@ -527,6 +816,48 @@ describe('BibleCard audio', () => {
     expect(transport.url).toBe('https://example.test/john.mp3')
   })
 
+  it('fetches the catalog once for two cards that each build their own audio client', async () => {
+    const list = jest.fn(async (_options?: Parameters<UseAudioBiblesResult['list']>[0]) => ({
+      ok: true as const,
+      value: { data: [recording('exact', 111)], next_page_token: null, total_size: 1 },
+    }))
+    const getChapter = jest.fn(async (_id: string, bookId: string, chapterId: string) => ({
+      ok: true as const,
+      value: {
+        id: chapterId,
+        passage_id: `${bookId}.${chapterId}`,
+        duration_ms: 6000,
+        playback_sources: [{ format: 'mp3' as const, url: 'https://example.test/exact.mp3' }],
+        timings: [{ passage_id: `${bookId}.${chapterId}.1`, start_ms: 0, end_ms: 3250 }],
+      },
+    }))
+    const audio = playableAudioBibles()
+    const result = render(
+      <>
+        <BibleCard reference="JHN.1.1" versionId={111} audioPlayback />
+        <BibleCard reference="JHN.1.1" versionId={111} audioPlayback />
+      </>,
+      {
+        wrapper: youVersionProviderWrapper('light', undefined, {
+          ...defaultHookOverrides,
+          useAudioBibles: () => ({
+            ...audio,
+            list: (options) => list(options),
+            getChapter: (audioBibleId, bookId, chapterId) =>
+              getChapter(audioBibleId, bookId, chapterId),
+          }),
+        }),
+      },
+    )
+    await act(async () => {})
+    await act(async () => {})
+    expect(await screen.findAllByTestId('bible-card-audio')).toHaveLength(2)
+    expect(list).toHaveBeenCalledTimes(1)
+    expect(getChapter).toHaveBeenCalledTimes(1)
+    expect(getChapter).toHaveBeenCalledWith('exact', 'JHN', '1')
+    result.unmount()
+  })
+
   it('lets a second card take over playback', async () => {
     await renderCard(
       <>
@@ -548,8 +879,8 @@ describe('BibleCard audio', () => {
     if (!afterFirstLeft || !afterFirstRight) {
       throw new Error('expected two audio buttons after first press')
     }
-    expect(afterFirstLeft.props.accessibilityLabel).toBe('Pause')
-    expect(afterFirstRight.props.accessibilityLabel).toBe('Play')
+    expect(afterFirstLeft.props.accessibilityLabel).toBe(audioPauseLabel)
+    expect(afterFirstRight.props.accessibilityLabel).toBe(audioPlayLabel)
     fireEvent.press(afterFirstRight)
     await act(async () => {})
     const afterSecond = screen.getAllByTestId('bible-card-audio')
@@ -558,8 +889,8 @@ describe('BibleCard audio', () => {
     if (!afterSecondLeft || !afterSecondRight) {
       throw new Error('expected two audio buttons after second press')
     }
-    expect(afterSecondLeft.props.accessibilityLabel).toBe('Play')
-    expect(afterSecondRight.props.accessibilityLabel).toBe('Pause')
+    expect(afterSecondLeft.props.accessibilityLabel).toBe(audioPlayLabel)
+    expect(afterSecondRight.props.accessibilityLabel).toBe(audioPauseLabel)
   })
 
   it('uses Figma button colors and foreground icon by default in light and dark', async () => {
@@ -667,10 +998,10 @@ describe('BibleCard audio', () => {
 
   it('exposes Play and Pause labels', async () => {
     await renderCard(<BibleCard reference="JHN.1.1" versionId={111} audioPlayback />)
-    const button = await screen.findByLabelText('Play')
+    const button = await screen.findByLabelText(audioPlayLabel)
     fireEvent.press(button)
     await act(async () => {})
-    expect(screen.getByLabelText('Pause')).toBeTruthy()
+    expect(screen.getByLabelText(audioPauseLabel)).toBeTruthy()
   })
 
   it('shows the progress overlay only while playing', async () => {
@@ -752,10 +1083,10 @@ describe('BibleCard audio', () => {
     }
     fireEvent.press(first)
     await act(async () => {})
-    expect(first.props.accessibilityLabel).toBe('Pause')
+    expect(first.props.accessibilityLabel).toBe(audioPauseLabel)
     rerender(<Scoped showSecond={false} />)
     await act(async () => {})
-    expect(screen.getByLabelText('Pause')).toBeTruthy()
+    expect(screen.getByLabelText(audioPauseLabel)).toBeTruthy()
   })
 
   it('stops playback when the scope becomes inactive', async () => {
@@ -776,10 +1107,10 @@ describe('BibleCard audio', () => {
     rerender(<Scoped active={false} />)
     await act(async () => {})
     expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('idle')
-    expect(screen.getByLabelText('Play')).toBeTruthy()
+    expect(screen.getByLabelText(audioPlayLabel)).toBeTruthy()
   })
 
-  describe('when the app leaves the active state', () => {
+  describe('when the app changes state', () => {
     let changeHandler: ((state: string) => void) | undefined
 
     beforeEach(() => {
@@ -797,7 +1128,7 @@ describe('BibleCard audio', () => {
       jest.restoreAllMocks()
     })
 
-    it('stops scoped playback', async () => {
+    it('stops playback when the app enters the background', async () => {
       await renderCard(<BibleCard reference="JHN.1.1" versionId={111} audioPlayback />)
       const button = await screen.findByTestId('bible-card-audio')
       fireEvent.press(button)
@@ -808,7 +1139,21 @@ describe('BibleCard audio', () => {
         changeHandler?.('background')
       })
       expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('idle')
-      expect(screen.getByLabelText('Play')).toBeTruthy()
+      expect(screen.getByLabelText(audioPlayLabel)).toBeTruthy()
+    })
+
+    it('keeps playback while the app is inactive', async () => {
+      await renderCard(<BibleCard reference="JHN.1.1" versionId={111} audioPlayback />)
+      const button = await screen.findByTestId('bible-card-audio')
+      fireEvent.press(button)
+      await act(async () => {})
+      expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('playing')
+
+      act(() => {
+        changeHandler?.('inactive')
+      })
+      expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('playing')
+      expect(screen.getByLabelText(audioPauseLabel)).toBeTruthy()
     })
   })
 
@@ -825,7 +1170,7 @@ describe('BibleCard audio', () => {
     const button = await screen.findByTestId('bible-card-audio')
     fireEvent.press(button)
     await act(async () => {})
-    expect(button.props.accessibilityLabel).toBe('Pause')
+    expect(button.props.accessibilityLabel).toBe(audioPauseLabel)
     rerender(<Scoped showPlaying={false} />)
     await act(async () => {})
     expect(getSharedBibleAudioPlayback().getSnapshot().status).toBe('idle')

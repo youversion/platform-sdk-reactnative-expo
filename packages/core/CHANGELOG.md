@@ -1,5 +1,11 @@
 # @youversion/platform-react-native-expo-core
 
+## 2.7.0
+
+### Minor Changes
+
+- e0f0790: Add `useAudioBibles` for Audio Bible catalog and playable chapter reads (YPE-6942).
+
 ## 2.6.0
 
 ### Minor Changes

@@ -1,5 +1,6 @@
 import type { AudioBible } from '@youversion/platform-react-native-expo-core'
 
+import { loadCachedAudioChapter, type AudioCatalogSource } from './bible-audio-catalog-cache'
 import { timedChapterPlayback, type TimedVerse } from './bible-audio-clip'
 import {
   loadVersionCatalog,
@@ -18,6 +19,8 @@ export type ReaderRecording = {
 }
 
 export type ReaderAudioLoad = {
+  /** Shares the catalog and chapter caches with BibleCard under the same provider. */
+  source: AudioCatalogSource
   versionId: number
   bookId: string
   chapter: number
@@ -46,7 +49,7 @@ export async function loadReaderRecordings(
     verseStart: verseNumbers[0] ?? 1,
     verseEnd: verseNumbers[verseNumbers.length - 1] ?? 1,
   }
-  const catalog = await loadVersionCatalog(api, passage, signal)
+  const catalog = await loadVersionCatalog(api, request.source, passage, signal)
   if (catalog === null || signal?.aborted) {
     return null
   }
@@ -123,7 +126,13 @@ async function recordingForChapter(
   request: ReaderAudioLoad,
   entry: AudioBible,
 ): Promise<ReaderRecording | null> {
-  const result = await api.getChapter(entry.id, request.bookId, String(request.chapter))
+  const result = await loadCachedAudioChapter(
+    request.source,
+    api.getChapter,
+    entry.id,
+    request.bookId,
+    String(request.chapter),
+  )
   if (!result.ok || result.value === null) {
     return null
   }

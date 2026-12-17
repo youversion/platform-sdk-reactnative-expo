@@ -2,7 +2,7 @@ import { filterLanguagesBySearch, filterVersions } from '../filter-versions'
 
 const FIXTURE = [
   { id: 1, title: 'Alpha Bible', abbreviation: 'ALP', languageTag: 'en' },
-  { id: 2, title: 'Beta Bible', abbreviation: 'BET', languageTag: 'es' },
+  { id: 2, title: 'Bravo Bible', abbreviation: 'BRV', languageTag: 'es' },
   { id: 3, title: 'Gamma Bible', abbreviation: 'GAM', languageTag: 'en' },
   { id: 4, title: 'Delta Bible', abbreviation: 'DEL', languageTag: 'fr' },
 ]

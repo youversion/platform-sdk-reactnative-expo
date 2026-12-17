@@ -1,14 +1,16 @@
-import { getHttpStatus, type BibleBook, type BibleChapter } from '@youversion/platform-core'
+import {
+  AudioBiblesClient,
+  getHttpStatus,
+  type AudioBible,
+  type AudioBibleChapter,
+  type AudioBibleIndex,
+  type BibleBook,
+  type BibleChapter,
+  type GetAudioBiblesOptions,
+} from '@youversion/platform-core'
 
 import { createApiClient } from '../api-client'
 import { toMessage } from '../error-message'
-import { AudioBiblesClient } from '../interim/platform-core-audio-bibles/audio-bibles-client'
-import type {
-  AudioBible,
-  AudioBibleChapter,
-  AudioBibleIndex,
-  GetAudioBiblesOptions,
-} from '../interim/platform-core-audio-bibles/schemas/audio-bible'
 import { err, ok } from '../result'
 import { isZodError } from '../zod-error'
 import type { AudioBiblesApiError, AudioBiblesApiResult, YouVersionAudioBiblePage } from './types'

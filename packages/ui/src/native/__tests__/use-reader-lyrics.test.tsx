@@ -8,6 +8,7 @@ import { useState } from 'react'
 
 import { FakeAudioTransport } from '../../test-utils/fake-audio-transport'
 import { youVersionProviderWrapper } from '../../test-utils/youversion-provider-wrapper'
+import { clearBibleAudioCatalogCache } from '../bible-audio-catalog-cache'
 import { BibleAudioPlayback } from '../bible-audio-playback'
 import { resetBibleAudioSessionForTests, setSharedBibleAudioPlayback } from '../bible-audio-session'
 import type { AudioBibleSelection } from '../bible-audio-types'
@@ -109,6 +110,7 @@ const CHAPTERS = new Map<string, ChapterAudio>(
 function catalogEntry(id: string, versionId: number): AudioBible {
   return {
     id,
+    stable_id: `stable-${id}`,
     title: id === '3' ? "The Listener's Bible" : id,
     dramatized: false,
     has_timings: id !== 'untimed',
@@ -250,6 +252,7 @@ async function press(action: () => void): Promise<void> {
 beforeEach(() => {
   jest.useRealTimers()
   resetBibleAudioSessionForTests()
+  clearBibleAudioCatalogCache()
   transport = new FakeAudioTransport()
   setSharedBibleAudioPlayback(new BibleAudioPlayback(transport))
   audio = new FakeAudioBibles()

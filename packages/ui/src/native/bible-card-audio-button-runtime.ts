@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react'
 
+import type { AudioCatalogSource } from './bible-audio-catalog-cache'
 import type { AudioBiblesClipApi } from './bible-audio-source'
 import type {
   AudioBiblePassage,
@@ -9,6 +10,7 @@ import type {
 
 export type BibleCardAudioButtonRuntimeProps = {
   api: AudioBiblesClipApi
+  source: AudioCatalogSource
   passage: AudioBiblePassage
   selection: AudioBibleSelection | undefined
   options: BibleCardAudioPlaybackOptions

@@ -1,6 +1,6 @@
 {
   "name": "@youversion/platform-react-native-expo-ui",
-  "version": "2.6.0",
+  "version": "2.7.0",
   "description": "YouVersion Platform Bible components for React Native (Expo) — reader, verse cards, Verse of the Day, theming, and native sheets.",
   "keywords": [
     "youversion",
@@ -61,7 +61,7 @@
     "@rn-primitives/popover": "1.4.0",
     "@rn-primitives/portal": "1.4.0",
     "@rn-primitives/tabs": "1.4.0",
-    "@youversion/platform-core": "3.2.0",
+    "@youversion/platform-core": "3.4.0",
     "@youversion/platform-react-native-expo-core": "workspace:*",
     "@youversion/platform-react-ui": "3.2.0",
     "date-fns": "4.4.0",

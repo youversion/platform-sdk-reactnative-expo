@@ -39,6 +39,11 @@ export class FakeAudioTransport implements AudioTransport {
     this.pauseCalls += 1
   }
 
+  /** A pause that came from the player, not from `pause()`. */
+  pauseFromPlayer(): void {
+    this.listener?.onPaused()
+  }
+
   async unload(): Promise<void> {
     this.loadEpoch += 1
     this.unloadCalls += 1
