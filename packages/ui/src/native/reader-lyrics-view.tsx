@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import {
   AccessibilityInfo,
   ActivityIndicator,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -77,7 +76,7 @@ export type ReaderLyricsViewProps = {
   onSelectNarrator: (id: string) => void
   /**
    * Host UI below the reader (e.g. tab bar). The audio card docks above this inset.
-   * Bottom inset before the tab gap — tab bar plus home indicator on iOS (`readerLyricsBottomChromeInset`).
+   * Bottom inset before the tab gap (`readerLyricsBottomChromeInset`).
    */
   bottomChromeInset?: number
 }
@@ -97,10 +96,7 @@ export function ReaderLyricsView(props: ReaderLyricsViewProps): ReactNode {
   const { t } = useSdkTranslation()
   const reduceMotion = useReduceMotion()
   const topInset = useStatusBarOverlap()
-  // iOS: the host's bottom edge differs from the tab bar's, so the card's clearance is measured,
-  // not derived from the tab bar. Matched to Swift's Lyrics card on iPhone 17 Pro.
-  const bottomChromeInset = Platform.OS === 'ios' ? IOS_LYRICS_DOCK_CLEARANCE : (props.bottomChromeInset ?? 0)
-  const dockBottom = bottomChromeInset + READER_LYRICS_DRAWER_TAB_GAP
+  const dockBottom = (props.bottomChromeInset ?? 0) + READER_LYRICS_DRAWER_TAB_GAP
 
   return (
     <View
@@ -162,9 +158,6 @@ function useStatusBarOverlap() {
   useLayoutEffect(measure, [])
   return { ref, onLayout: measure, padding: Math.max(0, top - windowY) }
 }
-
-/** Measured on iPhone 17 Pro against Swift's Lyrics card. Not derived from the tab bar. */
-const IOS_LYRICS_DOCK_CLEARANCE = 88
 
 function Drawer(props: ReaderLyricsViewProps): ReactNode {
   const tokens = useTokens()

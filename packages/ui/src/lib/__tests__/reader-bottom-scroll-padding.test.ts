@@ -1,4 +1,5 @@
 import {
+  IOS_LYRICS_DOCK_CLEARANCE,
   IOS_TAB_BAR_CLEARANCE,
   READER_SCROLL_END_GAP,
   computeReaderBottomScrollPadding,
@@ -28,8 +29,8 @@ describe('computeReaderBottomScrollPadding', () => {
 })
 
 describe('readerLyricsBottomChromeInset', () => {
-  it('clears tab bar and home indicator on iOS', () => {
-    expect(readerLyricsBottomChromeInset(34, 'ios')).toBe(IOS_TAB_BAR_CLEARANCE + 34)
+  it('uses the measured dock clearance on iOS', () => {
+    expect(readerLyricsBottomChromeInset(34, 'ios')).toBe(IOS_LYRICS_DOCK_CLEARANCE)
   })
 
   it('uses only the home indicator on Android', () => {

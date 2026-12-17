@@ -29,13 +29,19 @@ export function computeReaderBottomScrollPadding(
   return 0
 }
 
+/**
+ * iOS Lyrics card clearance, measured on iPhone 17 Pro against Swift's card. The Lyrics host's
+ * bottom edge differs from the tab bar's, so it is not derived from the safe area.
+ */
+export const IOS_LYRICS_DOCK_CLEARANCE = 88
+
 /** Space for Lyrics audio card above native tab bar + home indicator. */
 export function readerLyricsBottomChromeInset(
   bottomSafeArea: number,
   platform: ReaderBottomScrollPaddingPlatform = 'default',
 ): number {
   if (platform === 'ios') {
-    return IOS_TAB_BAR_CLEARANCE + bottomSafeArea
+    return IOS_LYRICS_DOCK_CLEARANCE
   }
   if (platform === 'android') {
     return bottomSafeArea
