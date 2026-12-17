@@ -500,7 +500,7 @@ function SpeedMenu({
           {rateLabel(rate)}
         </Text>
       </Popover.Trigger>
-      <Popover.Content>
+      <Popover.Content style={styles.compactMenu}>
         {PLAYBACK_RATES.map((option) => (
           <Popover.Close key={option} onPress={() => onRate(option)} style={styles.menuRow}>
             <Popover.Text>{rateLabel(option)}</Popover.Text>
@@ -538,7 +538,7 @@ function SleepMenu({
           </Text>
         )}
       </Popover.Trigger>
-      <Popover.Content>
+      <Popover.Content style={styles.compactMenu}>
         <MenuOption
           label={t('audio.sleepTimerOff')}
           selected={minutes === null}
@@ -934,6 +934,9 @@ const styles = StyleSheet.create({
   speedCompact: { width: 32, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   clockHit: { width: 32, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   menuRow: { minHeight: 44, paddingHorizontal: 8 },
+  // Short labels (speed, sleep): fit the content instead of the 288pt default,
+  // capped there so a long translation still wraps.
+  compactMenu: { width: undefined, minWidth: 160, maxWidth: 288, padding: 6 },
   menuOption: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   menuOptionText: { flexShrink: 1 },
   menuCheck: { width: 18, marginLeft: 'auto' },
