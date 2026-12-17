@@ -40,7 +40,8 @@ import { useReaderLyricsLive, type ReaderLyricsLive, type ReaderLyricsLiveSource
 export type ReaderLyricsViewProps = {
   title: string
   versionLabel: string
-  blocks: readonly Block[]
+  /** Null while the chapter's text loads. Empty for audio-only text: nothing to follow, but still playable. */
+  blocks: readonly Block[] | null
   rtl: boolean
   book: string
   chapter: string
@@ -116,8 +117,8 @@ export function ReaderLyricsView(props: ReaderLyricsViewProps): ReactNode {
         >
           <ChevronLeftIcon color={tokens.foreground} size={22} />
         </Pressable>
-        {props.changingChapter || props.blocks.length === 0 ? (
-          <View style={styles.waiting}>
+        {props.changingChapter || props.blocks === null ? (
+          <View testID="readerLyricsTextLoading" style={styles.waiting}>
             <ActivityIndicator color={tokens.mutedForeground} />
           </View>
         ) : (
@@ -204,7 +205,10 @@ function Drawer(props: ReaderLyricsViewProps): ReactNode {
             />
             <SkipButton
               testID="readerAudioPreviousVerse"
-              label={formatVerseLabel(props.previousVerseTarget, t) ?? ''}
+              label={
+                formatVerseLabel(props.previousVerseTarget, t) ??
+                t('audio.previousVerse', { defaultValue: 'Previous verse' })
+              }
               disabled={!props.canPreviousVerse}
               onPress={props.onPreviousVerse}
               icon="verse"
@@ -230,7 +234,10 @@ function Drawer(props: ReaderLyricsViewProps): ReactNode {
             </Button>
             <SkipButton
               testID="readerAudioNextVerse"
-              label={formatVerseLabel(props.nextVerseTarget, t) ?? ''}
+              label={
+                formatVerseLabel(props.nextVerseTarget, t) ??
+                t('audio.nextVerse', { defaultValue: 'Next verse' })
+              }
               disabled={!props.canNextVerse}
               onPress={props.onNextVerse}
               icon="verse"
@@ -349,9 +356,12 @@ function CompactDrawer(
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={playLabel}
+            // While the next chapter loads, the recording is still the previous chapter's.
+            accessibilityState={{ disabled: props.changingChapter }}
+            disabled={props.changingChapter}
             testID="readerAudioCollapsedPlayPause"
             onPress={onTogglePlay}
-            style={styles.compactPlayingHit}
+            style={[styles.compactPlayingHit, props.changingChapter && styles.disabled]}
           >
             {isPlaying ? (
               <TransportPauseIcon color={tokens.foreground} size={20} />
@@ -484,10 +494,13 @@ function SpeedMenu({
   compact?: boolean
 }): ReactNode {
   const tokens = useTokens()
+  const { t } = useSdkTranslation()
   return (
     <Popover>
       <Popover.Trigger
         testID="readerAudioSpeed"
+        accessibilityLabel={t('audio.playbackSpeed', { defaultValue: 'Playback speed' })}
+        accessibilityValue={{ text: rateLabel(rate) }}
         style={compact ? styles.speedCompact : styles.menuTrigger}
       >
         <Text style={{ ...labelStyle(tokens.foreground), ...sansFace(tokens.fontFamily.sans, 700) }}>

@@ -1243,7 +1243,7 @@ export function BibleReader({
             <ReaderLyricsLiveView
               title={`${bookLabel} ${chapterLabel}`.trim()}
               versionLabel={versionLabel}
-              blocks={lyricsVerses?.blocks ?? []}
+              blocks={lyricsVerses?.blocks ?? null}
               rtl={lyricsVerses?.rtl ?? false}
               book={appliedBook}
               chapter={appliedChapter}

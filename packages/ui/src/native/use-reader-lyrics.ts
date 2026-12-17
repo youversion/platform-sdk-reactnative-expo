@@ -104,6 +104,15 @@ export function useReaderLyrics({
     })
   }, [book, controller, ownerId, versionId])
 
+  // The Reader clears its verses as soon as the location changes; leave the old chapter now, not when they return.
+  useEffect(() => {
+    if (!enabled) {
+      return
+    }
+    controller.enterChapter(chapterKey(versionId, book, chapter))
+    sharedPlayback()?.stopOwner(ownerId)
+  }, [book, chapter, controller, enabled, ownerId, versionId])
+
   useEffect(() => {
     if (!enabled || !chapterReady || verseNumbers === null) {
       return
@@ -207,9 +216,10 @@ export function useReaderLyrics({
   const ownerPlaying = () => sharedPlayback()?.isOwnerPlaying(ownerId) ?? false
 
   const playFrom = (at: number | null) => {
-    const recording = controller.getSnapshot().recording
+    const { recording, changingChapter } = controller.getSnapshot()
     const playback = sharedPlayback()
-    if (recording === null || playback === null) {
+    // Until the new chapter loads, `recording` is still the old chapter's.
+    if (recording === null || changingChapter || playback === null) {
       return
     }
     playRecording(playback, controller, ownerId, recording.clip, at)

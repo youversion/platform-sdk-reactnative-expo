@@ -224,10 +224,11 @@ export class BibleAudioPlayback {
   }
 
   setOwnedRate(ownerId: string, rate: number): void {
-    this.rate = rate
-    if (this.activeOwnerId === ownerId) {
-      this.transport.setRate(rate)
+    if (this.activeOwnerId !== ownerId) {
+      return
     }
+    this.rate = rate
+    this.transport.setRate(rate)
   }
 
   private schedulePlayback(clip: BibleAudioClip, resuming: boolean, startSeconds = clip.startSeconds): void {
@@ -348,6 +349,8 @@ export class BibleAudioPlayback {
     this.pendingSeekSeconds = null
     this.loadedClip = null
     this.seeking = false
+    // Rate belongs to the Reader session; `playOwned` passes it each time, and BibleCard never sets one.
+    this.rate = 1
     this.onStarted = undefined
     this.onStopped = undefined
     this.onError = undefined

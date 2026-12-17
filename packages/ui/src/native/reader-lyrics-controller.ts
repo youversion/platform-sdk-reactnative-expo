@@ -52,6 +52,7 @@ export class ReaderLyricsController {
   private catalog: string | null = null
   private chapterIntent: ChapterIntent | null = null
   private pendingPlay = false
+  private enteredKey: string | null = null
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
@@ -195,6 +196,22 @@ export class ReaderLyricsController {
     return this.snapshot.changingChapter && this.pendingPlay
   }
 
+  /**
+   * Runs when the Reader's location changes, before its verse text arrives, so the old
+   * chapter's recording can't play under the new title.
+   */
+  enterChapter(key: string): void {
+    if (key === this.enteredKey) {
+      return
+    }
+    this.enteredKey = key
+    if (this.chapterIntent?.key === key) {
+      this.patch({ changingChapter: true, available: false, idlePosition: null })
+      return
+    }
+    this.resetChapter()
+  }
+
   startLoad(key: string): ReaderLoadStart {
     this.generation += 1
     const intent = this.chapterIntent
@@ -207,25 +224,29 @@ export class ReaderLyricsController {
       this.preferredId = null
     }
     if (!continuing) {
-      this.hasOpenedAudio = false
-      this.pendingPlay = false
-      this.patch({
-        // A new chapter starts at its own beginning.
-        idlePosition: null,
-        showsLyrics: false,
-        showsDrawer: false,
-        changingChapter: false,
-        recordings: [],
-        recording: null,
-        available: false,
-        sleepMinutes: null,
-        sleepUntil: null,
-      })
+      this.resetChapter()
     } else {
       this.patch({ changingChapter: true, available: false, idlePosition: null })
     }
     this.pendingPlay = continuing && intent.shouldPlay
     return { generation: this.generation, shouldPlay: this.pendingPlay }
+  }
+
+  private resetChapter(): void {
+    this.hasOpenedAudio = false
+    this.pendingPlay = false
+    this.patch({
+      // A new chapter starts at its own beginning.
+      idlePosition: null,
+      showsLyrics: false,
+      showsDrawer: false,
+      changingChapter: false,
+      recordings: [],
+      recording: null,
+      available: false,
+      sleepMinutes: null,
+      sleepUntil: null,
+    })
   }
 
   /** Stores the first playable narrator so playback can start before the rest load. */

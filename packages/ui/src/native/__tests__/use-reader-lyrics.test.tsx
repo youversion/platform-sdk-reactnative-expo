@@ -198,11 +198,17 @@ function step(passage: string | undefined): ReaderChapterStep | null {
   return { bookId, chapterId }
 }
 
-type HarnessProps = { selection?: AudioBibleSelection; versionId?: number; verses?: number[] }
+type HarnessProps = {
+  selection?: AudioBibleSelection
+  versionId?: number
+  verses?: number[]
+  /** Passages whose verse text has not arrived, as in the Reader between a location change and its fetch. */
+  heldVerses?: string[]
+}
 
 let harnessRenders = 0
 
-function useHarness(start: string, { selection, versionId = 111, verses }: HarnessProps) {
+function useHarness(start: string, { selection, versionId = 111, verses, heldVerses }: HarnessProps) {
   harnessRenders += 1
   const [location, setLocation] = useState(() => {
     const [book = '', chapter = ''] = start.split('.')
@@ -215,7 +221,7 @@ function useHarness(start: string, { selection, versionId = 111, verses }: Harne
     versionId,
     book: location.book,
     chapter: location.chapter,
-    verseNumbers: verses ?? VERSES.get(passage) ?? null,
+    verseNumbers: heldVerses?.includes(passage) ? null : (verses ?? VERSES.get(passage) ?? null),
     selection,
     nextChapter: step(ORDER[index + 1]),
     previousChapter: index > 0 ? step(ORDER[index - 1]) : null,
@@ -460,13 +466,20 @@ describe('useReaderLyrics — untimed audio', () => {
     expect(result.current.lyrics.canPreviousVerse).toBe(false)
   })
 
-  it('offers untimed audio for a chapter with no verse text', async () => {
+  it('plays every narrator as a whole file for a chapter with no verse text, cues or not', async () => {
     const { result } = await mount('JHN.1', { verses: [] })
     expect(result.current.lyrics.available).toBe(true)
-    expect(result.current.lyrics.recordings.map((recording) => recording.id)).toEqual(['untimed'])
+    expect(result.current.lyrics.recordings.map((recording) => recording.id)).toEqual([
+      '3',
+      '3112',
+      'untimed',
+    ])
+    expect(result.current.lyrics.recording?.clip).toMatchObject({ startSeconds: 0, endSeconds: 30 })
+    expect(result.current.lyrics.recording?.verses).toEqual([])
     await press(() => result.current.lyrics.openLyrics())
     expect(result.current.lyrics.isPlaying).toBe(true)
     expect(result.current.lyrics.verse).toBeNull()
+    expect(result.current.lyrics.canNextVerse).toBe(false)
   })
 })
 
@@ -509,6 +522,41 @@ describe('useReaderLyrics — chapter navigation', () => {
       expect(transport.startSeconds).toBe(0)
     },
   )
+
+  it('a paused chapter change cannot replay the old chapter before the new verses arrive', async () => {
+    const { result, rerender } = await mount('JHN.1', { heldVerses: ['JHN.2'] })
+    await press(() => result.current.lyrics.openLyrics())
+    await press(() => result.current.lyrics.togglePlay())
+    await press(() => result.current.lyrics.nextChapter())
+    expect(result.current.passage).toBe('JHN.2')
+    expect(result.current.lyrics.changingChapter).toBe(true)
+
+    const loads = transport.loadCalls
+    await press(() => result.current.lyrics.togglePlay())
+    expect(result.current.lyrics.isPlaying).toBe(false)
+    expect(transport.loadCalls).toBe(loads)
+    expect(transport.url).toBeNull()
+
+    rerender({ heldVerses: [] })
+    await flush()
+    expect(result.current.lyrics.changingChapter).toBe(false)
+    expect(result.current.lyrics.recording?.clip.url).toBe('https://audio.test/3/JHN.2.mp3')
+    expect(result.current.lyrics.isPlaying).toBe(false)
+    expect(transport.url).toBeNull()
+  })
+
+  it('a playing chapter change stops the old chapter at once and plays the new one', async () => {
+    const { result, rerender } = await mount('JHN.1', { heldVerses: ['JHN.2'] })
+    await press(() => result.current.lyrics.openLyrics())
+    await press(() => result.current.lyrics.nextChapter())
+    expect(result.current.lyrics.changingChapter).toBe(true)
+    expect(result.current.lyrics.isPlaying).toBe(false)
+
+    rerender({ heldVerses: [] })
+    await flush()
+    expect(result.current.lyrics.isPlaying).toBe(true)
+    expect(transport.url).toBe('https://audio.test/3/JHN.2.mp3')
+  })
 
   it('previous chapter follows reader order across books', async () => {
     const { result } = await mount('ACT.1')

@@ -93,6 +93,15 @@ describe('ReaderLyricsView — collapsed control', () => {
     expect(control.findAllByType(PlayIcon)).toHaveLength(0)
   })
 
+  it('ignores Play while the next chapter loads', () => {
+    const onTogglePlay = jest.fn()
+    show({ showsDrawer: false, changingChapter: true, onTogglePlay })
+    const control = screen.getByTestId('readerAudioCollapsedPlayPause')
+    expect(control.props.accessibilityState).toMatchObject({ disabled: true })
+    fireEvent.press(control)
+    expect(onTogglePlay).not.toHaveBeenCalled()
+  })
+
   it('shows Play while paused', () => {
     show({ showsDrawer: false, isPlaying: false })
     const control = screen.getByTestId('readerAudioCollapsedPlayPause')
@@ -113,5 +122,33 @@ describe('ReaderLyricsView — scrubber accessibility', () => {
     expect(onSeek).toHaveBeenLastCalledWith(20)
     fireEvent(scrubber, 'accessibilityAction', { nativeEvent: { actionName: 'decrement' } })
     expect(onSeek).toHaveBeenLastCalledWith(0)
+  })
+})
+
+describe('ReaderLyricsView — passage', () => {
+  it('waits while the chapter text loads', () => {
+    show({ blocks: null })
+    expect(screen.getByTestId('readerLyricsTextLoading')).toBeTruthy()
+  })
+
+  it('shows an empty listen surface, not a spinner, for a chapter with no text', () => {
+    show({ blocks: [], verse: null, recording: { ...recording('a'), verses: [] } })
+    expect(screen.queryByTestId('readerLyricsTextLoading')).toBeNull()
+    expect(screen.getByTestId('readerAudioPlayPause')).toBeTruthy()
+  })
+})
+
+describe('ReaderLyricsView — control labels', () => {
+  it('names the speed menu and keeps the rate as its value', () => {
+    show({ rate: 1.5 })
+    const speed = screen.getByTestId('readerAudioSpeed')
+    expect(speed.props.accessibilityLabel).toBe('Playback speed')
+    expect(speed.props.accessibilityValue).toEqual({ text: '1.5×' })
+  })
+
+  it('names verse steps that have no verse to land on', () => {
+    show({ previousVerseTarget: null, nextVerseTarget: null, canNextVerse: false })
+    expect(screen.getByTestId('readerAudioPreviousVerse').props.accessibilityLabel).toBe('Previous verse')
+    expect(screen.getByTestId('readerAudioNextVerse').props.accessibilityLabel).toBe('Next verse')
   })
 })

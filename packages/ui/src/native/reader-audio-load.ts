@@ -140,7 +140,8 @@ async function recordingForChapter(
   if (media === null) {
     return null
   }
-  if (media.cues.length === 0) {
+  // With no verse text there is nothing for cues to follow; play the whole file, as for untimed audio.
+  if (media.cues.length === 0 || request.verseNumbers.length === 0) {
     return {
       id: entry.id,
       title: entry.title,

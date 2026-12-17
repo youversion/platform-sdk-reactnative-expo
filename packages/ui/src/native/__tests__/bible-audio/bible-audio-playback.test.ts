@@ -273,6 +273,21 @@ describe('BibleAudioPlayback', () => {
     expect(playback.getSnapshot()).toMatchObject({ status: 'playing', progress: 0.7 })
   })
 
+  it('does not carry a Reader playback rate into the next BibleCard play', async () => {
+    const transport = new FakeAudioTransport()
+    const playback = new BibleAudioPlayback(transport)
+    playback.playOwned(clip, 'reader', 'reader', null, 1)
+    playback.setOwnedRate('reader', 2)
+    await flush()
+    expect(transport.rate).toBe(2)
+
+    playback.stopOwner('reader')
+    playback.toggle(clip, 'card', 'card', undefined, undefined)
+    await flush()
+    await flush()
+    expect(transport.rate).toBe(1)
+  })
+
   it('clears the owner on natural end', async () => {
     const transport = new FakeAudioTransport()
     const playback = new BibleAudioPlayback(transport)
