@@ -2,6 +2,7 @@ import { createContext, use, useMemo } from 'react'
 import type { ComponentProps, ReactNode } from 'react'
 import * as PopoverPrimitive from '@rn-primitives/popover'
 import { StyleSheet } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { StyleProp, ViewStyle } from 'react-native'
 
 import { useTokens } from '../../hooks'
@@ -14,6 +15,8 @@ import type { TextProps } from './text'
 const CONTENT_WIDTH = 288
 const CONTENT_PADDING = 16
 const CONTENT_SIDE_OFFSET = 4
+/** Gap kept between the content and the safe area when it would otherwise collide. */
+const EDGE_MARGIN = 8
 const DISABLED_OPACITY = 0.5
 
 const popoverContentVariants = createVariants((tokens) => ({
@@ -88,6 +91,18 @@ function PopoverContent({
     () => ({ foreground: tokens.popoverForeground, accent: tokens.accent }),
     [tokens.popoverForeground, tokens.accent],
   )
+  // Collision avoidance clamps to the raw screen edge without insets, which
+  // put the lowest menu rows under Android's gesture bar.
+  const safeArea = useSafeAreaInsets()
+  const insets = useMemo(
+    () => ({
+      top: safeArea.top + EDGE_MARGIN,
+      bottom: safeArea.bottom + EDGE_MARGIN,
+      left: safeArea.left + EDGE_MARGIN,
+      right: safeArea.right + EDGE_MARGIN,
+    }),
+    [safeArea.top, safeArea.bottom, safeArea.left, safeArea.right],
+  )
 
   return (
     <PopoverPrimitive.Portal hostName={SDK_POPOVER_HOST_NAME}>
@@ -96,6 +111,7 @@ function PopoverContent({
         <PopoverPrimitive.Content
           align={align}
           sideOffset={sideOffset}
+          insets={insets}
           {...props}
           style={StyleSheet.flatten([popoverContentVariants(tokens), style])}
         />
