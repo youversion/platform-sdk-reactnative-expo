@@ -59,3 +59,18 @@ export function SymbolSkipIcon({
     </Svg>
   )
 }
+
+/*
+ * SF Symbol `play.fill` (semibold), traced from Apple's rendering so the
+ * toolbar play glyph matches Swift's. viewBox is 894 wide by 1000 tall.
+ */
+const SF_PLAY_PATH = 'M0.0 88.4 L4.3 62.5 L13.6 40.2 L23.0 27.3 L36.6 15.1 L51.0 7.2 L76.1 0.7 L98.4 0.7 L137.2 11.5 L835.5 417.4 L872.8 447.6 L886.5 468.4 L892.2 489.2 L892.2 510.1 L887.9 528.0 L875.0 549.6 L860.6 563.9 L836.2 581.9 L136.5 988.5 L94.8 999.3 L68.2 997.8 L38.1 985.6 L20.8 969.8 L12.2 956.9 L3.6 934.6 L0.0 910.9 Z'
+
+/** Toolbar play glyph. `size` is the glyph height; width follows the symbol's proportions. */
+export function SfPlayIcon({ color, size = 15, ...props }: SvgProps & { size?: number }): ReactNode {
+  return (
+    <Svg width={size * 0.894} height={size} viewBox="0 0 894 1000" fill="none" {...props}>
+      <Path d={SF_PLAY_PATH} fill={color} />
+    </Svg>
+  )
+}
