@@ -172,6 +172,24 @@ describe('ReaderLyricsView — scrubber drag', () => {
   })
 })
 
+describe('ReaderLyricsView — sleep timer', () => {
+  it('shows an outline clock and reads Off while no timer is set', () => {
+    show({ sleepMinutes: null })
+    const trigger = screen.getByTestId('readerAudioSleepTimer')
+    expect(trigger.props.accessibilityLabel).toBe('Sleep Timer')
+    expect(trigger.props.accessibilityValue).toEqual({ text: 'Off' })
+    expect(screen.queryByTestId('readerAudioSleepTimerArmed', { includeHiddenElements: true })).toBeNull()
+  })
+
+  it('fills the clock and reads the length, without printing it, once a timer is set', () => {
+    show({ sleepMinutes: 15 })
+    const trigger = screen.getByTestId('readerAudioSleepTimer')
+    expect(trigger.props.accessibilityValue).toEqual({ text: '15 minutes' })
+    expect(screen.getByTestId('readerAudioSleepTimerArmed', { includeHiddenElements: true })).toBeTruthy()
+    expect(screen.queryByText('15 minutes')).toBeNull()
+  })
+})
+
 describe('ReaderLyricsView — passage', () => {
   it('waits while the chapter text loads', () => {
     show({ blocks: null })

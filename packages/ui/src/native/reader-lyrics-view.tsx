@@ -11,7 +11,7 @@ import {
   type LayoutChangeEvent,
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import Svg, { Path } from 'react-native-svg'
+import Svg, { Defs, Mask, Path, Rect } from 'react-native-svg'
 
 import { Button } from '../components/ui/button'
 import { Popover } from '../components/ui/popover'
@@ -28,6 +28,7 @@ import {
   READER_LYRICS_SCRUB_THUMB_SHADOW,
 } from '../theme/reader-lyrics-drawer'
 import { sansFace } from '../theme/fonts'
+import { palette } from '../theme/palette'
 import type { TimedVerse } from './bible-audio-clip'
 import { CheckIcon } from './icons/check-icon'
 import { ChevronLeftIcon } from './icons/chevron-left-icon'
@@ -480,7 +481,7 @@ function PlaybackMeter({
         track={tokens.border}
         onSeek={onSeek}
         leading={<SpeedMenu rate={rate} onRate={onRate} compact />}
-        trailing={<SleepMenu minutes={sleepMinutes} onSleep={onSleep} iconWhenIdle />}
+        trailing={<SleepMenu minutes={sleepMinutes} onSleep={onSleep} />}
       />
     </View>
   )
@@ -523,29 +524,23 @@ function SpeedMenu({
 function SleepMenu({
   minutes,
   onSleep,
-  iconWhenIdle = false,
 }: {
   minutes: number | null
   onSleep: (minutes: number | null) => void
-  iconWhenIdle?: boolean
 }): ReactNode {
   const tokens = useTokens()
   const { t, i18n } = useSdkTranslation()
-  const showIcon = iconWhenIdle && minutes === null
   return (
     <Popover>
       <Popover.Trigger
         testID="readerAudioSleepTimer"
         accessibilityLabel={t('audio.sleepTimer')}
-        style={showIcon ? styles.clockHit : styles.menuTrigger}
+        accessibilityValue={{
+          text: minutes === null ? t('audio.sleepTimerOff') : sleepTimerLabel(minutes, i18n.language),
+        }}
+        style={styles.clockHit}
       >
-        {showIcon ? (
-          <ClockIcon color={tokens.foreground} size={24} />
-        ) : (
-          <Text style={labelStyle(minutes === null ? tokens.mutedForeground : tokens.foreground)}>
-            {minutes === null ? t('audio.sleepTimer') : sleepTimerLabel(minutes, i18n.language)}
-          </Text>
-        )}
+        <ClockIcon color={tokens.foreground} size={24} filled={minutes !== null} />
       </Popover.Trigger>
       <Popover.Content style={styles.compactMenu}>
         <MenuOption
@@ -777,23 +772,38 @@ function Scrubber({
   )
 }
 
-function ClockIcon({ color, size }: { color: string; size: number }): ReactNode {
+const CLOCK_FACE = 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z'
+const CLOCK_HANDS = 'M12 7v5l3 2'
+
+/** Swift's clock and clock.fill: outline while idle, a solid face with cut-out hands once a timer is set. */
+function ClockIcon({ color, size, filled = false }: { color: string; size: number; filled?: boolean }): ReactNode {
   const stroke = Math.max(1.5, size / 16)
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Path
-        d="M12 7v5l3 2"
-        stroke={color}
-        strokeWidth={stroke}
-        strokeLinecap="round"
-        fill="none"
-      />
-      <Path
-        d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z"
-        stroke={color}
-        strokeWidth={stroke}
-        fill="none"
-      />
+    <Svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      testID={filled ? 'readerAudioSleepTimerArmed' : undefined}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      {filled ? (
+        <>
+          <Defs>
+            {/* Luminance: white keeps the face, near-black cuts the hands out of it. */}
+            <Mask id="readerAudioClockHands">
+              <Rect width="24" height="24" fill={palette.white} />
+              <Path d={CLOCK_HANDS} stroke={palette.gray50} strokeWidth={stroke} strokeLinecap="round" fill="none" />
+            </Mask>
+          </Defs>
+          <Path d={CLOCK_FACE} fill={color} stroke={color} strokeWidth={stroke} mask="url(#readerAudioClockHands)" />
+        </>
+      ) : (
+        <>
+          <Path d={CLOCK_HANDS} stroke={color} strokeWidth={stroke} strokeLinecap="round" fill="none" />
+          <Path d={CLOCK_FACE} stroke={color} strokeWidth={stroke} fill="none" />
+        </>
+      )}
     </Svg>
   )
 }
