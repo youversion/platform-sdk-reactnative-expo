@@ -141,18 +141,62 @@ export class ReaderLyricsController {
     if (replacement === undefined) {
       return null
     }
-    const shown = this.displayed(live)
-    const verseNumber = shown?.verses[0]
-    let at = replacement.clip.startSeconds
-    if (verseNumber !== undefined) {
-      const match = replacement.verses.find((verse) => verseContains(verse, verseNumber))
-      if (match !== undefined) {
-        at = match.startSeconds
-      }
-    }
+    const at = this.sameVerseIn(replacement, live)
     this.preferredId = id
     this.patch({ recording: replacement, idlePosition: at })
     return { play: playing, at }
+  }
+
+  /** Where `replacement` narrates the verse on screen, or its start. */
+  private sameVerseIn(replacement: ReaderRecording, live: number | null): number {
+    const verseNumber = this.displayed(live)?.verses[0]
+    if (verseNumber !== undefined) {
+      const match = replacement.verses.find((verse) => verseContains(verse, verseNumber))
+      if (match !== undefined) {
+        return match.startSeconds
+      }
+    }
+    return replacement.clip.startSeconds
+  }
+
+  /** Lets a selection refresh notice that a newer chapter load superseded it. */
+  currentGeneration(): number {
+    return this.generation
+  }
+
+  /**
+   * Applies a changed `audioBibleSelection` to the chapter on screen. Returns true when playback must
+   * stop because its narrator was dropped, or null when a newer load superseded this refresh.
+   */
+  applySelection(
+    generation: number,
+    recordings: readonly ReaderRecording[],
+    live: number | null,
+  ): boolean | null {
+    if (generation !== this.generation) {
+      return null
+    }
+    const current = this.snapshot.recording
+    if (recordings.length === 0) {
+      this.clearRecordings()
+      return current !== null
+    }
+    if (current !== null && recordings.some((recording) => recording.id === current.id)) {
+      this.patch({ recordings, available: true })
+      return false
+    }
+    // The narrator on screen was dropped: show the first selected one at the same verse, paused.
+    const replacement = recordings[0]
+    if (replacement === undefined) {
+      return null
+    }
+    this.patch({
+      recordings,
+      recording: replacement,
+      available: true,
+      idlePosition: current === null ? null : this.sameVerseIn(replacement, live),
+    })
+    return current !== null
   }
 
   moveVerse(isNext: boolean, live: number | null): number | null {
@@ -279,18 +323,7 @@ export class ReaderLyricsController {
     const preferred = recordings.find((recording) => recording.id === this.preferredId)
     const recording = preferred ?? recordings[0] ?? null
     if (recording === null) {
-      this.pendingPlay = false
-      this.hasOpenedAudio = false
-      this.patch({
-        recordings: [],
-        recording: null,
-        changingChapter: false,
-        available: false,
-        showsLyrics: false,
-        showsDrawer: false,
-        sleepMinutes: null,
-        sleepUntil: null,
-      })
+      this.clearRecordings()
       return false
     }
     const play = this.pendingPlay && this.snapshot.recording?.id !== recording.id
@@ -302,6 +335,21 @@ export class ReaderLyricsController {
       available: true,
     })
     return play
+  }
+
+  private clearRecordings(): void {
+    this.pendingPlay = false
+    this.hasOpenedAudio = false
+    this.patch({
+      recordings: [],
+      recording: null,
+      changingChapter: false,
+      available: false,
+      showsLyrics: false,
+      showsDrawer: false,
+      sleepMinutes: null,
+      sleepUntil: null,
+    })
   }
 
   private patch(next: Partial<ReaderLyricsSnapshot>): void {

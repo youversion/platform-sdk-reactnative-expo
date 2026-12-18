@@ -708,6 +708,74 @@ describe('useReaderLyrics — narrators', () => {
     expect(result.current.lyrics.recording).toBeNull()
   })
 
+  describe('when the host changes the selection mid-chapter', () => {
+    const without =
+      (id: string): AudioBibleSelection =>
+      (_passage, catalog) =>
+        catalog.filter((entry) => entry.id !== id)
+
+    it('an empty selection stops playback, closes Lyrics, and hides Play until it allows audio again', async () => {
+      const { result, rerender } = await mount('JHN.1')
+      await press(() => result.current.lyrics.openLyrics())
+      expect(result.current.lyrics.isPlaying).toBe(true)
+
+      rerender({ selection: () => [] })
+      await flush()
+      expect(result.current.lyrics.isPlaying).toBe(false)
+      expect(result.current.lyrics.showsLyrics).toBe(false)
+      expect(result.current.lyrics.available).toBe(false)
+
+      rerender({})
+      await flush()
+      expect(result.current.lyrics.available).toBe(true)
+      expect(result.current.lyrics.isPlaying).toBe(false)
+    })
+
+    it('dropping the playing narrator stops it and shows the next one paused at the same verse', async () => {
+      const { result, rerender } = await mount('JHN.2')
+      await press(() => result.current.lyrics.openLyrics())
+      await press(() => result.current.lyrics.nextVerse())
+      expect(result.current.lyrics.recording?.id).toBe('3')
+
+      rerender({ selection: without('3') })
+      await flush()
+      expect(result.current.lyrics.recording?.id).toBe('3112')
+      expect(result.current.lyrics.recordings.map((entry) => entry.id)).not.toContain('3')
+      expect(result.current.lyrics.isPlaying).toBe(false)
+      expect(result.current.lyrics.showsLyrics).toBe(true)
+      expect(result.current.lyrics.verse?.verses).toEqual([2])
+      expect(result.current.lyrics.position).toBe(6)
+    })
+
+    it('keeps playing when the playing narrator is still selected', async () => {
+      const { result, rerender } = await mount('JHN.1')
+      await press(() => result.current.lyrics.openLyrics())
+      const loads = transport.loadCalls
+
+      rerender({ selection: without('3112') })
+      await flush()
+      expect(result.current.lyrics.recordings.map((entry) => entry.id)).not.toContain('3112')
+      expect(result.current.lyrics.recording?.id).toBe('3')
+      expect(result.current.lyrics.isPlaying).toBe(true)
+      expect(transport.loadCalls).toBe(loads)
+    })
+
+    it('a new inline callback with the same result reloads nothing', async () => {
+      const { result, rerender } = await mount('JHN.1')
+      await press(() => result.current.lyrics.openLyrics())
+      const chapterCalls = audio.chapterCalls.length
+      const loads = transport.loadCalls
+
+      rerender({ selection: (_passage, catalog) => [...catalog] })
+      await flush()
+      rerender({ selection: (_passage, catalog) => [...catalog] })
+      await flush()
+      expect(audio.chapterCalls.length).toBe(chapterCalls)
+      expect(transport.loadCalls).toBe(loads)
+      expect(result.current.lyrics.isPlaying).toBe(true)
+    })
+  })
+
   it('drops a selected narrator without eligible audio for the chapter', async () => {
     const { result } = await mount('JHN.3')
     expect(result.current.lyrics.recordings.map((entry) => entry.id)).toEqual(['3'])

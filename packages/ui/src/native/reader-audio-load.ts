@@ -28,6 +28,34 @@ export type ReaderAudioLoad = {
   selection?: AudioBibleSelection
   preferredId?: string | null
   signal?: AbortSignal
+  /** Reports the version catalog the selection was applied to. */
+  onCatalog?: (catalog: readonly AudioBible[]) => void
+}
+
+type ReaderPassageRequest = Pick<ReaderAudioLoad, 'versionId' | 'bookId' | 'chapter' | 'verseNumbers'>
+
+/** The recording ids `selection` picks from `catalog`, in order; a change means Lyrics must re-apply it. */
+export function readerSelectionKey(
+  request: ReaderPassageRequest,
+  catalog: readonly AudioBible[],
+  selection: AudioBibleSelection | undefined,
+): string {
+  return selectRecordings(readerPassage(request), catalog, selection)
+    .map((recording) => recording.id)
+    .join(',')
+}
+
+function readerPassage(request: ReaderPassageRequest): AudioBiblePassage {
+  const { verseNumbers } = request
+  // A chapter with no verse text (an audio-only version) can still play untimed audio.
+  return {
+    reference: `${request.bookId}.${request.chapter}`,
+    versionId: request.versionId,
+    bookId: request.bookId,
+    chapter: request.chapter,
+    verseStart: verseNumbers[0] ?? 1,
+    verseEnd: verseNumbers[verseNumbers.length - 1] ?? 1,
+  }
 }
 
 /**
@@ -39,20 +67,13 @@ export async function loadReaderRecordings(
   request: ReaderAudioLoad,
   onFirst?: (recording: ReaderRecording, hasMore: boolean) => void,
 ): Promise<ReaderRecording[] | null> {
-  const { verseNumbers, signal } = request
-  // A chapter with no verse text (an audio-only version) can still play untimed audio.
-  const passage: AudioBiblePassage = {
-    reference: `${request.bookId}.${request.chapter}`,
-    versionId: request.versionId,
-    bookId: request.bookId,
-    chapter: request.chapter,
-    verseStart: verseNumbers[0] ?? 1,
-    verseEnd: verseNumbers[verseNumbers.length - 1] ?? 1,
-  }
+  const { signal } = request
+  const passage = readerPassage(request)
   const catalog = await loadVersionCatalog(api, request.source, passage, signal)
   if (catalog === null || signal?.aborted) {
     return null
   }
+  request.onCatalog?.(catalog)
   const selected = selectRecordings(passage, catalog, request.selection)
   const fetchOrder = preferredFirst(selected, request.preferredId ?? null)
   const found = new Map<string, ReaderRecording>()

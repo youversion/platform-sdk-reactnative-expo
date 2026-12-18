@@ -1,11 +1,15 @@
-import { useAudioBibles, useYouVersion } from '@youversion/platform-react-native-expo-core'
-import { useCallback, useEffect, useId, useRef, useSyncExternalStore } from 'react'
+import {
+  useAudioBibles,
+  useYouVersion,
+  type AudioBible,
+} from '@youversion/platform-react-native-expo-core'
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 
 import type { TimedVerse } from './bible-audio-clip'
 import type { BibleAudioPlayback } from './bible-audio-playback'
 import { getSharedBibleAudioPlayback } from './bible-audio-session'
 import type { AudioBibleSelection } from './bible-audio-types'
-import { loadReaderRecordings, type ReaderRecording } from './reader-audio-load'
+import { loadReaderRecordings, readerSelectionKey, type ReaderRecording } from './reader-audio-load'
 import { ReaderLyricsController } from './reader-lyrics-controller'
 
 export type ReaderChapterStep = {
@@ -52,6 +56,12 @@ export type ReaderLyricsApi = {
   selectNarrator: (id: string) => void
 }
 
+type AppliedSelection = {
+  loadKey: string
+  catalog: readonly AudioBible[]
+  selectionKey: string
+}
+
 export function useReaderLyrics({
   enabled,
   versionId,
@@ -79,6 +89,8 @@ export function useReaderLyrics({
   const chapterReady = Number.isInteger(chapterNumber) && chapterNumber >= 1
   const numbersKey = verseNumbers === null ? '' : verseNumbers.join(',')
   const loadKey = `${versionId}:${book}:${chapter}:${numbersKey}`
+  // The catalog and selection result the chapter's recordings came from, so a changed selection can be re-applied.
+  const [applied, setApplied] = useState<AppliedSelection | null>(null)
 
   useEffect(() => {
     return subscribePlayback(() => {
@@ -145,17 +157,19 @@ export function useReaderLyrics({
     playback.stopOwner(ownerId)
     const abort = new AbortController()
     let started = false
+    const selection = selectionRef.current
+    const request = { versionId, bookId: book, chapter: chapterNumber, verseNumbers }
     void loadReaderRecordings(
       audio,
       {
+        ...request,
         source: { appKey, apiHost, installationId },
-        versionId,
-        bookId: book,
-        chapter: chapterNumber,
-        verseNumbers,
-        selection: selectionRef.current,
+        selection,
         preferredId: controller.preferredRecordingId(),
         signal: abort.signal,
+        onCatalog: (catalog) => {
+          setApplied({ loadKey, catalog, selectionKey: readerSelectionKey(request, catalog, selection) })
+        },
       },
       (recording) => {
         if (abort.signal.aborted) {
@@ -205,6 +219,72 @@ export function useReaderLyrics({
     loadKey,
     numbersKey,
     ownerId,
+    verseNumbers,
+    versionId,
+  ])
+
+  // A host can change `audioBibleSelection` mid-chapter; compare what it picks, not the function, so inline callbacks are free.
+  const liveSelectionKey =
+    enabled && applied !== null && applied.loadKey === loadKey && verseNumbers !== null
+      ? readerSelectionKey(
+          { versionId, bookId: book, chapter: chapterNumber, verseNumbers },
+          applied.catalog,
+          selection,
+        )
+      : null
+
+  useEffect(() => {
+    if (
+      applied === null ||
+      liveSelectionKey === null ||
+      liveSelectionKey === applied.selectionKey ||
+      verseNumbers === null ||
+      snapshot.changingChapter
+    ) {
+      return
+    }
+    const generation = controller.currentGeneration()
+    const abort = new AbortController()
+    void loadReaderRecordings(audio, {
+      source: { appKey, apiHost, installationId },
+      versionId,
+      bookId: book,
+      chapter: chapterNumber,
+      verseNumbers,
+      selection: selectionRef.current,
+      preferredId: controller.getSnapshot().recording?.id ?? controller.preferredRecordingId(),
+      signal: abort.signal,
+    })
+      .then((recordings) => {
+        if (abort.signal.aborted || recordings === null) {
+          return
+        }
+        const playback = sharedPlayback()
+        const stop = controller.applySelection(generation, recordings, playback?.getOwnerPosition(ownerId) ?? null)
+        if (stop === null) {
+          return
+        }
+        if (stop) {
+          playback?.stopOwner(ownerId)
+        }
+        setApplied({ ...applied, selectionKey: liveSelectionKey })
+      })
+      .catch(() => {})
+    return () => {
+      abort.abort()
+    }
+  }, [
+    apiHost,
+    appKey,
+    applied,
+    audio,
+    book,
+    chapterNumber,
+    controller,
+    installationId,
+    liveSelectionKey,
+    ownerId,
+    snapshot.changingChapter,
     verseNumbers,
     versionId,
   ])
