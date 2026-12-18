@@ -157,8 +157,9 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
     }
     // A refused version hides the text, so Lyrics must not keep the retained passage.
     if (!isCurrent || passage === null || gate !== 'open') {
-      // A failed load is terminal until Retry, unlike pending text; Lyrics has to give way to the error.
-      const failed = gate === 'lookupFailed' || (gate === 'open' && loadError !== null)
+      // A refusal or failed load is terminal, unlike pending text; Lyrics has to give way to the message.
+      const failed =
+        gate === 'refused' || gate === 'lookupFailed' || (gate === 'open' && loadError !== null)
       onChapterVerses(failed ? { key: currentKey, failed: true } : null)
       return
     }

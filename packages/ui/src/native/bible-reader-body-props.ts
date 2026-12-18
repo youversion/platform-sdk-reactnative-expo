@@ -63,7 +63,7 @@ export type BibleReaderBodyProps = {
   onChapterVerses?: (chapter: ChapterVerseText | ChapterTextFailure | null) => void
 }
 
-/** The chapter's text failed to load; the Reader shows its error and Retry instead. */
+/** The chapter's text failed to load or its version is refused; the Reader shows a message instead. */
 export type ChapterTextFailure = {
   key: string
   failed: true

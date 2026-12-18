@@ -1003,7 +1003,27 @@ describe('BibleReaderNative', () => {
     expect(screen.queryByText('Retry')).toBeNull()
     expect(onVerseSelect).toHaveBeenLastCalledWith(CLEARED_CHAPTER)
     // Lyrics reads these verses; a refused version must withdraw them.
+    expect(onChapterVerses).toHaveBeenLastCalledWith({
+      key: `${VERSION_ID}:JHN.1`,
+      failed: true,
+    })
+  })
+
+  it('reports a version excluded while its chapter is loading as failed, then pending once allowed', async () => {
+    const onChapterVerses = jest.fn()
+    const fetchBibleContent: FetchBibleContent = () => new Promise(() => {})
+    const reader = mount({ onChapterVerses, fetchBibleContent })
     expect(onChapterVerses).toHaveBeenLastCalledWith(null)
+
+    reader.update({ excludedVersionIds: [VERSION_ID] })
+    await screen.findByText(UNAVAILABLE)
+    expect(onChapterVerses).toHaveBeenLastCalledWith({
+      key: `${VERSION_ID}:JHN.1`,
+      failed: true,
+    })
+
+    reader.update({ excludedVersionIds: [] })
+    await waitFor(() => expect(onChapterVerses).toHaveBeenLastCalledWith(null))
   })
 })
 

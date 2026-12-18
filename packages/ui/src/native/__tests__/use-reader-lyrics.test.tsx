@@ -659,6 +659,34 @@ describe('useReaderLyrics — chapter navigation', () => {
     expect(result.current.lyrics.showsLyrics).toBe(false)
   })
 
+  it.each([
+    { pending: 'text', heldVerses: ['JHN.2'] },
+    { pending: 'audio', heldVerses: [] },
+  ])('closes when the chapter is refused with its $pending pending, and stays paused once allowed', async ({ heldVerses }) => {
+    const { result, rerender } = await mount('JHN.1', { heldVerses })
+    await press(() => result.current.lyrics.openLyrics())
+    const release = audio.hold('3', 'JHN.2')
+    await press(() => result.current.lyrics.nextChapter())
+    expect(result.current.lyrics.changingChapter).toBe(true)
+
+    rerender({ failedVerses: ['JHN.2'] })
+    await flush()
+    expect(result.current.lyrics.showsLyrics).toBe(false)
+    expect(result.current.lyrics.changingChapter).toBe(false)
+    expect(result.current.lyrics.available).toBe(false)
+
+    // Allowed again: the text reloads, then the audio lands.
+    rerender({ heldVerses: ['JHN.2'] })
+    await flush()
+    rerender({})
+    release()
+    await flush()
+    expect(result.current.lyrics.available).toBe(true)
+    expect(result.current.lyrics.recording?.clip.url).toBe('https://audio.test/3/JHN.2.mp3')
+    expect(result.current.lyrics.isPlaying).toBe(false)
+    expect(result.current.lyrics.showsLyrics).toBe(false)
+  })
+
   it('a BibleCard started during a chapter load keeps playing, and the chapter lands paused', async () => {
     const { result } = await mount()
     await press(() => result.current.lyrics.openLyrics())
