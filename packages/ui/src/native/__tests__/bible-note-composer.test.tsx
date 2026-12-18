@@ -1,0 +1,117 @@
+import type { Note } from '@youversion/platform-react-native-expo-core'
+import { fireEvent, render, screen } from '@testing-library/react-native'
+import type { ReactNode } from 'react'
+import { View } from 'react-native'
+
+import { resetImpls, setImpl } from '../../test-utils/install-test-impls'
+import { youVersionProviderWrapper } from '../../test-utils/youversion-provider-wrapper'
+import { BibleNoteComposer, type SavedNoteItem } from '../bible-note-composer'
+import { SwipeToDelete } from '../swipe-to-delete'
+
+const wrapper = youVersionProviderWrapper('light')
+
+const colored: Note = {
+  id: 'colored',
+  content: 'First thought',
+  status: 'private',
+  color: 'FFEC5B',
+  passage: { version_id: 111, passage_id: 'JHN.1.2' },
+}
+const other: Note = {
+  id: 'other',
+  content: 'Another',
+  status: 'public',
+  passage: { version_id: 111, passage_id: 'JHN.1.3' },
+}
+
+const savedNotes: readonly SavedNoteItem[] = [
+  { note: colored, passage: 'JHN 1:2' },
+  { note: other, passage: 'JHN 1:3' },
+]
+
+function MockNativeSheet({
+  isOpen,
+  children,
+}: {
+  isOpen: boolean
+  children: ReactNode
+}) {
+  if (!isOpen) {
+    return null
+  }
+  return <View testID="sheet">{children}</View>
+}
+
+const idleDraft = { title: 'JHN 1:2', text: '', visibility: 'private' as const, color: null }
+
+function composerProps(
+  props: Partial<Parameters<typeof BibleNoteComposer>[0]> = {},
+): Parameters<typeof BibleNoteComposer>[0] {
+  return {
+    isOpen: true,
+    draft: idleDraft,
+    saving: false,
+    theme: 'light',
+    onChangeText: () => undefined,
+    onToggleVisibility: () => undefined,
+    onSelectColor: () => undefined,
+    onDismiss: () => undefined,
+    onSave: () => undefined,
+    openKey: 1,
+    savedNotes,
+    onDeleteSaved: async () => false,
+    ...props,
+  }
+}
+
+function renderComposer(props: Partial<Parameters<typeof BibleNoteComposer>[0]> = {}) {
+  return render(<BibleNoteComposer {...composerProps(props)} />, { wrapper })
+}
+
+function keepOpenFlags() {
+  return screen.UNSAFE_getAllByType(SwipeToDelete).map((row) => row.props.keepOpen)
+}
+
+beforeEach(() => {
+  setImpl('NativeSheet', MockNativeSheet)
+})
+
+afterEach(() => {
+  resetImpls()
+})
+
+describe('BibleNoteComposer saved list', () => {
+  it('hides the saved list while the user types, and shows it again when the field is empty', () => {
+    const view = renderComposer()
+    expect(screen.getByTestId('bible-note-saved')).toBeTruthy()
+
+    view.rerender(<BibleNoteComposer {...composerProps({ draft: { ...idleDraft, text: 'Typing' } })} />)
+    expect(screen.queryByTestId('bible-note-saved')).toBeNull()
+
+    view.rerender(<BibleNoteComposer {...composerProps()} />)
+    expect(screen.getByTestId('bible-note-saved')).toBeTruthy()
+  })
+
+  it('hides the saved list while a note is loaded for edit', () => {
+    renderComposer({
+      mode: 'edit',
+      draft: { title: 'JHN 1:2', text: 'First thought', visibility: 'private', color: 'ffec5b' },
+    })
+    expect(screen.queryByTestId('bible-note-saved')).toBeNull()
+    expect(screen.getByTestId('bible-note-editor')).toBeTruthy()
+  })
+
+  it('closes an open swipe when the saved list hides, so no row stays swiped when it returns', () => {
+    const view = renderComposer()
+    expect(keepOpenFlags()).toEqual([true, true])
+
+    fireEvent(screen.getByTestId('bible-note-saved-list'), 'scrollBeginDrag')
+    expect(keepOpenFlags()).toEqual([false, false])
+
+    view.rerender(<BibleNoteComposer {...composerProps({ draft: { ...idleDraft, text: 'Typing' } })} />)
+    expect(screen.queryByTestId('bible-note-saved')).toBeNull()
+
+    view.rerender(<BibleNoteComposer {...composerProps()} />)
+    expect(keepOpenFlags()).toEqual([true, true])
+  })
+})

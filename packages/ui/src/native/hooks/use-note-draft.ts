@@ -79,6 +79,7 @@ export function useNoteDraft(options: {
   const flowRef = useRef(flow)
   const authRef = useRef(auth)
   authRef.current = auth
+  const mountedRef = useRef(true)
   const [restore, setRestore] = useState<{
     seq: number
     verses: readonly number[]
@@ -155,6 +156,13 @@ export function useNoteDraft(options: {
   }, [apiHost, appKey, nextRender, send, t])
 
   useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
+  useEffect(() => {
     send({ type: 'auth-settled', gate, hasWriteNotes, account })
   }, [account, gate, hasWriteNotes, send])
 
@@ -180,14 +188,7 @@ export function useNoteDraft(options: {
     }
   }, [scope, send])
 
-
-  const saveError = flow.status === 'composing' && flow.saveError
-  const confirmDiscard = flow.status === 'composing' && flow.confirmDiscard
-
-  useEffect(() => {
-    if (!saveError) {
-      return
-    }
+  const showSaveError = useCallback(() => {
     let chose = false
     Alert.alert(
       t('error'),
@@ -211,12 +212,9 @@ export function useNoteDraft(options: {
         },
       },
     )
-  }, [saveError, send, t])
+  }, [send, t])
 
-  useEffect(() => {
-    if (!confirmDiscard) {
-      return
-    }
+  const showDiscardConfirm = useCallback(() => {
     let chose = false
     Alert.alert(
       t('notesDiscardTitle'),
@@ -248,7 +246,7 @@ export function useNoteDraft(options: {
         },
       },
     )
-  }, [confirmDiscard, send, t])
+  }, [send, t])
 
   const start = useCallback(
     (input: StartInput) => {
@@ -296,6 +294,20 @@ export function useNoteDraft(options: {
     }
     const { draft } = current
     send({ type: 'save-started' })
+    const alertIfSaveFailed = (type: 'save-failed' | 'save-auth-failed'): void => {
+      const result = send({ type, requestId: draft.requestId })
+      // Only this save may alert. A late failure from a dropped draft must not
+      // reuse another draft's saveError flag.
+      if (
+        mountedRef.current &&
+        result.flow.status === 'composing' &&
+        result.flow.saveError &&
+        !result.flow.saving &&
+        result.flow.draft.requestId === draft.requestId
+      ) {
+        showSaveError()
+      }
+    }
     try {
       const token = await authRef.current?.getAccessToken()
       // The session may have changed during the lookup. Only this save's draft may act on it.
@@ -308,7 +320,7 @@ export function useNoteDraft(options: {
         return
       }
       if (token === undefined || token.status !== 'ok') {
-        send({ type: 'save-failed', requestId: draft.requestId })
+        alertIfSaveFailed('save-failed')
         return
       }
       if (draft.account !== null && token.userId !== draft.account.userId) {
@@ -340,12 +352,12 @@ export function useNoteDraft(options: {
         ) {
           authRef.current?.invalidateGrantedScopes()
         }
-        send({ type: 'save-auth-failed', requestId: draft.requestId })
+        alertIfSaveFailed('save-auth-failed')
         return
       }
-      send({ type: 'save-failed', requestId: draft.requestId })
+      alertIfSaveFailed('save-failed')
     }
-  }, [notes, send])
+  }, [notes, send, showSaveError])
 
   const draft: NoteDraft | null = flow.status === 'idle' ? null : flow.draft
   const signInPromptOpen =
@@ -377,7 +389,16 @@ export function useNoteDraft(options: {
     },
     save,
     requestDismiss: (): boolean => {
+      const previous = flowRef.current
+      const wasConfirming = previous.status === 'composing' && previous.confirmDiscard
       const result = send({ type: 'request-dismiss' })
+      if (
+        result.flow.status === 'composing' &&
+        result.flow.confirmDiscard &&
+        !wasConfirming
+      ) {
+        showDiscardConfirm()
+      }
       return result.flow.status === 'composing'
     },
   }
