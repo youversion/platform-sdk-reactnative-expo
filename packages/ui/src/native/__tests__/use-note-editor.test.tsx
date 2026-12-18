@@ -3,7 +3,8 @@ import {
   type HookOverrides,
   type Note,
 } from '@youversion/platform-react-native-expo-core'
-import { act, renderHook } from '@testing-library/react-native'
+import { act, renderHook, waitFor } from '@testing-library/react-native'
+import { StrictMode, type ReactNode } from 'react'
 import { Alert } from 'react-native'
 
 import { signedOutAuth } from '../../test-utils/default-hook-overrides'
@@ -21,18 +22,44 @@ const saved: Note = {
   passage: { version_id: 111, passage_id: 'JHN.1.1' },
 }
 
+const update = jest.fn(async (): Promise<Note> => saved)
+
 const hookOverrides: HookOverrides = {
   useYVAuth: null,
   useNotes: () => ({
     list: jest.fn(),
     get: jest.fn(),
     create: jest.fn(),
-    update: jest.fn(),
+    update,
     delete: jest.fn(),
   }),
 }
 
-const wrapper = youVersionProviderWrapper('light', undefined, hookOverrides)
+const Inner = youVersionProviderWrapper('light', undefined, hookOverrides)
+
+function wrapper({ children }: { children: ReactNode }) {
+  return (
+    <StrictMode>
+      <Inner>{children}</Inner>
+    </StrictMode>
+  )
+}
+
+type Deferred<T> = {
+  promise: Promise<T>
+  resolve: (value: T) => void
+  reject: (error: Error) => void
+}
+
+function deferred<T>(): Deferred<T> {
+  let resolve!: (value: T) => void
+  let reject!: (error: Error) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
 
 function signIn(userId = 'user-1') {
   hookOverrides.useYVAuth = signedOutAuth({
@@ -52,6 +79,8 @@ function renderEditor(scope = JHN1) {
 }
 
 beforeEach(() => {
+  update.mockReset()
+  update.mockResolvedValue(saved)
   hookOverrides.useYVAuth = null
   jest.spyOn(Alert, 'alert').mockImplementation(() => undefined)
 })
@@ -97,5 +126,60 @@ describe('useNoteEditor', () => {
 
     rerender({ scope: JHN2 })
     expect(result.current.session).toBeNull()
+  })
+
+  it('opens a new edit after the account or chapter drops the previous one', () => {
+    signIn('user-1')
+    const { result, rerender } = renderEditor()
+
+    act(() => {
+      expect(result.current.start(saved, 'John 1:1')).toBe(true)
+    })
+
+    signIn('user-2')
+    rerender({ scope: JHN1 })
+    expect(result.current.session).toBeNull()
+
+    act(() => {
+      expect(result.current.start(saved, 'John 1:1')).toBe(true)
+    })
+    expect(result.current.session?.note.id).toBe('n1')
+
+    rerender({ scope: JHN2 })
+    expect(result.current.session).toBeNull()
+
+    act(() => {
+      expect(result.current.start(saved, 'John 2:1')).toBe(true)
+    })
+    expect(result.current.session?.passage).toBe('John 2:1')
+  })
+
+  it('stays quiet when an in-flight save finishes after the chapter changes', async () => {
+    signIn()
+    const pending = deferred<Note>()
+    update.mockReturnValueOnce(pending.promise)
+    const { result, rerender } = renderEditor()
+
+    act(() => {
+      expect(result.current.start(saved, 'John 1:1')).toBe(true)
+    })
+    act(() => {
+      result.current.setText('Edited')
+    })
+
+    let savePromise: Promise<void> = Promise.resolve()
+    act(() => {
+      savePromise = result.current.save()
+    })
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
+
+    rerender({ scope: JHN2 })
+    expect(result.current.session).toBeNull()
+
+    await act(async () => {
+      pending.reject(new Error('down'))
+      await savePromise
+    })
+    expect(Alert.alert).toHaveBeenCalledTimes(0)
   })
 })
