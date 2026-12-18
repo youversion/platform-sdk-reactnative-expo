@@ -95,7 +95,7 @@ export class ReaderLyricsController {
 
   /** Leaves Lyrics and stops the session. */
   dismiss(): void {
-    this.generation += 1
+    // A lookup in flight still lands, so Play returns; clearing pendingPlay keeps it from auto-playing.
     this.hasOpenedAudio = false
     this.chapterIntent = null
     this.pendingPlay = false

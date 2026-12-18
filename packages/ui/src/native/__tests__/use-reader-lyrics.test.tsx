@@ -844,6 +844,22 @@ describe('useReaderLyrics — sleep timer', () => {
     expect(result.current.lyrics.isPlaying).toBe(true)
   })
 
+  it('Back during a chapter load still offers Play once the load lands', async () => {
+    const { result } = await mount()
+    await press(() => result.current.lyrics.openLyrics())
+    const release = audio.hold('3', 'JHN.2')
+    await press(() => result.current.lyrics.nextChapter())
+    expect(result.current.lyrics.changingChapter).toBe(true)
+
+    await press(() => result.current.lyrics.dismiss())
+    release()
+    await flush()
+    expect(result.current.lyrics.available).toBe(true)
+    expect(result.current.lyrics.recording?.clip.url).toBe('https://audio.test/3/JHN.2.mp3')
+    expect(result.current.lyrics.isPlaying).toBe(false)
+    expect(result.current.lyrics.showsLyrics).toBe(false)
+  })
+
   it('a chapter load in flight cannot restart playback after expiry', async () => {
     const { result } = await mount()
     await press(() => result.current.lyrics.openLyrics())
