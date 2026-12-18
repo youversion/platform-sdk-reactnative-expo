@@ -428,6 +428,7 @@ describe('BibleReader notes composer', () => {
         expect.objectContaining({ cancelable: true, onDismiss: expect.any(Function) }),
       ),
     )
+    expect(Alert.alert).toHaveBeenCalledTimes(1)
 
     createNote.mockRejectedValueOnce(new Error('down'))
     await user.press(screen.getByTestId('bible-note-save'))
@@ -459,7 +460,7 @@ describe('BibleReader notes composer', () => {
     fireEvent.changeText(screen.getByTestId('bible-note-text'), 'Keep me')
     await user.press(screen.getByTestId('bible-note-cancel'))
 
-    await waitFor(() => expect(alert).toHaveBeenCalled())
+    await waitFor(() => expect(alert).toHaveBeenCalledTimes(1))
     const buttons = alert.mock.calls[0]?.[2]
     const discard = buttons?.find((button) => button.text === 'Discard')
     expect(alert.mock.calls[0]?.[0]).toBe('Discard note?')
@@ -1102,6 +1103,7 @@ describe('BibleReader edit and delete saved notes', () => {
     await waitFor(() =>
       expect(alert).toHaveBeenCalledWith('Error', expect.any(String), expect.any(Array)),
     )
+    expect(alert).toHaveBeenCalledTimes(1)
     expect(screen.getByTestId('bible-note-editor')).toBeTruthy()
     expect(screen.getByDisplayValue('Keep me')).toBeTruthy()
     expect(editorView().getByTestId('bible-note-save')).toBeEnabled()
@@ -1387,6 +1389,16 @@ describe('BibleReader edit and delete saved notes', () => {
     auth.userInfo = { id: 'user-2' }
     auth.getAccessToken = async () => ({ status: 'ok', token: 'token-2', userId: 'user-2' })
     view.rerender(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />)
+    await waitFor(() => expect(screen.queryByTestId('bible-note-editor')).toBeNull())
+    expect(updateNote).not.toHaveBeenCalled()
+  })
+
+  it('closes the editor when the chapter changes mid-edit', async () => {
+    signedInWithNotes()
+    const view = render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
+    await openEditor('colored')
+
+    view.rerender(<BibleReader book="JHN" chapter="2" versionId={VERSION_ID} />)
     await waitFor(() => expect(screen.queryByTestId('bible-note-editor')).toBeNull())
     expect(updateNote).not.toHaveBeenCalled()
   })

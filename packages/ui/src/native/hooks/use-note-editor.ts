@@ -7,7 +7,7 @@ import {
   type HighlightScope,
   type Note,
 } from '@youversion/platform-react-native-expo-core'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { Alert } from 'react-native'
 
 import { useSdkTranslation } from '../../i18n/use-sdk-translation'
@@ -82,18 +82,19 @@ export function useNoteEditor(options: { scope: HighlightScope }): NoteEditorCon
 
   const userId = auth?.isAuthenticated === true ? (auth.userInfo?.id ?? null) : null
   const accountKey = userId === null ? null : `${userId}|${appKey}|${apiHost}`
+  const scopeKey = `${scope.versionId}|${scope.book}|${scope.chapter}`
   const sessionAccount = useRef<string | null>(null)
+  const sessionScope = useRef<string | null>(null)
 
   // Another account, or leaving the chapter, drops the edit without asking.
-  useEffect(() => {
-    if (sessionRef.current !== null && sessionAccount.current !== accountKey) {
-      setSession(null)
-    }
-  }, [accountKey, setSession])
-
-  useEffect(() => {
-    setSession(null)
-  }, [scope.versionId, scope.book, scope.chapter, setSession])
+  const sessionStale =
+    session !== null &&
+    (sessionAccount.current !== accountKey || sessionScope.current !== scopeKey)
+  if (sessionStale) {
+    sessionRef.current = null
+    setSessionState(null)
+  }
+  const liveSession = sessionStale ? null : session
 
   const showError = useCallback(() => {
     Alert.alert(t('error'), t('generic.requestErrorBody'), [{ text: t('ok') }])
@@ -147,6 +148,7 @@ export function useNoteEditor(options: { scope: HighlightScope }): NoteEditorCon
       }
       nextId.current += 1
       sessionAccount.current = accountKey
+      sessionScope.current = scopeKey
       setSession({
         id: nextId.current,
         note,
@@ -158,7 +160,7 @@ export function useNoteEditor(options: { scope: HighlightScope }): NoteEditorCon
       })
       return true
     },
-    [accountKey, setSession, userId],
+    [accountKey, scopeKey, setSession, userId],
   )
 
   const update = useCallback(
@@ -355,8 +357,11 @@ export function useNoteEditor(options: { scope: HighlightScope }): NoteEditorCon
   )
 
   return {
-    session,
-    canSave: session !== null && !session.saving && noteEditCanSave(session.note, session.fields),
+    session: liveSession,
+    canSave:
+      liveSession !== null &&
+      !liveSession.saving &&
+      noteEditCanSave(liveSession.note, liveSession.fields),
     start,
     setText: (text: string): void => {
       update({ text })
