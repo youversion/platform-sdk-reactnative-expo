@@ -154,7 +154,8 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
     if (onChapterVerses === undefined) {
       return
     }
-    if (!isCurrent || passage === null) {
+    // A refused version hides the text, so Lyrics must not keep the retained passage.
+    if (!isCurrent || passage === null || gate !== 'open') {
       onChapterVerses(null)
       return
     }
@@ -169,7 +170,7 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
       blocks: passage.parsed.blocks,
       rtl: passage.parsed.rtl,
     })
-  }, [currentKey, isCurrent, onChapterVerses, passage])
+  }, [currentKey, gate, isCurrent, onChapterVerses, passage])
 
   // Colours: overrides win over tokens; the mix and alpha helpers need #rrggbb.
   const background = hostColor(backgroundColor, 'backgroundColor') ?? tokens.background

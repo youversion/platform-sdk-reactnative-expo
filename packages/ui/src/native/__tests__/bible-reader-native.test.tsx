@@ -977,9 +977,11 @@ describe('BibleReaderNative', () => {
 
   it('hides a loaded chapter and clears its selection when the version becomes excluded', async () => {
     const onVerseSelect = jest.fn()
-    const reader = mount({ onVerseSelect })
+    const onChapterVerses = jest.fn()
+    const reader = mount({ onVerseSelect, onChapterVerses })
 
     await screen.findByText('In the beginning')
+    expect(onChapterVerses).toHaveBeenLastCalledWith(expect.objectContaining({ numbers: expect.any(Array) }))
     pressVerse('In the beginning')
     expect(onVerseSelect).toHaveBeenCalledWith(JOHN_1)
 
@@ -989,6 +991,8 @@ describe('BibleReaderNative', () => {
     expect(screen.queryByText('In the beginning')).toBeNull()
     expect(screen.queryByText('Retry')).toBeNull()
     expect(onVerseSelect).toHaveBeenLastCalledWith(CLEARED_CHAPTER)
+    // Lyrics reads these verses; a refused version must withdraw them.
+    expect(onChapterVerses).toHaveBeenLastCalledWith(null)
   })
 })
 

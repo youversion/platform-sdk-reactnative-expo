@@ -118,6 +118,20 @@ export function useReaderLyrics({
     sharedPlayback()?.stopOwner(ownerId)
   }, [book, chapter, controller, enabled, ownerId, versionId])
 
+  // Verses gone for the same chapter means the Reader withdrew its text; a chapter change already reset above.
+  const textWithdrawn = verseNumbers === null
+  useEffect(() => {
+    if (!enabled || !textWithdrawn) {
+      return
+    }
+    const { recording, changingChapter } = controller.getSnapshot()
+    if (recording === null || changingChapter) {
+      return
+    }
+    controller.withdrawChapter()
+    sharedPlayback()?.stopOwner(ownerId)
+  }, [controller, enabled, ownerId, textWithdrawn])
+
   useEffect(() => {
     if (!enabled || !chapterReady || verseNumbers === null) {
       return

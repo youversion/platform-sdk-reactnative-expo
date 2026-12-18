@@ -549,6 +549,19 @@ describe('useReaderLyrics — chapter navigation', () => {
     expect(transport.url).toBeNull()
   })
 
+  it('stops and closes when the Reader withdraws the current chapter text', async () => {
+    const { result, rerender } = await mount('JHN.1')
+    await press(() => result.current.lyrics.openLyrics())
+    expect(result.current.lyrics.isPlaying).toBe(true)
+
+    rerender({ heldVerses: ['JHN.1'] })
+    await flush()
+    expect(result.current.lyrics.isPlaying).toBe(false)
+    expect(result.current.lyrics.showsLyrics).toBe(false)
+    expect(result.current.lyrics.available).toBe(false)
+    expect(result.current.lyrics.recording).toBeNull()
+  })
+
   it('a playing chapter change stops the old chapter at once and plays the new one', async () => {
     const { result, rerender } = await mount('JHN.1', { heldVerses: ['JHN.2'] })
     await press(() => result.current.lyrics.openLyrics())

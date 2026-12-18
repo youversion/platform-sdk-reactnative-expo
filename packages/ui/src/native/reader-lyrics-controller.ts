@@ -212,6 +212,13 @@ export class ReaderLyricsController {
     this.resetChapter()
   }
 
+  /** The Reader withdrew this chapter's text (its version became refused); end the session. */
+  withdrawChapter(): void {
+    this.generation += 1
+    this.chapterIntent = null
+    this.resetChapter()
+  }
+
   startLoad(key: string): ReaderLoadStart {
     this.generation += 1
     const intent = this.chapterIntent
