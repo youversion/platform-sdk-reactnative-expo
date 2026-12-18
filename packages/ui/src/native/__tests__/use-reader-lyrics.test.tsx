@@ -209,11 +209,16 @@ type HarnessProps = {
   verses?: number[]
   /** Passages whose verse text has not arrived, as in the Reader between a location change and its fetch. */
   heldVerses?: string[]
+  /** Passages whose verse text failed to load, as the Reader reports behind its error and Retry. */
+  failedVerses?: string[]
 }
 
 let harnessRenders = 0
 
-function useHarness(start: string, { selection, versionId = 111, verses, heldVerses }: HarnessProps) {
+function useHarness(
+  start: string,
+  { selection, versionId = 111, verses, heldVerses, failedVerses }: HarnessProps,
+) {
   harnessRenders += 1
   const [location, setLocation] = useState(() => {
     const [book = '', chapter = ''] = start.split('.')
@@ -226,7 +231,11 @@ function useHarness(start: string, { selection, versionId = 111, verses, heldVer
     versionId,
     book: location.book,
     chapter: location.chapter,
-    verseNumbers: heldVerses?.includes(passage) ? null : (verses ?? VERSES.get(passage) ?? null),
+    verseNumbers:
+      heldVerses?.includes(passage) || failedVerses?.includes(passage)
+        ? null
+        : (verses ?? VERSES.get(passage) ?? null),
+    textFailed: failedVerses?.includes(passage) ?? false,
     selection,
     nextChapter: step(ORDER[index + 1]),
     previousChapter: index > 0 ? step(ORDER[index - 1]) : null,
@@ -628,6 +637,26 @@ describe('useReaderLyrics — chapter navigation', () => {
     expect(result.current.lyrics.recording?.clip.url).toBe('https://audio.test/3/JHN.2.mp3')
     expect(result.current.lyrics.isPlaying).toBe(false)
     expect(result.current.lyrics.showsLyrics).toBe(true)
+  })
+
+  it('leaves Lyrics for the Reader error when the next chapter text fails, then offers Play once it loads', async () => {
+    const { result, rerender } = await mount('JHN.1', { failedVerses: ['JHN.2'] })
+    await press(() => result.current.lyrics.openLyrics())
+    expect(result.current.lyrics.isPlaying).toBe(true)
+
+    await press(() => result.current.lyrics.nextChapter())
+    expect(result.current.passage).toBe('JHN.2')
+    expect(result.current.lyrics.showsLyrics).toBe(false)
+    expect(result.current.lyrics.changingChapter).toBe(false)
+    expect(result.current.lyrics.isPlaying).toBe(false)
+
+    // Retry succeeds: the chapter's audio loads, but nothing plays until the listener asks.
+    rerender({})
+    await flush()
+    expect(result.current.lyrics.available).toBe(true)
+    expect(result.current.lyrics.recording?.clip.url).toBe('https://audio.test/3/JHN.2.mp3')
+    expect(result.current.lyrics.isPlaying).toBe(false)
+    expect(result.current.lyrics.showsLyrics).toBe(false)
   })
 
   it('ignores a stale chapter response after rapid navigation', async () => {

@@ -38,7 +38,7 @@ import type {
   FootnoteData,
 } from '../types/bible-ui-types'
 import type { AudioBibleSelection } from './bible-audio-types'
-import type { ChapterVerseText } from './bible-reader-body-props'
+import type { ChapterTextFailure, ChapterVerseText } from './bible-reader-body-props'
 import { ReaderLyricsLiveView } from './reader-lyrics-view'
 import { useReaderLyrics } from './use-reader-lyrics'
 import { DEFAULT_BIBLE_VERSION_ID } from '../lib/constants'
@@ -544,18 +544,21 @@ export function BibleReader({
     }
   }
 
-  const [chapterVerses, setChapterVerses] = useState<ChapterVerseText | null>(null)
-  const onChapterVerses = useCallback((next: ChapterVerseText | null) => {
+  const [chapterVerses, setChapterVerses] = useState<ChapterVerseText | ChapterTextFailure | null>(null)
+  const onChapterVerses = useCallback((next: ChapterVerseText | ChapterTextFailure | null) => {
     setChapterVerses(next)
   }, [])
   const verseKey = `${appliedVersionId}:${appliedBook}.${appliedChapter}`
-  const lyricsVerses = chapterVerses?.key === verseKey ? chapterVerses : null
+  const chapterReport = chapterVerses?.key === verseKey ? chapterVerses : null
+  const chapterTextFailed = chapterReport !== null && 'failed' in chapterReport
+  const lyricsVerses = chapterReport !== null && !('failed' in chapterReport) ? chapterReport : null
   const lyrics = useReaderLyrics({
     enabled: Platform.OS !== 'web',
     versionId: appliedVersionId,
     book: appliedBook,
     chapter: appliedChapter,
     verseNumbers: lyricsVerses?.numbers ?? null,
+    textFailed: chapterTextFailed,
     selection: audioBibleSelection,
     nextChapter,
     previousChapter,

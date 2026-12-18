@@ -675,6 +675,17 @@ describe('BibleReaderNative', () => {
     expect(screen.getByText('Retry')).toBeTruthy()
   })
 
+  it('reports failed chapter text to Lyrics apart from text that is still loading', async () => {
+    const onChapterVerses = jest.fn()
+    mount({ onChapterVerses, fetchBibleContent: fetchChapters({ '1': { status: 503 } }) })
+
+    expect(await screen.findByText(REQUEST_FAILED)).toBeTruthy()
+    expect(onChapterVerses).toHaveBeenLastCalledWith({
+      key: expect.stringContaining('JHN.1'),
+      failed: true,
+    })
+  })
+
   it('hides an excluded version and does not load its chapter', async () => {
     const fetchBibleContent = jest.fn(
       fetchChapters({ '1': { status: 200, sentence: 'In the beginning' } }),

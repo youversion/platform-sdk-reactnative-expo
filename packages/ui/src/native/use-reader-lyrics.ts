@@ -24,6 +24,8 @@ type UseReaderLyricsOptions = {
   book: string
   chapter: string
   verseNumbers: readonly number[] | null
+  /** The Reader could not load this chapter's text and shows its error instead. */
+  textFailed?: boolean
   selection?: AudioBibleSelection
   nextChapter: ReaderChapterStep | null
   previousChapter: ReaderChapterStep | null
@@ -69,6 +71,7 @@ export function useReaderLyrics({
   book,
   chapter,
   verseNumbers,
+  textFailed = false,
   selection,
   nextChapter,
   previousChapter,
@@ -155,6 +158,15 @@ export function useReaderLyrics({
     controller.withdrawChapter()
     sharedPlayback()?.stopOwner(ownerId)
   }, [controller, enabled, ownerId, textWithdrawn])
+
+  // Pending text keeps the spinner; failed text cannot arrive until Retry, so return to the Reader's error.
+  useEffect(() => {
+    if (!enabled || !textFailed) {
+      return
+    }
+    controller.dismiss()
+    sharedPlayback()?.stopOwner(ownerId)
+  }, [controller, enabled, ownerId, textFailed])
 
   useEffect(() => {
     if (!enabled || !chapterReady || verseNumbers === null) {

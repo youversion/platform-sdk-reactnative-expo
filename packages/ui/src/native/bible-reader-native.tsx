@@ -148,6 +148,7 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
   )
   const currentKey = passageKey(versionId, address)
   const passage = load.passage
+  const loadError = load.error
   const isCurrent = passage !== null && passage.key === currentKey
 
   useEffect(() => {
@@ -156,7 +157,9 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
     }
     // A refused version hides the text, so Lyrics must not keep the retained passage.
     if (!isCurrent || passage === null || gate !== 'open') {
-      onChapterVerses(null)
+      // A failed load is terminal until Retry, unlike pending text; Lyrics has to give way to the error.
+      const failed = gate === 'lookupFailed' || (gate === 'open' && loadError !== null)
+      onChapterVerses(failed ? { key: currentKey, failed: true } : null)
       return
     }
     const numbers: number[] = []
@@ -170,7 +173,7 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
       blocks: passage.parsed.blocks,
       rtl: passage.parsed.rtl,
     })
-  }, [currentKey, gate, isCurrent, onChapterVerses, passage])
+  }, [currentKey, gate, isCurrent, loadError, onChapterVerses, passage])
 
   // Colours: overrides win over tokens; the mix and alpha helpers need #rrggbb.
   const background = hostColor(backgroundColor, 'backgroundColor') ?? tokens.background

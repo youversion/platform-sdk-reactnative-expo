@@ -60,7 +60,13 @@ export type BibleReaderBodyProps = {
   /** Tap on a note marker. Without it the markers still draw but do not respond. */
   onNoteIndicatorPress?: (verse: number) => void
   /** Verse text for the current chapter, used by Reader Lyrics. */
-  onChapterVerses?: (chapter: ChapterVerseText | null) => void
+  onChapterVerses?: (chapter: ChapterVerseText | ChapterTextFailure | null) => void
+}
+
+/** The chapter's text failed to load; the Reader shows its error and Retry instead. */
+export type ChapterTextFailure = {
+  key: string
+  failed: true
 }
 
 export type ChapterVerseText = {
