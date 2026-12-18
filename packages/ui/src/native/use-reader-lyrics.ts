@@ -89,7 +89,6 @@ export function useReaderLyrics({
   const chapterReady = Number.isInteger(chapterNumber) && chapterNumber >= 1
   const numbersKey = verseNumbers === null ? '' : verseNumbers.join(',')
   const loadKey = `${versionId}:${book}:${chapter}:${numbersKey}`
-  // The catalog and selection result the chapter's recordings came from, so a changed selection can be re-applied.
   const [applied, setApplied] = useState<AppliedSelection | null>(null)
 
   useEffect(() => {

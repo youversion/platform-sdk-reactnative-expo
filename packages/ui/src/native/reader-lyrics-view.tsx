@@ -620,7 +620,7 @@ function NarratorMenu({
         />
       </Popover.Trigger>
       <Popover.Content>
-        {/* Capped and scrollable, like the attribution popover, so a long catalog stays reachable in landscape. */}
+        {/* Capped so a long catalog stays reachable in landscape. */}
         <ScrollView style={styles.narratorScroll} testID="readerAudioNarratorOptions">
           {recordings.map((option) => (
             <MenuOption

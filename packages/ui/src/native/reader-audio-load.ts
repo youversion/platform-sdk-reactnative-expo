@@ -28,7 +28,6 @@ export type ReaderAudioLoad = {
   selection?: AudioBibleSelection
   preferredId?: string | null
   signal?: AbortSignal
-  /** Reports the version catalog the selection was applied to. */
   onCatalog?: (catalog: readonly AudioBible[]) => void
 }
 
