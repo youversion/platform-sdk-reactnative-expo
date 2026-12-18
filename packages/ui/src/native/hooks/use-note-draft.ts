@@ -79,6 +79,7 @@ export function useNoteDraft(options: {
   const flowRef = useRef(flow)
   const authRef = useRef(auth)
   authRef.current = auth
+  const mountedRef = useRef(true)
   const [restore, setRestore] = useState<{
     seq: number
     verses: readonly number[]
@@ -153,6 +154,13 @@ export function useNoteDraft(options: {
       account: accountFrom(after?.userInfo?.id, after?.isAuthenticated ?? false, appKey, apiHost),
     })
   }, [apiHost, appKey, nextRender, send, t])
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
   useEffect(() => {
     send({ type: 'auth-settled', gate, hasWriteNotes, account })
@@ -291,6 +299,7 @@ export function useNoteDraft(options: {
       // Only this save may alert. A late failure from a dropped draft must not
       // reuse another draft's saveError flag.
       if (
+        mountedRef.current &&
         result.flow.status === 'composing' &&
         result.flow.saveError &&
         !result.flow.saving &&

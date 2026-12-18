@@ -207,4 +207,114 @@ describe('useNoteDraft alerts', () => {
     })
     expect(Alert.alert).toHaveBeenCalledTimes(1)
   })
+
+  it('does not alert when a save fails after the composer unmounts', async () => {
+    signIn()
+    const pending = deferred<Note>()
+    create.mockReturnValueOnce(pending.promise)
+    const { result, unmount } = renderDraft()
+    startDraft(result)
+
+    let savePromise: Promise<void> = Promise.resolve()
+    act(() => {
+      savePromise = result.current.save()
+    })
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1))
+
+    unmount()
+    await act(async () => {
+      pending.reject(new Error('stale'))
+      await savePromise
+    })
+    expect(Alert.alert).toHaveBeenCalledTimes(0)
+  })
+
+  it('alerts once when getAccessToken fails', async () => {
+    signIn()
+    hookOverrides.useYVAuth = signedOutAuth({
+      isAuthenticated: true,
+      accessToken: 'token-user-1',
+      userInfo: { id: 'user-1' },
+      grantedScopes: ['read_notes', 'write_notes'],
+      getAccessToken: async () => ({ status: 'unavailable', reason: 'signed-out' }),
+    })
+    const { result } = renderDraft()
+    startDraft(result)
+
+    await act(async () => {
+      await result.current.save()
+    })
+
+    expect(create).not.toHaveBeenCalled()
+    expect(Alert.alert).toHaveBeenCalledTimes(1)
+    expect(result.current.composing).toBe(true)
+  })
+
+  it('does not alert on the first 401, then alerts once on the second', async () => {
+    const invalidateGrantedScopes = jest.fn()
+    signIn()
+    hookOverrides.useYVAuth = signedOutAuth({
+      isAuthenticated: true,
+      accessToken: 'token-user-1',
+      userInfo: { id: 'user-1' },
+      grantedScopes: ['read_notes', 'write_notes'],
+      getAccessToken: async () => ({ status: 'ok', token: 'token-user-1', userId: 'user-1' }),
+      invalidateGrantedScopes,
+    })
+    create.mockRejectedValueOnce(Object.assign(new Error('unauthorized'), { status: 401 }))
+    const { result, rerender } = renderDraft()
+    startDraft(result)
+
+    await act(async () => {
+      await result.current.save()
+    })
+    expect(invalidateGrantedScopes).toHaveBeenCalledTimes(1)
+    expect(Alert.alert).toHaveBeenCalledTimes(0)
+    expect(result.current.composing).toBe(false)
+
+    signIn()
+    hookOverrides.useYVAuth = signedOutAuth({
+      isAuthenticated: true,
+      accessToken: 'token-user-1',
+      userInfo: { id: 'user-1' },
+      grantedScopes: ['read_notes'],
+      getAccessToken: async () => ({ status: 'ok', token: 'token-user-1', userId: 'user-1' }),
+    })
+    rerender({ nonce: 1 })
+
+    signIn()
+    rerender({ nonce: 2 })
+    expect(result.current.composing).toBe(true)
+
+    create.mockRejectedValueOnce(Object.assign(new Error('unauthorized'), { status: 401 }))
+    await act(async () => {
+      await result.current.save()
+    })
+    expect(Alert.alert).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks to discard again after cancel, once under Strict Mode', () => {
+    signIn()
+    const { result } = renderDraft()
+    startDraft(result)
+
+    act(() => {
+      result.current.setText('Keep me')
+    })
+    act(() => {
+      expect(result.current.requestDismiss()).toBe(true)
+    })
+    expect(Alert.alert).toHaveBeenCalledTimes(1)
+
+    const cancel = jest.mocked(Alert.alert).mock.calls[0]?.[2]?.find((button) => button.text === 'Cancel')
+    act(() => {
+      cancel?.onPress?.()
+    })
+    expect(result.current.composing).toBe(true)
+
+    act(() => {
+      expect(result.current.requestDismiss()).toBe(true)
+    })
+    expect(Alert.alert).toHaveBeenCalledTimes(2)
+  })
 })
