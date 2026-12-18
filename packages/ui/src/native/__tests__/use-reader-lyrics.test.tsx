@@ -5,6 +5,7 @@ import type {
   UseAudioBiblesResult,
 } from '@youversion/platform-react-native-expo-core'
 import { useState } from 'react'
+import { AppState } from 'react-native'
 
 import { FakeAudioTransport } from '../../test-utils/fake-audio-transport'
 import { youVersionProviderWrapper } from '../../test-utils/youversion-provider-wrapper'
@@ -598,6 +599,35 @@ describe('useReaderLyrics — chapter navigation', () => {
     expect(result.current.lyrics.changingChapter).toBe(false)
     expect(result.current.lyrics.isPlaying).toBe(true)
     expect(transport.url).toBe('https://audio.test/3/JHN.2.mp3')
+  })
+
+  it('backgrounding during a playing chapter change lands the new chapter paused', async () => {
+    const changeHandlers: ((state: string) => void)[] = []
+    jest.spyOn(AppState, 'addEventListener').mockImplementation((_event, handler) => {
+      // SAFETY: test stub matches AppState's change listener signature.
+      changeHandlers.push(handler as (state: string) => void)
+      return { remove: jest.fn() }
+    })
+    resetBibleAudioSessionForTests()
+    setSharedBibleAudioPlayback(new BibleAudioPlayback(transport))
+    const { result } = await mount()
+    await press(() => result.current.lyrics.openLyrics())
+    const release = audio.hold('3', 'JHN.2')
+    await press(() => result.current.lyrics.nextChapter())
+    expect(result.current.lyrics.changingChapter).toBe(true)
+
+    await press(() => {
+      for (const handler of changeHandlers) {
+        handler('background')
+      }
+    })
+    release()
+    await flush()
+    jest.restoreAllMocks()
+
+    expect(result.current.lyrics.recording?.clip.url).toBe('https://audio.test/3/JHN.2.mp3')
+    expect(result.current.lyrics.isPlaying).toBe(false)
+    expect(result.current.lyrics.showsLyrics).toBe(true)
   })
 
   it('ignores a stale chapter response after rapid navigation', async () => {

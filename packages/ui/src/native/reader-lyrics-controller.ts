@@ -126,11 +126,16 @@ export class ReaderLyricsController {
   }
 
   expireSleep(): void {
+    this.cancelPlayIntent()
+    this.patch({ sleepMinutes: null, sleepUntil: null })
+  }
+
+  /** A load still in flight lands paused, so a late response cannot start audio. */
+  cancelPlayIntent(): void {
     if (this.chapterIntent !== null) {
       this.chapterIntent = { ...this.chapterIntent, shouldPlay: false }
     }
     this.pendingPlay = false
-    this.patch({ sleepMinutes: null, sleepUntil: null })
   }
 
   select(id: string, live: number | null, playing: boolean): { play: boolean; at: number } | null {

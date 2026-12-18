@@ -4,6 +4,7 @@ import {
   type AudioBible,
 } from '@youversion/platform-react-native-expo-core'
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
+import { AppState } from 'react-native'
 
 import type { TimedVerse } from './bible-audio-clip'
 import type { BibleAudioPlayback } from './bible-audio-playback'
@@ -119,6 +120,18 @@ export function useReaderLyrics({
       changeRef.current({ book: next.bookId, chapter: next.chapterId })
     })
   }, [book, controller, ownerId, versionId])
+
+  // Backgrounding stops playback, but a chapter still loading would start it again when it lands.
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'background') {
+        controller.cancelPlayIntent()
+      }
+    })
+    return () => {
+      subscription.remove()
+    }
+  }, [controller])
 
   // The Reader clears its verses as soon as the location changes; leave the old chapter now, not when they return.
   useEffect(() => {
