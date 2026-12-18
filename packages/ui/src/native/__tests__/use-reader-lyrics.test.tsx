@@ -667,14 +667,22 @@ describe('useReaderLyrics — chapter navigation', () => {
     expect(result.current.lyrics.changingChapter).toBe(true)
 
     const card = { url: 'https://audio.test/card.mp3', startSeconds: 0, endSeconds: 10 }
-    await press(() => getSharedBibleAudioPlayback().toggle(card, 'card-1', 'card-1'))
-    expect(getSharedBibleAudioPlayback().getSnapshot()).toMatchObject({ status: 'playing', ownerId: 'card-1' })
+    await press(() =>
+      getSharedBibleAudioPlayback().toggle(card, 'card-1', 'card-1', undefined, undefined),
+    )
+    expect(getSharedBibleAudioPlayback().getSnapshot()).toMatchObject({
+      status: 'playing',
+      ownerId: 'card-1',
+    })
 
     release()
     await flush()
     expect(result.current.lyrics.recording?.clip.url).toBe('https://audio.test/3/JHN.2.mp3')
     expect(result.current.lyrics.isPlaying).toBe(false)
-    expect(getSharedBibleAudioPlayback().getSnapshot()).toMatchObject({ status: 'playing', ownerId: 'card-1' })
+    expect(getSharedBibleAudioPlayback().getSnapshot()).toMatchObject({
+      status: 'playing',
+      ownerId: 'card-1',
+    })
     expect(transport.url).toBe('https://audio.test/card.mp3')
   })
 
