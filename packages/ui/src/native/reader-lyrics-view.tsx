@@ -620,14 +620,17 @@ function NarratorMenu({
         />
       </Popover.Trigger>
       <Popover.Content>
-        {recordings.map((option) => (
-          <MenuOption
-            key={option.id}
-            label={narratorTitle(option, t)}
-            selected={option.id === currentId}
-            onPress={() => onSelect(option.id)}
-          />
-        ))}
+        {/* Capped and scrollable, like the attribution popover, so a long catalog stays reachable in landscape. */}
+        <ScrollView style={styles.narratorScroll} testID="readerAudioNarratorOptions">
+          {recordings.map((option) => (
+            <MenuOption
+              key={option.id}
+              label={narratorTitle(option, t)}
+              selected={option.id === currentId}
+              onPress={() => onSelect(option.id)}
+            />
+          ))}
+        </ScrollView>
       </Popover.Content>
     </Popover>
   )
@@ -944,6 +947,7 @@ const styles = StyleSheet.create({
   attributionText: { flexShrink: 1, textAlign: 'center' },
   attributionPopover: { maxWidth: 340 },
   attributionScroll: { maxHeight: 240 },
+  narratorScroll: { maxHeight: 240 },
   attributionCopyright: { marginTop: 8 },
   chapterLoading: { flex: 1, paddingVertical: 8, alignSelf: 'center' },
   transport: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 20 },
