@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react-native'
+import { StyleSheet } from 'react-native'
 
 import { youVersionProviderWrapper } from '../../test-utils/youversion-provider-wrapper'
 import { UNTITLED_SERIF_FONT } from '../../lib/reader-fonts'
@@ -122,6 +123,52 @@ describe('ReaderLyricsView — scrubber accessibility', () => {
     expect(onSeek).toHaveBeenLastCalledWith(20)
     fireEvent(scrubber, 'accessibilityAction', { nativeEvent: { actionName: 'decrement' } })
     expect(onSeek).toHaveBeenLastCalledWith(0)
+  })
+})
+
+describe('ReaderLyricsView — scrubber drag', () => {
+  // The hit area is 216 wide: a 200pt track plus half a 16pt thumb at each end.
+  const touch = (locationX: number) => ({ nativeEvent: { locationX } })
+
+  function layOut() {
+    const scrubber = screen.getByTestId('readerAudioPosition')
+    fireEvent(scrubber, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 216, height: 36 } } })
+    return scrubber
+  }
+
+  it('seeks to a tapped point', () => {
+    const onSeek = jest.fn()
+    show({ position: 5, onSeek })
+    const scrubber = layOut()
+
+    fireEvent(scrubber, 'responderGrant', touch(158))
+    fireEvent(scrubber, 'responderRelease', touch(158))
+
+    expect(onSeek).toHaveBeenCalledTimes(1)
+    expect(onSeek).toHaveBeenCalledWith(15)
+  })
+
+  it('moves the thumb and clocks while dragging, then seeks once on release', () => {
+    const onSeek = jest.fn()
+    show({ position: 5, onSeek })
+    const scrubber = layOut()
+    expect(StyleSheet.flatten(screen.getByTestId('readerAudioScrubThumb').props.style)).toMatchObject({
+      start: '25%',
+    })
+
+    fireEvent(scrubber, 'responderGrant', touch(108))
+    fireEvent(scrubber, 'responderMove', touch(158))
+    expect(onSeek).not.toHaveBeenCalled()
+    expect(StyleSheet.flatten(screen.getByTestId('readerAudioScrubThumb').props.style)).toMatchObject({
+      start: '75%',
+    })
+    expect(screen.getByText('0:15')).toBeTruthy()
+    expect(scrubber.props.accessibilityValue).toEqual({ min: 0, max: 20, now: 15 })
+
+    fireEvent(scrubber, 'responderMove', touch(500))
+    fireEvent(scrubber, 'responderRelease', touch(500))
+    expect(onSeek).toHaveBeenCalledTimes(1)
+    expect(onSeek).toHaveBeenCalledWith(20)
   })
 })
 

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import {
   AccessibilityInfo,
   ActivityIndicator,
+  I18nManager,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -24,6 +25,7 @@ import {
   READER_LYRICS_DRAWER_RADIUS,
   READER_LYRICS_DRAWER_SHADOW,
   READER_LYRICS_DRAWER_TAB_GAP,
+  READER_LYRICS_SCRUB_THUMB_SHADOW,
 } from '../theme/reader-lyrics-drawer'
 import { sansFace } from '../theme/fonts'
 import type { TimedVerse } from './bible-audio-clip'
@@ -675,6 +677,8 @@ function Attribution({
 }
 
 const SCRUB_STEP_SECONDS = 15
+/** The web drawer's thumb: 16pt, its center inset half a thumb from each end of the track. */
+const SCRUB_THUMB = 16
 const SCRUB_ACTIONS = [{ name: 'increment' }, { name: 'decrement' }] as const
 
 function Scrubber({
@@ -698,13 +702,30 @@ function Scrubber({
 }): ReactNode {
   const tokens = useTokens()
   const { t } = useSdkTranslation()
-  const width = useRef(1)
+  const trackWidth = useRef(1)
+  // Swift's scrubPosition: the thumb and clocks follow the finger, and the seek waits for release.
+  const [scrubbed, setScrubbed] = useState<number | null>(null)
+  const scrubbedRef = useRef<number | null>(null)
   const duration = Math.max(end - start, 0)
-  const elapsed = Math.min(Math.max(position - start, 0), duration)
+  const elapsed = Math.min(Math.max((scrubbed ?? position) - start, 0), duration)
   const fraction = duration === 0 ? 0 : elapsed / duration
-  const seekAt = (event: GestureResponderEvent) => {
-    const next = start + (event.nativeEvent.locationX / width.current) * duration
-    onSeek(next)
+  const elapsedAt = (event: GestureResponderEvent) => {
+    const x = event.nativeEvent.locationX - SCRUB_THUMB / 2
+    const along = Math.min(Math.max(x / trackWidth.current, 0), 1)
+    return (I18nManager.isRTL ? 1 - along : along) * duration
+  }
+  const follow = (event: GestureResponderEvent) => {
+    const next = start + elapsedAt(event)
+    scrubbedRef.current = next
+    setScrubbed(next)
+  }
+  const release = () => {
+    const target = scrubbedRef.current
+    scrubbedRef.current = null
+    setScrubbed(null)
+    if (target !== null) {
+      onSeek(target)
+    }
   }
   return (
     <View style={styles.scrubRow}>
@@ -713,8 +734,9 @@ function Scrubber({
         {timestamp(elapsed)}
       </Text>
       <View style={styles.scrubSpacer} />
-      <Pressable
+      <View
         testID="readerAudioPosition"
+        accessible
         accessibilityRole="adjustable"
         accessibilityLabel={t('audio.progress')}
         accessibilityValue={{ min: 0, max: Math.round(duration), now: Math.round(elapsed) }}
@@ -724,15 +746,28 @@ function Scrubber({
           onSeek(start + Math.min(Math.max(elapsed + step, 0), duration))
         }}
         onLayout={(event: LayoutChangeEvent) => {
-          width.current = Math.max(event.nativeEvent.layout.width, 1)
+          trackWidth.current = Math.max(event.nativeEvent.layout.width - SCRUB_THUMB, 1)
         }}
-        onPress={seekAt}
+        onStartShouldSetResponder={() => duration > 0}
+        onMoveShouldSetResponder={() => duration > 0}
+        onResponderTerminationRequest={() => false}
+        onResponderGrant={follow}
+        onResponderMove={follow}
+        onResponderRelease={release}
+        onResponderTerminate={release}
         style={styles.scrubHit}
       >
-        <View style={[styles.track, { backgroundColor: track }]}>
-          <View style={[styles.played, { backgroundColor: color, width: `${fraction * 100}%` }]} />
+        {/* Children ignore touches so locationX is always measured from the hit area. */}
+        <View pointerEvents="none" style={styles.scrubTrack}>
+          <View style={[styles.track, { backgroundColor: track }]}>
+            <View style={[styles.played, { backgroundColor: color, width: `${fraction * 100}%` }]} />
+          </View>
+          <View
+            testID="readerAudioScrubThumb"
+            style={[styles.thumb, { backgroundColor: color, start: `${fraction * 100}%` }]}
+          />
         </View>
-      </Pressable>
+      </View>
       <View style={styles.scrubSpacer} />
       <Text style={{ ...styles.time, ...labelStyle(color), ...sansFace(tokens.fontFamily.sans, 500) }}>
         {`−${timestamp(duration - elapsed)}`}
@@ -980,9 +1015,18 @@ const styles = StyleSheet.create({
   },
   scrubRow: { flexDirection: 'row', alignItems: 'center' },
   scrubSpacer: { width: 8 },
-  scrubHit: { flex: 1, height: 28, justifyContent: 'center' },
+  scrubHit: { flex: 1, height: 36, justifyContent: 'center', paddingHorizontal: SCRUB_THUMB / 2 },
+  scrubTrack: { justifyContent: 'center' },
   track: { height: 4, borderRadius: 20, overflow: 'hidden' },
   played: { height: 4, borderRadius: 20 },
+  thumb: {
+    position: 'absolute',
+    width: SCRUB_THUMB,
+    height: SCRUB_THUMB,
+    borderRadius: SCRUB_THUMB / 2,
+    marginStart: -SCRUB_THUMB / 2,
+    ...READER_LYRICS_SCRUB_THUMB_SHADOW,
+  },
   time: { fontVariant: ['tabular-nums'], minWidth: 32 },
   disabled: { opacity: 0.35 },
 })
