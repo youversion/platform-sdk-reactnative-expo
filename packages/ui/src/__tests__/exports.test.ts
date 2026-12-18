@@ -2,7 +2,7 @@
  * Guards the public API surface of the UI package, the way
  * `packages/core/src/highlights/__tests__/exports.test.ts` guards core's. The
  * nine components plus `BibleReaderNavigation`, `createBibleReaderNavigation`,
- * `useSignOutGuard`, `getTokens`, and `useTokens` are the supported surface;
+ * `useChapterNotes`, `useSignOutGuard`, `getTokens`, and `useTokens` are the supported surface;
  * the sheets the SDK wires for itself stay off the package namespace,
  * so a consumer cannot couple to them and an accidental re-export from
  * `index.ts` reds the suite.
@@ -60,6 +60,7 @@ describe('package exports', () => {
     expect(ui.YouVersionProvider).toEqual(expect.any(Function))
     expect(ui.BibleReaderNavigation).toEqual(expect.any(Function))
     expect(ui.createBibleReaderNavigation).toEqual(expect.any(Function))
+    expect(ui.useChapterNotes).toEqual(expect.any(Function))
     expect(ui.useSignOutGuard).toEqual(expect.any(Function))
     expect(ui.getTokens).toEqual(expect.any(Function))
     expect(ui.useTokens).toEqual(expect.any(Function))
@@ -165,6 +166,7 @@ describe('package exports', () => {
         'BibleReaderNavigation',
         'createBibleReaderNavigation',
         'getTokens',
+        'useChapterNotes',
         'useSignOutGuard',
         'useTokens',
       ].sort(),

@@ -483,8 +483,8 @@ export function BibleReader({
     }),
     [appliedVersionId, appliedBook, appliedChapter],
   )
-  const chapterNotes = useChapterNotes({
-    scope: currentScope,
+  const { notes: chapterNotes } = useChapterNotes({
+    ...currentScope,
     enabled: Platform.OS !== 'web' && auth !== null,
   })
   const {
@@ -1045,8 +1045,7 @@ export function BibleReader({
 
   // Save's badge: saved notes on any selected verse, each counted once.
   const selectionNoteCount = useMemo(
-    () =>
-      countNotesOnVerses(visibleChapterNotes, currentScope, verseSelection?.verses ?? []),
+    () => countNotesOnVerses(visibleChapterNotes, currentScope, verseSelection?.verses ?? []),
     [visibleChapterNotes, currentScope, verseSelection],
   )
 

@@ -323,7 +323,12 @@ Clearing the selection also closes the verse action sheet. Clears arrive on `onV
   versionId={3034}
   verseIndicatorStyle={({ passageId }) =>
     bookmarked.has(passageId)
-      ? { backgroundColor: '#9ebce1', foregroundColor: '#636161', inlinePadding: true, accessibilityLabel: 'Bookmarked' }
+      ? {
+          backgroundColor: '#9ebce1',
+          foregroundColor: '#636161',
+          inlinePadding: true,
+          accessibilityLabel: 'Bookmarked',
+        }
       : null
   }
   onVerseIndicatorPress={({ passageId }) => openBookmark(passageId)}
@@ -343,6 +348,35 @@ To mark the signed-in user's notes instead, pass `onNoteIndicatorPress`. `BibleT
 ```
 
 `useNotes` writes raise `onNotesChanged`. The markers and `useHighlights` both reload on it, so a colored note repaints its highlight. Each change carries the note's `passage`. Pass the note's passage to `delete(accessToken, noteId, passage)` as well; without it, `useHighlights` refreshes every verse in the chapter, not only the note's verses.
+
+#### Chapter notes in a custom reader
+
+Under `YouVersionProvider`, call `useChapterNotes` without mounting `BibleReader`. This example shows John 3 in the version your app selects:
+
+```tsx
+import { ActivityIndicator, Button, Text, View } from 'react-native'
+import { useChapterNotes } from '@youversion/platform-react-native-expo-ui'
+
+function JohnThreeNotes({ versionId }: { versionId: number }) {
+  const { notes, loading, error, refresh } = useChapterNotes({
+    versionId,
+    book: 'JHN',
+    chapter: '3',
+  })
+  return (
+    <View>
+      {loading && <ActivityIndicator />}
+      {error && <Text>Could not load notes.</Text>}
+      {notes.map((note) => (
+        <Text key={note.id}>{note.content}</Text>
+      ))}
+      <Button title="Refresh" disabled={loading} onPress={() => void refresh()} />
+    </View>
+  )
+}
+```
+
+The hook returns an empty list while signed out, without `read_notes`, or with `enabled: false`. It loads pages automatically and refreshes after successful `useNotes` writes and when the app becomes active. A refresh keeps the last good list through temporary errors. Changing the chapter, version, or account clears the list immediately, as does losing read access. The UI package also exports `UseChapterNotesOptions` and `UseChapterNotesResult`.
 
 #### Custom picker flows
 

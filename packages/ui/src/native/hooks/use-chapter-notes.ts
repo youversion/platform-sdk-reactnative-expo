@@ -13,9 +13,17 @@ import { AppState } from 'react-native'
 import { noteTouchesChapter, type NoteChapterScope } from '../../lib/note-passages'
 
 const PAGE_SIZE = 99
-const MAX_PAGES = 50
 
-type Loaded = { key: string; notes: readonly Note[] }
+export type UseChapterNotesOptions = NoteChapterScope & { enabled?: boolean }
+
+export type UseChapterNotesResult = {
+  notes: readonly Note[]
+  loading: boolean
+  error: Error | null
+  refresh: () => Promise<void>
+}
+
+type Snapshot = Omit<UseChapterNotesResult, 'refresh'> & { key: string }
 
 const EMPTY: readonly Note[] = []
 
@@ -23,11 +31,8 @@ const EMPTY: readonly Note[] = []
  * Every saved note touching the chapter. A refresh keeps the last good list; a new
  * chapter, version, or account starts empty, and lost read access clears it.
  */
-export function useChapterNotes(options: {
-  scope: NoteChapterScope
-  enabled: boolean
-}): readonly Note[] {
-  const { scope, enabled } = options
+export function useChapterNotes(options: UseChapterNotesOptions): UseChapterNotesResult {
+  const { versionId, book, chapter, enabled = true } = options
   const auth = useYVAuthOptional()
   const { appKey, apiHost } = useYouVersion()
   const notesApi = useNotes()
@@ -38,33 +43,44 @@ export function useChapterNotes(options: {
 
   const userId = auth?.isAuthenticated === true ? (auth.userInfo?.id ?? null) : null
   const canRead = enabled && userId !== null && auth?.grantedScopes?.includes('read_notes') === true
-  const { versionId, book, chapter } = scope
   const key = canRead ? `${userId}|${appKey}|${apiHost}|${versionId}|${book}|${chapter}` : null
 
-  const [loaded, setLoaded] = useState<Loaded | null>(null)
+  const [loaded, setLoaded] = useState<Snapshot | null>(null)
   const keyRef = useRef(key)
   keyRef.current = key
   const seqRef = useRef(0)
 
-  const load = useCallback(async () => {
-    const requestKey = keyRef.current
+  const refresh = useCallback(async () => {
+    if (key === null || keyRef.current !== key) {
+      return
+    }
     seqRef.current += 1
     const seq = seqRef.current
-    if (requestKey === null || userId === null) {
-      return
-    }
-    const current = (): boolean => seqRef.current === seq && keyRef.current === requestKey
-    const token = await authRef.current?.getAccessToken()
-    if (!current() || token === undefined || token.status !== 'ok' || token.userId !== userId) {
-      return
-    }
+    const current = (): boolean => seqRef.current === seq && keyRef.current === key
+    setLoaded((prev) => ({
+      key,
+      notes: prev?.key === key ? prev.notes : EMPTY,
+      loading: true,
+      error: null,
+    }))
     const target = { versionId, book, chapter }
     const seen = new Set<string>()
     const notes: Note[] = []
     try {
+      const token = await authRef.current?.getAccessToken()
+      if (!current()) {
+        return
+      }
+      if (token?.status === 'unavailable' && token.reason === 'refresh-failed') {
+        throw new Error('Could not refresh the access token')
+      }
+      if (token?.status !== 'ok' || token.userId !== userId) {
+        setLoaded({ key, notes: EMPTY, loading: false, error: null })
+        return
+      }
       let pageToken: string | undefined
       const tokens = new Set<string>()
-      for (let page = 0; page < MAX_PAGES; page += 1) {
+      do {
         const query: GetNotesOptions = {
           version_id: versionId,
           passage_id: `${book}.${chapter}`,
@@ -72,6 +88,7 @@ export function useChapterNotes(options: {
         }
         if (pageToken !== undefined) {
           query.page_token = pageToken
+          tokens.add(pageToken)
         }
         const result = await notesApiRef.current.list(token.token, query)
         if (!current()) {
@@ -83,46 +100,51 @@ export function useChapterNotes(options: {
             notes.push(note)
           }
         }
-        const next = result.next_page_token
-        if (next == null || next.length === 0 || tokens.has(next)) {
-          break
-        }
-        tokens.add(next)
-        pageToken = next
-      }
+        pageToken = result.next_page_token ?? undefined
+      } while (pageToken !== undefined && pageToken.length > 0 && !tokens.has(pageToken))
+      setLoaded({ key, notes, loading: false, error: null })
     } catch (error) {
-      const status = getHttpStatus(error)
-      if (current() && (status === 401 || status === 403)) {
-        setLoaded({ key: requestKey, notes: EMPTY })
+      if (!current()) {
+        return
       }
-      return
+      const status = getHttpStatus(error)
+      setLoaded((prev) => ({
+        key,
+        notes: status === 401 || status === 403 ? EMPTY : (prev?.notes ?? EMPTY),
+        loading: false,
+        error: error instanceof Error ? error : new Error(String(error)),
+      }))
     }
-    setLoaded({ key: requestKey, notes })
-  }, [userId, versionId, book, chapter])
-
-  useEffect(() => {
-    // Dropped on leaving, so returning cannot flash a stale list.
-    setLoaded((current) => (current === null || current.key === key ? current : null))
-    void load()
-  }, [key, load])
+  }, [key, userId, versionId, book, chapter])
 
   useEffect(() => {
     if (key === null) {
+      setLoaded(null)
       return
     }
+    keyRef.current = key
+    void refresh()
     const stop = onNotesChanged(() => {
-      void load()
+      void refresh()
     })
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
-        void load()
+        void refresh()
       }
     })
     return () => {
+      keyRef.current = null
+      seqRef.current += 1
       stop()
       subscription.remove()
     }
-  }, [key, load])
+  }, [key, refresh])
 
-  return loaded !== null && loaded.key === key ? loaded.notes : EMPTY
+  const snapshot = loaded?.key === key ? loaded : null
+  return {
+    notes: snapshot?.notes ?? EMPTY,
+    loading: snapshot?.loading ?? key !== null,
+    error: snapshot?.error ?? null,
+    refresh,
+  }
 }
