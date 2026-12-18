@@ -53,7 +53,6 @@ export class FakeAudioTransport implements AudioTransport {
   async seek(seconds: number): Promise<void> {
     this.seekCalls += 1
     this.positionSeconds = seconds
-    this.listener?.onProgress(seconds)
   }
 
   setRate(rate: number): void {

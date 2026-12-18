@@ -253,8 +253,8 @@ export function createExpoAudioTransport(): AudioTransport {
       supersedePendingLoad()
       releasePlayer()
     },
+    // No progress report here: the caller already knows the target, and a report on a paused player reads as a resume.
     async seek(seconds) {
-      const epoch = loadEpoch
       const target = player
       const token = ++seekToken
       seekingPlayer = target
@@ -266,11 +266,6 @@ export function createExpoAudioTransport(): AudioTransport {
           seekingPlayer = null
         }
       }
-      // A load, unload, or newer seek during the await owns the position now.
-      if (epoch !== loadEpoch || player !== target || token !== seekToken) {
-        return
-      }
-      notifyProgress(seconds)
     },
     setRate(rate) {
       if (player === null) {

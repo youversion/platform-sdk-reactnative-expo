@@ -234,13 +234,7 @@ describe('createExpoAudioTransport', () => {
     const captured = capturePlayer({ isLoaded: true })
     const transport = createExpoAudioTransport()
     await transport.load('https://example.test/chapter.mp3', 0, 30)
-    const progress: number[] = []
-    transport.subscribe({
-      onProgress: (seconds) => progress.push(seconds),
-      onPaused: () => {},
-      onEnded: () => {},
-      onFailed: () => {},
-    })
+    const progress = hearProgress(transport)
     let finishSeek: () => void = () => {}
     captured.seekTo.mockImplementationOnce(
       () =>
@@ -255,35 +249,54 @@ describe('createExpoAudioTransport', () => {
     await pendingSeek
     captured.emit(status({ isLoaded: true, playing: true, currentTime: 12.05 }))
 
-    expect(progress).toEqual([12, 12.05])
+    expect(progress).toEqual([12.05])
   })
 
-  it('reports only the newest of overlapping seeks', async () => {
+  it('keeps ignoring old positions until the newest of overlapping seeks lands', async () => {
     const captured = capturePlayer({ isLoaded: true })
     const transport = createExpoAudioTransport()
     await transport.load('https://example.test/chapter.mp3', 0, 30)
-    const progress: number[] = []
-    transport.subscribe({
-      onProgress: (seconds) => progress.push(seconds),
-      onPaused: () => {},
-      onEnded: () => {},
-      onFailed: () => {},
-    })
-    let finishFirst: () => void = () => {}
-    captured.seekTo.mockImplementationOnce(
-      () =>
-        new Promise<void>((resolve) => {
-          finishFirst = resolve
-        }),
-    )
+    const progress = hearProgress(transport)
+    const finishers: (() => void)[] = []
+    const held = () =>
+      new Promise<void>((resolve) => {
+        finishers.push(resolve)
+      })
+    captured.seekTo.mockImplementationOnce(held).mockImplementationOnce(held)
 
     const first = transport.seek(12)
     const second = transport.seek(18)
-    await second
-    finishFirst()
+    finishers[0]?.()
     await first
+    captured.emit(status({ isLoaded: true, playing: true, currentTime: 12.05 }))
+    finishers[1]?.()
+    await second
+    captured.emit(status({ isLoaded: true, playing: true, currentTime: 18.05 }))
 
-    expect(progress).toEqual([18])
+    expect(progress).toEqual([18.05])
+  })
+
+  it('stays paused when a seek follows a pause from the player', async () => {
+    const captured = capturePlayer({ isLoaded: true })
+    const transport = createExpoAudioTransport()
+    const playback = new BibleAudioPlayback(transport)
+    playback.playOwned(
+      { url: 'https://example.test/chapter.mp3', startSeconds: 0, endSeconds: 10 },
+      'reader',
+      'reader',
+      null,
+      1,
+    )
+    await flush()
+    await flush()
+    captured.emit(status({ isLoaded: true, playing: true, currentTime: 3 }))
+    captured.emit(status({ isLoaded: true, playing: false, currentTime: 3 }))
+    expect(playback.getSnapshot().status).toBe('paused')
+
+    playback.seekOwned('reader', 7)
+    await flush()
+
+    expect(playback.getSnapshot()).toMatchObject({ status: 'paused', progress: 0.7 })
   })
 
   it('drops a seek that finishes after the next clip loads', async () => {
@@ -463,6 +476,17 @@ function hear(transport: AudioTransport): HeardPlayback {
     },
   })
   return heard
+}
+
+function hearProgress(transport: AudioTransport): number[] {
+  const progress: number[] = []
+  transport.subscribe({
+    onProgress: (seconds) => progress.push(seconds),
+    onPaused: () => {},
+    onEnded: () => {},
+    onFailed: () => {},
+  })
+  return progress
 }
 
 async function flush(): Promise<void> {
