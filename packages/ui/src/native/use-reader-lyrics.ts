@@ -101,6 +101,11 @@ export function useReaderLyrics({
       if (playback === null) {
         return
       }
+      // The latest Play wins: a BibleCard started during a chapter load keeps the player, and the chapter lands paused.
+      const current = playback.getSnapshot()
+      if (current.status === 'playing' && current.ownerId !== ownerId) {
+        controller.cancelPlayIntent()
+      }
       const interrupted = playback.takeInterruptedPosition(ownerId)
       if (interrupted !== null) {
         controller.noteIdle(interrupted)
