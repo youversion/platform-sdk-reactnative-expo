@@ -1,5 +1,16 @@
 # @youversion/platform-react-native-expo-ui
 
+## 2.8.0
+
+### Minor Changes
+
+- b038349: Expose `useChapterNotes` so custom readers can load and refresh the signed-in user's notes for a chapter without mounting `BibleReader`.
+
+### Patch Changes
+
+- 08b22b1: Sync localization from platform-localization (702c6eb): update 3 keys in en.
+  - @youversion/platform-react-native-expo-core@2.8.0
+
 ## 2.7.0
 
 ### Minor Changes

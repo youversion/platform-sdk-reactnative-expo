@@ -10,6 +10,16 @@ it affected.
 Generated from the per-package changelogs by `scripts/build-root-changelog.mjs`. Edit those,
 or the changeset, rather than this file.
 
+## 2.8.0
+
+### Minor Changes
+
+- _(@youversion/platform-react-native-expo-ui)_ b038349: Expose `useChapterNotes` so custom readers can load and refresh the signed-in user's notes for a chapter without mounting `BibleReader`.
+
+### Patch Changes
+
+- _(@youversion/platform-react-native-expo-ui)_ 08b22b1: Sync localization from platform-localization (702c6eb): update 3 keys in en.
+
 ## 2.7.0
 
 ### Minor Changes
