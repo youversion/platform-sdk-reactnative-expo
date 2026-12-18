@@ -289,6 +289,28 @@ describe('BibleAudioPlayback', () => {
     expect(playback.getSnapshot()).toEqual({ status: 'idle' })
   })
 
+  it('ends playback when a resume fails after a later seek succeeds', async () => {
+    const transport = new FakeAudioTransport()
+    const playback = new BibleAudioPlayback(transport)
+    playback.playOwned(clip, 'reader', 'reader', null, 1)
+    await flush()
+    await flush()
+    playback.pauseOwned('reader')
+    let rejectPlay: () => void = () => {}
+    transport.play = () =>
+      new Promise<void>((_, reject) => {
+        rejectPlay = () => reject(new Error('audio session refused'))
+      })
+
+    playback.playOwned(clip, 'reader', 'reader', null, 1)
+    playback.seekOwned('reader', 7)
+    await flush()
+    rejectPlay()
+    await flush()
+
+    expect(playback.getSnapshot()).toEqual({ status: 'idle' })
+  })
+
   it('ends playback when a seek on a ready clip fails', async () => {
     const transport = new FakeAudioTransport()
     const playback = new BibleAudioPlayback(transport)

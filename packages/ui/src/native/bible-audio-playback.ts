@@ -12,7 +12,8 @@ export class BibleAudioPlayback {
   private readonly listeners = new Set<() => void>()
   private current: PlaybackSnapshot = { status: 'idle' }
   private generation = 0
-  private actionSeq = 0
+  // Per kind, so a later seek cannot hide a failed resume; a pause or new generation supersedes both.
+  private actionSeq = { play: 0, seek: 0 }
   private activeOwnerId: string | null = null
   private activeScopeId: string | null = null
   private isPlaybackRequested = false
@@ -190,7 +191,7 @@ export class BibleAudioPlayback {
     if (at === null && sameOwner && loaded) {
       this.hasStarted = true
       this.publish()
-      this.guardAction(this.transport.play())
+      this.guardAction('play', this.transport.play())
       return
     }
     const start = at ?? clip.startSeconds
@@ -221,16 +222,16 @@ export class BibleAudioPlayback {
       this.pendingSeekSeconds = seconds
       return
     }
-    this.guardAction(this.transport.seek(seconds))
+    this.guardAction('seek', this.transport.seek(seconds))
   }
 
   /** Quick paths skip preparePlayback, so their native failures end playback here unless a newer request superseded them. */
-  private guardAction(task: Promise<void>): void {
-    this.actionSeq += 1
-    const seq = this.actionSeq
+  private guardAction(kind: 'play' | 'seek', task: Promise<void>): void {
+    this.actionSeq[kind] += 1
+    const seq = this.actionSeq[kind]
     const generation = this.generation
     task.catch(() => {
-      if (seq === this.actionSeq && generation === this.generation) {
+      if (seq === this.actionSeq[kind] && generation === this.generation) {
         this.failPlayback()
       }
     })
@@ -339,7 +340,8 @@ export class BibleAudioPlayback {
     }
     this.isPlaybackRequested = false
     // A pause supersedes a resume or seek still in flight.
-    this.actionSeq += 1
+    this.actionSeq.play += 1
+    this.actionSeq.seek += 1
     if (pauseTransport) {
       void this.transport.pause()
     }
