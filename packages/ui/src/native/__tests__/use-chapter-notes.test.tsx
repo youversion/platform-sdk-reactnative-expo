@@ -1,5 +1,6 @@
 import {
   useNotes,
+  type AccessTokenResult,
   type GetNotesOptions,
   type HookOverrides,
   type Note,
@@ -51,13 +52,19 @@ const hookOverrides: HookOverrides = {
 const wrapper = youVersionProviderWrapper('light', undefined, hookOverrides)
 
 function signIn(userId = 'user-1', scopes: string[] = ['read_notes', 'write_notes']) {
+  const getAccessToken = jest.fn<Promise<AccessTokenResult>, []>().mockResolvedValue({
+    status: 'ok',
+    token: `token-${userId}`,
+    userId,
+  })
   hookOverrides.useYVAuth = signedOutAuth({
     isAuthenticated: true,
     accessToken: `token-${userId}`,
     userInfo: { id: userId },
     grantedScopes: scopes,
-    getAccessToken: async () => ({ status: 'ok', token: `token-${userId}`, userId }),
+    getAccessToken,
   })
+  return getAccessToken
 }
 
 function page(data: Note[], next: string | null = null): NotePage {
@@ -94,6 +101,44 @@ describe('useChapterNotes', () => {
     const { result } = renderNotes()
     await act(async () => undefined)
     expect(list).not.toHaveBeenCalled()
+    expect(result.current).toMatchObject({ notes: [], loading: false, error: null })
+  })
+
+  it('ignores a retained refresh after unmount', async () => {
+    const getAccessToken = signIn()
+    list.mockResolvedValue(page([]))
+    const { result, unmount } = renderNotes()
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    const { refresh } = result.current
+    unmount()
+    await refresh()
+    expect(list).toHaveBeenCalledTimes(1)
+    expect(getAccessToken).toHaveBeenCalledTimes(1)
+  })
+
+  it('retains notes when the access token temporarily fails to refresh', async () => {
+    const getAccessToken = signIn()
+    list.mockResolvedValueOnce(page([note('a', 'JHN.3.16')]))
+    const { result } = renderNotes()
+    await waitFor(() => expect(ids(result.current)).toEqual(['a']))
+    getAccessToken.mockResolvedValueOnce({ status: 'unavailable', reason: 'refresh-failed' })
+    await act(async () => result.current.refresh())
+    expect(list).toHaveBeenCalledTimes(1)
+    expect(ids(result.current)).toEqual(['a'])
+    expect(result.current).toMatchObject({ loading: false, error: expect.any(Error) })
+  })
+
+  it.each([
+    { status: 'unavailable', reason: 'signed-out' },
+    { status: 'ok', token: 'another-token', userId: 'user-2' },
+  ] as const)('clears notes without fetching when token lookup returns %j', async (token) => {
+    const getAccessToken = signIn()
+    list.mockResolvedValueOnce(page([note('a', 'JHN.3.16')]))
+    const { result } = renderNotes()
+    await waitFor(() => expect(ids(result.current)).toEqual(['a']))
+    getAccessToken.mockResolvedValueOnce(token)
+    await act(async () => result.current.refresh())
+    expect(list).toHaveBeenCalledTimes(1)
     expect(result.current).toMatchObject({ notes: [], loading: false, error: null })
   })
 
@@ -187,6 +232,24 @@ describe('useChapterNotes', () => {
       await edit()
     })
     await waitFor(() => expect(ids(result.current)).toEqual(['a', 'b']))
+  })
+
+  it('ignores an earlier refusal after a write reloads the same chapter', async () => {
+    signIn()
+    const stale = deferred<NotePage>()
+    list.mockReturnValueOnce(stale.promise).mockResolvedValueOnce(page([note('new', 'JHN.3.16')]))
+    const { result, edit } = renderNotes()
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(1))
+    await act(async () => {
+      await edit()
+    })
+    await waitFor(() => expect(ids(result.current)).toEqual(['new']))
+    await act(async () => {
+      stale.reject(Object.assign(new Error('Forbidden'), { status: 403 }))
+      await stale.promise.catch(() => undefined)
+    })
+    expect(ids(result.current)).toEqual(['new'])
+    expect(result.current).toMatchObject({ loading: false, error: null })
   })
 
   it('drops a superseded answer from an earlier chapter', async () => {

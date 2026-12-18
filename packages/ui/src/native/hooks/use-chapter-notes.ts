@@ -122,6 +122,7 @@ export function useChapterNotes(options: UseChapterNotesOptions): UseChapterNote
       setLoaded(null)
       return
     }
+    keyRef.current = key
     void refresh()
     const stop = onNotesChanged(() => {
       void refresh()
@@ -132,6 +133,7 @@ export function useChapterNotes(options: UseChapterNotesOptions): UseChapterNote
       }
     })
     return () => {
+      keyRef.current = null
       seqRef.current += 1
       stop()
       subscription.remove()
