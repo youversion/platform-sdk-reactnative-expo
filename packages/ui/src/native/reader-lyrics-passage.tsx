@@ -117,7 +117,11 @@ export function ReaderLyricsPassage({
   const commit = useCallback((ready: LyricFrame) => {
     const previous = displayedRef.current
     if (previous !== null && previous.key === ready.key && previous.fontSize === ready.fontSize) {
-      if (previous.scrolling === ready.scrolling && previous.height === ready.height) {
+      if (
+        previous.scrolling === ready.scrolling &&
+        previous.height === ready.height &&
+        previous.blocks === ready.blocks
+      ) {
         return
       }
       displayedRef.current = ready
@@ -403,11 +407,12 @@ function VerseMeasurer({
 
   const evaluateRef = useRef(evaluate)
   evaluateRef.current = evaluate
+  // Refreshed text of the same height fires no layout event, so new blocks re-evaluate here too.
   useEffect(() => {
     if (lastHeight.current > 0) {
       evaluateRef.current(lastHeight.current)
     }
-  }, [areaHeight])
+  }, [areaHeight, blocks])
 
   return (
     <View

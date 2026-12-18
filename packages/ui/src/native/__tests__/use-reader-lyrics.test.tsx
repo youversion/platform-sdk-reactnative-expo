@@ -702,6 +702,50 @@ describe('useReaderLyrics — chapter navigation', () => {
     expect(transport.url).toBe('https://audio.test/3/JHN.3.mp3')
   })
 
+  it.each([
+    { state: 'playing', playing: true },
+    { state: 'paused', playing: false },
+  ])('keeps a $state session when the refreshed text of a retained chapter arrives', async ({ playing }) => {
+    const { result, rerender } = await mount()
+    await press(() => result.current.lyrics.openLyrics())
+    if (!playing) {
+      await press(() => result.current.lyrics.togglePlay())
+    }
+    await press(() => result.current.lyrics.setSleep(5))
+
+    // John 2 stays pending, so the Reader still holds John 1 and reports it at once on the way back.
+    rerender({ heldVerses: ['JHN.2'] })
+    await press(() => result.current.lyrics.nextChapter())
+    expect(result.current.lyrics.changingChapter).toBe(true)
+    await press(() => result.current.lyrics.previousChapter())
+    expect(result.current.passage).toBe('JHN.1')
+    expect(result.current.lyrics.isPlaying).toBe(playing)
+    if (playing) {
+      await progress(6)
+    }
+    const position = result.current.lyrics.position
+
+    // The refreshed copy: the same verses in a new array.
+    rerender({ heldVerses: ['JHN.2'], verses: [1, 2, 3, 4, 5] })
+    await flush()
+
+    expect(result.current.lyrics.showsLyrics).toBe(true)
+    expect(result.current.lyrics.sleepMinutes).toBe(5)
+    expect(result.current.lyrics.isPlaying).toBe(playing)
+    expect(result.current.lyrics.position).toBe(position)
+  })
+
+  it('reloads the audio when the refreshed text has different verses', async () => {
+    const { result, rerender } = await mount()
+    const narrated = () => result.current.lyrics.recording?.verses.flatMap((verse) => verse.verses)
+    expect(narrated()).toEqual([1, 2, 3, 4, 5])
+
+    rerender({ verses: [1, 2, 3] })
+    await flush()
+
+    expect(narrated()).toEqual([1, 2, 3])
+  })
+
   it('continues into the next book when a chapter finishes', async () => {
     const { result } = await mount('JHN.3')
     await press(() => result.current.lyrics.openLyrics())

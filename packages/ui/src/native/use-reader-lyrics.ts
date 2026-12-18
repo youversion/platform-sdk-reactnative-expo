@@ -71,7 +71,7 @@ export function useReaderLyrics({
   versionId,
   book,
   chapter,
-  verseNumbers,
+  verseNumbers: reportedVerses,
   textFailed = false,
   selection,
   nextChapter,
@@ -92,6 +92,13 @@ export function useReaderLyrics({
   changeRef.current = onChapterChange
   const chapterNumber = Number(chapter)
   const chapterReady = Number.isInteger(chapterNumber) && chapterNumber >= 1
+  // The Reader reports a retained chapter, then its refreshed copy: same verses, new array. Keep the
+  // first array, or the second report reloads the audio and resets the session.
+  const versesRef = useRef(reportedVerses)
+  if (!sameVerses(versesRef.current, reportedVerses)) {
+    versesRef.current = reportedVerses
+  }
+  const verseNumbers = versesRef.current
   const numbersKey = verseNumbers === null ? '' : verseNumbers.join(',')
   const loadKey = `${versionId}:${book}:${chapter}:${numbersKey}`
   const [applied, setApplied] = useState<AppliedSelection | null>(null)
@@ -466,6 +473,13 @@ export function useReaderLyrics({
       }
     },
   }
+}
+
+function sameVerses(left: readonly number[] | null, right: readonly number[] | null): boolean {
+  if (left === null || right === null) {
+    return left === right
+  }
+  return left.length === right.length && left.every((verse, index) => verse === right[index])
 }
 
 function sharedPlayback(): BibleAudioPlayback | null {

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react-native'
+import { fireEvent, render, screen, within } from '@testing-library/react-native'
 import { StyleSheet, View } from 'react-native'
 import type { ReactTestInstance } from 'react-test-renderer'
 
@@ -76,11 +76,11 @@ describe('reader lyrics passage — verse changes', () => {
   )
   const at = (n: number): TimedVerse => ({ verses: [n], startSeconds: n * 5, endSeconds: n * 5 + 5 })
 
-  function passage(shown: TimedVerse) {
+  function passage(shown: TimedVerse, blocks = chapter.blocks) {
     return (
       <LocaleProvider locale="en">
         <ReaderLyricsPassage
-          blocks={chapter.blocks}
+          blocks={blocks}
           rtl={false}
           book="JHN"
           chapter="1"
@@ -96,6 +96,21 @@ describe('reader lyrics passage — verse changes', () => {
       </LocaleProvider>
     )
   }
+
+  it('shows refreshed text for the same verse without another layout or a verse change', () => {
+    const refreshed = parsePassage(
+      '<div><div class="p"><span class="yv-v" v="1"></span><span class="yv-vlbl">1</span>Newer</div></div>',
+    )
+    const view = render(passage(at(1)))
+    layOut()
+
+    view.rerender(passage(at(1), refreshed.blocks))
+
+    const shown = within(screen.getByTestId('readerLyricsVerse'))
+    expect(shown.getByText('Newer')).toBeTruthy()
+    expect(shown.queryByText('First')).toBeNull()
+    expect(screen.queryByTestId('readerLyricsOutgoing')).toBeNull()
+  })
 
   it('lands on the latest verse at rest when a new one arrives mid-change', () => {
     const view = render(passage(at(1)))
