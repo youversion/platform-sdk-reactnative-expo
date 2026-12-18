@@ -126,5 +126,8 @@
   "notesEdit": "Edit",
   "audio.play": "Play",
   "audio.pause": "Pause",
-  "audio.progress": "Playback progress"
+  "audio.progress": "Playback progress",
+  "audio.previousVerse": "Previous verse",
+  "audio.nextVerse": "Next verse",
+  "audio.playbackSpeed": "Playback speed"
 }
