@@ -230,6 +230,34 @@ describe('createExpoAudioTransport', () => {
     expect(captured.seekTo).toHaveBeenLastCalledWith(42, 0, 0)
   })
 
+  it('drops a seek that finishes after the next clip loads', async () => {
+    const first = capturePlayer({ isLoaded: true })
+    const transport = createExpoAudioTransport()
+    await transport.load('https://example.test/first.mp3', 0, 30)
+    let finishSeek: () => void = () => {}
+    first.seekTo.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finishSeek = resolve
+        }),
+    )
+    const pendingSeek = transport.seek(42)
+
+    capturePlayer({ isLoaded: true })
+    await transport.load('https://example.test/second.mp3', 4, 8)
+    const progress: number[] = []
+    transport.subscribe({
+      onProgress: (seconds) => progress.push(seconds),
+      onPaused: () => {},
+      onEnded: () => {},
+      onFailed: () => {},
+    })
+    finishSeek()
+    await pendingSeek
+
+    expect(progress).not.toContain(42)
+  })
+
   it('fails the load when the player errors before it is ready', async () => {
     const captured = capturePlayer({ isLoaded: false })
     const transport = createExpoAudioTransport()

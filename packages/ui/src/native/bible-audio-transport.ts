@@ -251,8 +251,14 @@ export function createExpoAudioTransport(): AudioTransport {
       releasePlayer()
     },
     async seek(seconds) {
+      const epoch = loadEpoch
+      const target = player
       // Exact seek: iOS defaults to infinite tolerance, which can land before the target verse.
-      await player?.seekTo(seconds, 0, 0)
+      await target?.seekTo(seconds, 0, 0)
+      // A load or unload during the await owns the position now.
+      if (epoch !== loadEpoch || player !== target) {
+        return
+      }
       notifyProgress(seconds)
     },
     setRate(rate) {
