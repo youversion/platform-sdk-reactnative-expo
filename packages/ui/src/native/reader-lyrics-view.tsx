@@ -258,6 +258,7 @@ function Drawer(props: ReaderLyricsViewProps): ReactNode {
             />
           </View>
           <PlaybackMeter
+            clipKey={`${recording.id}|${recording.clip.url}`}
             start={recording.clip.startSeconds}
             end={recording.clip.endSeconds}
             position={props.position}
@@ -440,6 +441,7 @@ function DrawerHeader({
 }
 
 function PlaybackMeter({
+  clipKey,
   start,
   end,
   position,
@@ -452,6 +454,7 @@ function PlaybackMeter({
   onSleep,
   t,
 }: {
+  clipKey: string
   start: number
   end: number
   position: number
@@ -474,6 +477,7 @@ function PlaybackMeter({
         </View>
       ) : null}
       <Scrubber
+        clipKey={clipKey}
         start={start}
         end={end}
         position={position}
@@ -677,6 +681,7 @@ const SCRUB_THUMB = 16
 const SCRUB_ACTIONS = [{ name: 'increment' }, { name: 'decrement' }] as const
 
 function Scrubber({
+  clipKey,
   start,
   end,
   position,
@@ -686,6 +691,7 @@ function Scrubber({
   leading,
   trailing,
 }: {
+  clipKey: string
   start: number
   end: number
   position: number
@@ -701,6 +707,11 @@ function Scrubber({
   // Swift's scrubPosition: the thumb and clocks follow the finger, and the seek waits for release.
   const [scrubbed, setScrubbed] = useState<number | null>(null)
   const scrubbedRef = useRef<number | null>(null)
+  // A drag's seconds belong to the clip it started on; a narrator or chapter change drops them.
+  useLayoutEffect(() => {
+    scrubbedRef.current = null
+    setScrubbed(null)
+  }, [clipKey])
   const duration = Math.max(end - start, 0)
   const elapsed = Math.min(Math.max((scrubbed ?? position) - start, 0), duration)
   const fraction = duration === 0 ? 0 : elapsed / duration

@@ -170,6 +170,21 @@ describe('ReaderLyricsView — scrubber drag', () => {
     expect(onSeek).toHaveBeenCalledTimes(1)
     expect(onSeek).toHaveBeenCalledWith(20)
   })
+  it('drops a drag when the narrator changes before release', () => {
+    const onSeek = jest.fn()
+    const view = show({ position: 5, onSeek })
+    fireEvent(layOut(), 'responderGrant', touch(158))
+
+    const replacement = recording('b')
+    view.rerender(
+      <ReaderLyricsView {...props({ position: 5, onSeek, recording: replacement, recordings: [replacement] })} />,
+    )
+    const scrubber = screen.getByTestId('readerAudioPosition')
+    expect(scrubber.props.accessibilityValue).toEqual({ min: 0, max: 20, now: 5 })
+    fireEvent(scrubber, 'responderRelease', touch(158))
+
+    expect(onSeek).not.toHaveBeenCalled()
+  })
 })
 
 describe('ReaderLyricsView — sleep timer', () => {
