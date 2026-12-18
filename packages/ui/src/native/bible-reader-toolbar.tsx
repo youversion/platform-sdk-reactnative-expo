@@ -61,39 +61,18 @@ const VERSION_LABEL_SHARE = 0.35
 /** Both chevrons, the gap between capsules, and the version padding. */
 const PICKER_RESERVED = 2 * CHEVRON_HIT + CAPSULE_GAP + 2 * VERSION_PADDING
 /** Search, More, and the gaps before each, beside the pickers. */
-const SEARCH_ACTION_WIDTH = SEARCH_HIT + CAPSULE_GAP
-const MORE_ACTION_WIDTH = MORE_HIT + CAPSULE_GAP
+const ACTIONS_WIDTH = SEARCH_HIT + MORE_HIT + 2 * CAPSULE_GAP
 const AUDIO_ACTION_WIDTH = 44 + CAPSULE_GAP
-/** The chapter target a 360pt reader had before Play; narrower than this, Search moves into More. */
-const CHAPTER_TARGET_MIN = 72
 
 /**
  * Swift's `ReaderNavigationPickers` gives the version label a fixed share of the
  * picker row, not its text width, so every version capsule is the same size.
  */
-export function versionLabelWidth(rowWidth: number, showsAudio = false, showsSearch = true): number {
-  const pickerWidth = pickerRowWidth(rowWidth, showsAudio, showsSearch)
+export function versionLabelWidth(rowWidth: number, showsAudio = false): number {
+  const actions = ACTIONS_WIDTH + (showsAudio ? AUDIO_ACTION_WIDTH : 0)
+  const pickerWidth = rowWidth - TOOLBAR_PADDING_START - TOOLBAR_PADDING_END - actions
   const available = Math.max(0, pickerWidth - PICKER_RESERVED)
   return Math.min(VERSION_LABEL_MAX, Math.max(VERSION_LABEL_MIN, available * VERSION_LABEL_SHARE))
-}
-
-/** Play takes room from the chapter picker; on a narrow reader, Search gives it back by moving into More. */
-export function foldsSearchIntoMenu(rowWidth: number, showsAudio: boolean): boolean {
-  if (!showsAudio) {
-    return false
-  }
-  return chapterTargetWidth(rowWidth, showsAudio, true) < CHAPTER_TARGET_MIN
-}
-
-function chapterTargetWidth(rowWidth: number, showsAudio: boolean, showsSearch: boolean): number {
-  const version = versionLabelWidth(rowWidth, showsAudio, showsSearch) + 2 * VERSION_PADDING + CAPSULE_GAP
-  return pickerRowWidth(rowWidth, showsAudio, showsSearch) - version - 2 * CHEVRON_HIT
-}
-
-function pickerRowWidth(rowWidth: number, showsAudio: boolean, showsSearch: boolean): number {
-  const actions =
-    MORE_ACTION_WIDTH + (showsSearch ? SEARCH_ACTION_WIDTH : 0) + (showsAudio ? AUDIO_ACTION_WIDTH : 0)
-  return rowWidth - TOOLBAR_PADDING_START - TOOLBAR_PADDING_END - actions
 }
 
 function MenuRow({
@@ -260,15 +239,12 @@ function ToolbarSearchAction({ onPress }: { onPress: () => void }): ReactNode {
 }
 
 function ToolbarMoreMenu({
-  onSearchPress,
   showAuth,
   signedIn,
   onSettingsPress,
   onSignInPress,
   onSignOutPress,
 }: {
-  /** Set when Search folds into this menu to make room for Play. */
-  onSearchPress?: () => void
   showAuth: boolean
   signedIn: boolean
   onSettingsPress: () => void
@@ -288,15 +264,6 @@ function ToolbarMoreMenu({
         <MoreIcon color={tokens.foreground} size={TOOLBAR_ICON_SIZE} />
       </Popover.Trigger>
       <Popover.Content align="end" style={styles.menu}>
-        {onSearchPress !== undefined ? (
-          <MenuRow
-            testID="reader-toolbar-search-menu"
-            iconTestID="reader-toolbar-search-menu-icon"
-            onPress={onSearchPress}
-            icon={<SearchIcon color={tokens.foreground} size={MENU_ICON_SIZE} />}
-            label={t('search')}
-          />
-        ) : null}
         <MenuRow
           testID="reader-toolbar-settings"
           iconTestID="reader-toolbar-settings-icon"
@@ -384,9 +351,7 @@ export function BibleReaderToolbar({
   // Seeded with the window width so a full-width reader is right on its first frame.
   const { width: windowWidth } = useWindowDimensions()
   const [rowWidth, setRowWidth] = useState(windowWidth)
-  const showsAudio = onOpenAudio !== undefined
-  const searchInMenu = foldsSearchIntoMenu(rowWidth, showsAudio)
-  const versionWidth = versionLabelWidth(rowWidth, showsAudio, !searchInMenu) + 2 * VERSION_PADDING
+  const versionWidth = versionLabelWidth(rowWidth, onOpenAudio !== undefined) + 2 * VERSION_PADDING
   const onRowLayout = (event: LayoutChangeEvent): void => {
     setRowWidth(event.nativeEvent.layout.width)
   }
@@ -469,9 +434,8 @@ export function BibleReaderToolbar({
           </Button>
         </View>
       </View>
-      {searchInMenu ? null : <ToolbarSearchAction onPress={onSearchPress} />}
+      <ToolbarSearchAction onPress={onSearchPress} />
       <ToolbarMoreMenu
-        onSearchPress={searchInMenu ? onSearchPress : undefined}
         showAuth={showAuth}
         signedIn={signedIn}
         onSettingsPress={onSettingsPress}

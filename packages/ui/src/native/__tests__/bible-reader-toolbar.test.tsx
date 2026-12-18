@@ -33,7 +33,7 @@ import {
 import { restoreViewMeasure, stubViewMeasure } from '../../test-utils/stub-view-measure'
 import { youVersionProviderWrapper } from '../../test-utils/youversion-provider-wrapper'
 import { BibleReader } from '../bible-reader'
-import { BibleReaderToolbar, foldsSearchIntoMenu, versionLabelWidth } from '../bible-reader-toolbar'
+import { versionLabelWidth } from '../bible-reader-toolbar'
 import { YouVersionProvider } from '../youversion-provider'
 
 type LatestDomProps = {
@@ -1509,65 +1509,5 @@ describe('versionLabelWidth', () => {
 
   it('stops at 80 on wide rows', () => {
     expect(versionLabelWidth(1024)).toBe(80)
-  })
-})
-
-describe('foldsSearchIntoMenu', () => {
-  it('keeps Search in the row without Play', () => {
-    expect(foldsSearchIntoMenu(320, false)).toBe(false)
-  })
-
-  it('moves Search into More when Play would squeeze the chapter target', () => {
-    expect(foldsSearchIntoMenu(320, true)).toBe(true)
-    expect(foldsSearchIntoMenu(360, true)).toBe(true)
-    expect(foldsSearchIntoMenu(402, true)).toBe(true)
-  })
-
-  it('keeps Search in the row once there is room for Play', () => {
-    expect(foldsSearchIntoMenu(430, true)).toBe(false)
-  })
-})
-
-describe('BibleReaderToolbar — Play on a narrow reader', () => {
-  function showToolbar(width: number, onSearchPress = jest.fn()) {
-    render(
-      <BibleReaderToolbar
-        bookLabel="John"
-        isBookTitleLoading={false}
-        chapter="1"
-        versionLabel="NIV"
-        isVersionLoading={false}
-        showAuth={false}
-        signedIn={false}
-        canGoPrevious
-        canGoNext
-        onPreviousChapterPress={jest.fn()}
-        onNextChapterPress={jest.fn()}
-        onChapterPress={jest.fn()}
-        onVersionPress={jest.fn()}
-        onSearchPress={onSearchPress}
-        onSettingsPress={jest.fn()}
-        onOpenAudio={jest.fn()}
-      />,
-      { wrapper: defaultWrapper },
-    )
-    fireEvent(screen.getByTestId('reader-toolbar'), 'layout', {
-      nativeEvent: { layout: { x: 0, y: 0, width, height: 60 } },
-    })
-  }
-
-  it('offers Search from More at 360pt, so the chapter target keeps its width', async () => {
-    const onSearchPress = jest.fn()
-    showToolbar(360, onSearchPress)
-    expect(screen.queryByTestId('reader-toolbar-search')).toBeNull()
-
-    await openMoreMenu()
-    await user.press(screen.getByTestId('reader-toolbar-search-menu'))
-    expect(onSearchPress).toHaveBeenCalledTimes(1)
-  })
-
-  it('keeps Search in the row at 430pt', () => {
-    showToolbar(430)
-    expect(screen.getByTestId('reader-toolbar-search')).toBeTruthy()
   })
 })
