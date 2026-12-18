@@ -79,7 +79,10 @@ function deferred<T>(): Deferred<T> {
 }
 
 function renderDraft() {
-  return renderHook(() => useNoteDraft({ gate: 'ready', scope: SCOPE }), { wrapper })
+  return renderHook((_props: { nonce: number }) => useNoteDraft({ gate: 'ready', scope: SCOPE }), {
+    wrapper,
+    initialProps: { nonce: 0 },
+  })
 }
 
 function startDraft(result: ReturnType<typeof renderDraft>['result']) {
@@ -188,7 +191,7 @@ describe('useNoteDraft alerts', () => {
     expect(result.current.saving).toBe(true)
 
     signIn('user-2')
-    rerender()
+    rerender({ nonce: 1 })
     expect(result.current.composing).toBe(false)
 
     startDraft(result)
