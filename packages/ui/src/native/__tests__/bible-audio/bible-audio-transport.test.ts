@@ -230,6 +230,62 @@ describe('createExpoAudioTransport', () => {
     expect(captured.seekTo).toHaveBeenLastCalledWith(42, 0, 0)
   })
 
+  it('ignores the old position the player reports while a seek is in flight', async () => {
+    const captured = capturePlayer({ isLoaded: true })
+    const transport = createExpoAudioTransport()
+    await transport.load('https://example.test/chapter.mp3', 0, 30)
+    const progress: number[] = []
+    transport.subscribe({
+      onProgress: (seconds) => progress.push(seconds),
+      onPaused: () => {},
+      onEnded: () => {},
+      onFailed: () => {},
+    })
+    let finishSeek: () => void = () => {}
+    captured.seekTo.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finishSeek = resolve
+        }),
+    )
+
+    const pendingSeek = transport.seek(12)
+    captured.emit(status({ isLoaded: true, playing: true, currentTime: 5 }))
+    finishSeek()
+    await pendingSeek
+    captured.emit(status({ isLoaded: true, playing: true, currentTime: 12.05 }))
+
+    expect(progress).toEqual([12, 12.05])
+  })
+
+  it('reports only the newest of overlapping seeks', async () => {
+    const captured = capturePlayer({ isLoaded: true })
+    const transport = createExpoAudioTransport()
+    await transport.load('https://example.test/chapter.mp3', 0, 30)
+    const progress: number[] = []
+    transport.subscribe({
+      onProgress: (seconds) => progress.push(seconds),
+      onPaused: () => {},
+      onEnded: () => {},
+      onFailed: () => {},
+    })
+    let finishFirst: () => void = () => {}
+    captured.seekTo.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finishFirst = resolve
+        }),
+    )
+
+    const first = transport.seek(12)
+    const second = transport.seek(18)
+    await second
+    finishFirst()
+    await first
+
+    expect(progress).toEqual([18])
+  })
+
   it('drops a seek that finishes after the next clip loads', async () => {
     const first = capturePlayer({ isLoaded: true })
     const transport = createExpoAudioTransport()

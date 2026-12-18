@@ -50,6 +50,9 @@ export function createExpoAudioTransport(): AudioTransport {
   let releaseActive: (() => void) | undefined
   let playEpoch = 0
   let settlePending: ((signal: LoadSignal) => void) | undefined
+  // Status during a seek still carries the old time; forwarding it bounces the verse back before the seek lands.
+  let seekingPlayer: AudioPlayer | null = null
+  let seekToken = 0
 
   const notifyProgress = (positionSeconds: number) => {
     for (const listener of listeners) {
@@ -129,7 +132,7 @@ export function createExpoAudioTransport(): AudioTransport {
         }
         gate.settle('loaded')
         // Position before the file is seeked is not this clip. Ignore it.
-        if (seeking || player !== next) {
+        if (seeking || player !== next || seekingPlayer === next) {
           return
         }
         if (status.didJustFinish || status.currentTime >= clipEnd - END_TIME_TOLERANCE) {
@@ -253,10 +256,18 @@ export function createExpoAudioTransport(): AudioTransport {
     async seek(seconds) {
       const epoch = loadEpoch
       const target = player
-      // Exact seek: iOS defaults to infinite tolerance, which can land before the target verse.
-      await target?.seekTo(seconds, 0, 0)
-      // A load or unload during the await owns the position now.
-      if (epoch !== loadEpoch || player !== target) {
+      const token = ++seekToken
+      seekingPlayer = target
+      try {
+        // Exact seek: iOS defaults to infinite tolerance, which can land before the target verse.
+        await target?.seekTo(seconds, 0, 0)
+      } finally {
+        if (token === seekToken) {
+          seekingPlayer = null
+        }
+      }
+      // A load, unload, or newer seek during the await owns the position now.
+      if (epoch !== loadEpoch || player !== target || token !== seekToken) {
         return
       }
       notifyProgress(seconds)
