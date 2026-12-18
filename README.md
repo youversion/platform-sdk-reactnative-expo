@@ -173,6 +173,16 @@ See `BibleReader` in the [component reference](https://developers.youversion.com
 
 `BibleTextView`, `BibleCard`, and `VerseOfTheDay` paint those same highlights from the same cache in native text. They do not create or remove highlights. A verse tap on `BibleTextView` calls `onVerseSelect`. Tapping a verse on the card or verse of the day does nothing.
 
+#### Listening
+
+The Reader toolbar shows Play when the chapter has audio for the current version. Unlike `BibleCard`, there is no prop to turn it on. Play opens Lyrics: the chapter's text follows the narration, with verse and chapter skips, speed, a sleep timer, and a narrator picker. Back leaves Lyrics and stops playback. It needs the same `expo-audio` peer and config plugin as `BibleCard` audio (see [Displaying Scripture](#displaying-scripture)), and Expo web does not show it.
+
+`audioBibleSelection` chooses which recordings Lyrics can play, in preference order. Return an empty list to hide Play:
+
+```tsx
+<BibleReader defaultVersionId={3034} audioBibleSelection={() => []} />
+```
+
 #### Jumping to a passage
 
 Create a `BibleReaderNavigation` object and pass it in. Use one object per Reader. You can call it before the reader mounts. A newer call replaces an older one; the reader consumes each request once.

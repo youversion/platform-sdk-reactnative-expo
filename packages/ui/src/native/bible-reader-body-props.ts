@@ -6,6 +6,7 @@ import type {
   BibleReaderVerseFocus,
   BibleReaderVerseFocusAcknowledgment,
 } from './bible-reader-navigation'
+import type { Block } from './scripture/parse-passage'
 import type { VersionDirections } from './scripture/use-version-directions'
 
 /**
@@ -58,4 +59,20 @@ export type BibleReaderBodyProps = {
   hasNote?: (verse: number) => boolean
   /** Tap on a note marker. Without it the markers still draw but do not respond. */
   onNoteIndicatorPress?: (verse: number) => void
+  /** Verse text for the current chapter, used by Reader Lyrics. */
+  onChapterVerses?: (chapter: ChapterVerseText | ChapterTextFailure | null) => void
+}
+
+/** The chapter's text failed to load or its version is refused; the Reader shows a message instead. */
+export type ChapterTextFailure = {
+  key: string
+  failed: true
+}
+
+export type ChapterVerseText = {
+  key: string
+  numbers: number[]
+  /** Parsed chapter, so Lyrics can draw the same text as the reader. */
+  blocks: readonly Block[]
+  rtl: boolean
 }

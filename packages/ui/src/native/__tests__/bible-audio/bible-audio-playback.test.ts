@@ -253,6 +253,113 @@ describe('BibleAudioPlayback', () => {
     expect(playback.getSnapshot()).toEqual({ status: 'idle' })
   })
 
+  it('applies a seek requested while the clip is still loading', async () => {
+    const transport = new FakeAudioTransport()
+    let releaseLoad: () => void = () => {}
+    transport.loadGate = new Promise((resolve) => {
+      releaseLoad = resolve
+    })
+    const playback = new BibleAudioPlayback(transport)
+    playback.playOwned(clip, 'reader', 'reader', null, 1)
+    playback.seekOwned('reader', 7)
+    expect(playback.getOwnerPosition('reader')).toBe(7)
+
+    releaseLoad()
+    await flush()
+    await flush()
+
+    expect(transport.positionSeconds).toBe(7)
+    expect(playback.getOwnerPosition('reader')).toBe(7)
+    expect(playback.getSnapshot()).toMatchObject({ status: 'playing', progress: 0.7 })
+  })
+
+  it('ends playback when a quick resume fails', async () => {
+    const transport = new FakeAudioTransport()
+    const playback = new BibleAudioPlayback(transport)
+    playback.playOwned(clip, 'reader', 'reader', null, 1)
+    await flush()
+    await flush()
+    playback.pauseOwned('reader')
+    transport.play = () => Promise.reject(new Error('audio session refused'))
+
+    playback.playOwned(clip, 'reader', 'reader', null, 1)
+    await flush()
+
+    expect(playback.isOwnerPlaying('reader')).toBe(false)
+    expect(playback.getSnapshot()).toEqual({ status: 'idle' })
+  })
+
+  it('ends playback when a resume fails after a later seek succeeds', async () => {
+    const transport = new FakeAudioTransport()
+    const playback = new BibleAudioPlayback(transport)
+    playback.playOwned(clip, 'reader', 'reader', null, 1)
+    await flush()
+    await flush()
+    playback.pauseOwned('reader')
+    let rejectPlay: () => void = () => {}
+    transport.play = () =>
+      new Promise<void>((_, reject) => {
+        rejectPlay = () => reject(new Error('audio session refused'))
+      })
+
+    playback.playOwned(clip, 'reader', 'reader', null, 1)
+    playback.seekOwned('reader', 7)
+    await flush()
+    rejectPlay()
+    await flush()
+
+    expect(playback.getSnapshot()).toEqual({ status: 'idle' })
+  })
+
+  it('ends playback when a seek on a ready clip fails', async () => {
+    const transport = new FakeAudioTransport()
+    const playback = new BibleAudioPlayback(transport)
+    playback.playOwned(clip, 'reader', 'reader', null, 1)
+    await flush()
+    await flush()
+    transport.seek = () => Promise.reject(new Error('seek failed'))
+
+    playback.seekOwned('reader', 7)
+    await flush()
+
+    expect(playback.getSnapshot()).toEqual({ status: 'idle' })
+  })
+
+  it('ignores a failed seek once a pause supersedes it', async () => {
+    const transport = new FakeAudioTransport()
+    const playback = new BibleAudioPlayback(transport)
+    playback.playOwned(clip, 'reader', 'reader', null, 1)
+    await flush()
+    await flush()
+    let rejectSeek: () => void = () => {}
+    transport.seek = () =>
+      new Promise<void>((_, reject) => {
+        rejectSeek = () => reject(new Error('seek failed'))
+      })
+
+    playback.seekOwned('reader', 7)
+    playback.pauseOwned('reader')
+    rejectSeek()
+    await flush()
+
+    expect(playback.getSnapshot()).toMatchObject({ status: 'paused', ownerId: 'reader' })
+  })
+
+  it('does not carry a Reader playback rate into the next BibleCard play', async () => {
+    const transport = new FakeAudioTransport()
+    const playback = new BibleAudioPlayback(transport)
+    playback.playOwned(clip, 'reader', 'reader', null, 1)
+    playback.setOwnedRate('reader', 2)
+    await flush()
+    expect(transport.rate).toBe(2)
+
+    playback.stopOwner('reader')
+    playback.toggle(clip, 'card', 'card', undefined, undefined)
+    await flush()
+    await flush()
+    expect(transport.rate).toBe(1)
+  })
+
   it('clears the owner on natural end', async () => {
     const transport = new FakeAudioTransport()
     const playback = new BibleAudioPlayback(transport)

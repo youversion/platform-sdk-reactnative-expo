@@ -159,7 +159,9 @@ type _card = Assert<
 >
 type _votd = Assert<Equals<VerseOfTheDayProps, ExpectedVerseOfTheDayProps>>
 type _text = Assert<Equals<BibleTextViewProps, ExpectedBibleTextViewProps>>
-type _reader = Assert<Equals<BibleReaderProps, ExpectedBibleReaderProps>>
+type _reader = Assert<
+  Equals<Omit<BibleReaderProps, 'audioBibleSelection'>, ExpectedBibleReaderProps>
+>
 type _passageState = Assert<Equals<BibleTextViewPassageState, ExpectedPassage>>
 
 describe('web sdk type parity', () => {
