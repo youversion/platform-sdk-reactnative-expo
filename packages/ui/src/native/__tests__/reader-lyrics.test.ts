@@ -78,7 +78,7 @@ describe('reader lyrics session', () => {
     session.expireSleep()
     const next = session.startLoad('3034:JHN:2')
     expect(next.shouldPlay).toBe(false)
-    const started = session.offerFirst(next.generation, '3034:JHN:2', recording('other'))
+    const started = session.offerFirst(next.generation, '3034:JHN:2', recording('other'), false)
     expect(started).toBe(false)
   })
 })

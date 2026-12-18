@@ -299,6 +299,63 @@ describe('createExpoAudioTransport', () => {
     expect(playback.getSnapshot()).toMatchObject({ status: 'paused', progress: 0.7 })
   })
 
+  it.each(['player', 'listener'] as const)(
+    'does not complete when a paused seek lands on the end of the clip (paused by the %s)',
+    async (pausedBy) => {
+      const captured = capturePlayer({ isLoaded: true })
+      const transport = createExpoAudioTransport()
+      const heard = hear(transport)
+      const playback = new BibleAudioPlayback(transport)
+      playback.playOwned(
+        { url: 'https://example.test/chapter.mp3', startSeconds: 0, endSeconds: 10 },
+        'reader',
+        'reader',
+        null,
+        1,
+      )
+      await flush()
+      await flush()
+      captured.emit(status({ isLoaded: true, playing: true, currentTime: 3 }))
+      if (pausedBy === 'player') {
+        captured.emit(status({ isLoaded: true, playing: false, currentTime: 3 }))
+      } else {
+        playback.pauseOwned('reader')
+        await flush()
+      }
+
+      playback.seekOwned('reader', 10)
+      await flush()
+      captured.emit(status({ isLoaded: true, playing: false, currentTime: 10 }))
+
+      expect(heard.ended).toBe(0)
+      expect(playback.getSnapshot()).toMatchObject({ status: 'paused', progress: 1 })
+    },
+  )
+
+  it('completes a paused end-of-clip seek once the listener presses Play', async () => {
+    const captured = capturePlayer({ isLoaded: true })
+    const transport = createExpoAudioTransport()
+    const heard = hear(transport)
+    await transport.load('https://example.test/chapter.mp3', 0, 10)
+    await transport.seek(10)
+    captured.emit(status({ isLoaded: true, playing: false, currentTime: 10 }))
+    expect(heard.ended).toBe(0)
+
+    await transport.play()
+    captured.emit(status({ isLoaded: true, playing: true, currentTime: 10 }))
+    expect(heard.ended).toBe(1)
+  })
+
+  it('completes on didJustFinish even without a play request', async () => {
+    const transport = createExpoAudioTransport()
+    const heard = hear(transport)
+
+    const finished = capturePlayer({ isLoaded: true })
+    await transport.load('https://example.test/chapter.mp3', 0, 10)
+    finished.emit(status({ isLoaded: true, playing: false, didJustFinish: true, currentTime: 10 }))
+    expect(heard.ended).toBe(1)
+  })
+
   it('drops a seek that finishes after the next clip loads', async () => {
     const first = capturePlayer({ isLoaded: true })
     const transport = createExpoAudioTransport()

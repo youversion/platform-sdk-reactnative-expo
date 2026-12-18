@@ -19,7 +19,7 @@ import { useSerifFace } from '../../theme/use-fonts'
 import { highlightPaint, type HighlightPaint } from './highlight-colors'
 import type { PassageLook } from './passage'
 import type { LoadedPassage } from './use-passage'
-import type { TextDirection } from './use-version-directions'
+import { resolveRtl, type TextDirection } from './use-version-directions'
 
 const CSS_SANS_KEYWORDS = new Set(['sans-serif', 'system-ui', 'ui-sans-serif', '-apple-system'])
 const CSS_OTHER_KEYWORDS = new Set([
@@ -146,7 +146,7 @@ export function usePassageStyle({
     fontFamily === SOURCE_SERIF_FONT ||
     cssKind === 'serif'
   const hostFamily = fontFamily !== undefined && !isSans && !isSdkSerif ? fontFamily : null
-  const rtl = direction === undefined ? (passage?.parsed.rtl ?? false) : direction === 'rtl'
+  const rtl = resolveRtl(direction, passage?.parsed.rtl ?? false)
 
   // Highlights stay out of the deps, so a new highlight keeps `look`'s identity.
   const look = useMemo<PassageLook>(

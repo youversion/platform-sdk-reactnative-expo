@@ -1,8 +1,13 @@
-import { fireEvent, render, screen } from '@testing-library/react-native'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native'
 import { AccessibilityInfo, StyleSheet } from 'react-native'
 
+import {
+  mockWindowDimensions,
+  resetMockWindowDimensions,
+} from '../../../jest.window-dimensions-mock'
 import { youVersionProviderWrapper } from '../../test-utils/youversion-provider-wrapper'
 import { UNTITLED_SERIF_FONT } from '../../lib/reader-fonts'
+import { getTokens } from '../../theme'
 import { READER_LINE_SPACING } from '../../stores/types/reader-line-spacing'
 import {
   TransportPauseIcon as PauseIcon,
@@ -46,6 +51,7 @@ function props(overrides: Partial<ReaderLyricsViewProps> = {}): ReaderLyricsView
     sleepMinutes: null,
     recording: first,
     recordings: [first],
+    narratorsPending: false,
     canPreviousChapter: true,
     canNextChapter: true,
     canPreviousVerse: false,
@@ -82,6 +88,33 @@ describe('ReaderLyricsView — narrator picker', () => {
   it('shows Switch Narrator once a second narrator can play', () => {
     show({ recordings: [recording('a'), recording('b')] })
     expect(screen.getByTestId('readerAudioNarrator')).toBeTruthy()
+  })
+})
+
+describe('ReaderLyricsView — narrator row while alternates load', () => {
+  it('holds the row without an action while more narrators may arrive', () => {
+    show({ narratorsPending: true })
+    expect(screen.queryByTestId('readerAudioNarrator')).toBeNull()
+    const held = screen.getByTestId('readerAudioNarratorPlaceholder', {
+      includeHiddenElements: true,
+    })
+    expect(held.props.accessibilityElementsHidden).toBe(true)
+    expect(StyleSheet.flatten(held.props.style).opacity).toBe(0)
+  })
+
+  it('drops the held row once loading ends with one narrator', () => {
+    show({ narratorsPending: false })
+    expect(
+      screen.queryByTestId('readerAudioNarratorPlaceholder', { includeHiddenElements: true }),
+    ).toBeNull()
+  })
+
+  it('shows the picker in place of the held row once a second narrator arrives', () => {
+    show({ narratorsPending: true, recordings: [recording('a'), recording('b')] })
+    expect(screen.getByTestId('readerAudioNarrator')).toBeTruthy()
+    expect(
+      screen.queryByTestId('readerAudioNarratorPlaceholder', { includeHiddenElements: true }),
+    ).toBeNull()
   })
 })
 
@@ -224,6 +257,10 @@ describe('ReaderLyricsView — scrubber drag', () => {
 })
 
 describe('ReaderLyricsView — sleep timer', () => {
+  afterEach(() => {
+    resetMockWindowDimensions()
+  })
+
   it('shows an outline clock and reads Off while no timer is set', () => {
     show({ sleepMinutes: null })
     const trigger = screen.getByTestId('readerAudioSleepTimer')
@@ -238,6 +275,26 @@ describe('ReaderLyricsView — sleep timer', () => {
     expect(trigger.props.accessibilityValue).toEqual({ text: '15 minutes' })
     expect(screen.getByTestId('readerAudioSleepTimerArmed', { includeHiddenElements: true })).toBeTruthy()
     expect(screen.queryByText('15 minutes')).toBeNull()
+  })
+
+  it('caps the open menu to the screen and scrolls it, so every row is reachable in landscape', () => {
+    mockWindowDimensions.width = 852
+    mockWindowDimensions.height = 300
+    show()
+    fireEvent.press(screen.getByTestId('readerAudioSleepTimer'))
+    const options = screen.getByTestId('readerAudioSleepOptions')
+    // 300pt tall, minus the popover's margins, padding and border; seven rows need 308.
+    expect(StyleSheet.flatten(options.props.style).maxHeight).toBe(270)
+  })
+
+  it('leaves room for all seven rows on a portrait phone', () => {
+    mockWindowDimensions.height = 844
+    show()
+    fireEvent.press(screen.getByTestId('readerAudioSleepTimer'))
+    const options = screen.getByTestId('readerAudioSleepOptions')
+    expect(StyleSheet.flatten(options.props.style).maxHeight).toBeGreaterThan(7 * 44)
+    expect(screen.getByText('Off')).toBeTruthy()
+    expect(screen.getByText('2 hours')).toBeTruthy()
   })
 })
 
@@ -263,6 +320,72 @@ describe('ReaderLyricsView — verse label', () => {
   ])('labels cue verses %j as %s', (verses, label) => {
     show({ verse: { verses, startSeconds: 0, endSeconds: 10 } })
     expect(screen.getByText(label)).toBeTruthy()
+  })
+})
+
+describe('ReaderLyricsView — touch targets', () => {
+  // Jest runs as iOS: every small control should reach 44pt without drawing larger.
+  function reach(testID: string) {
+    const node = screen.getByTestId(testID)
+    const style = StyleSheet.flatten(node.props.style)
+    const slop = node.props.hitSlop
+    return {
+      width: style.width + slop.left + slop.right,
+      height: (style.height ?? style.minHeight) + slop.top + slop.bottom,
+    }
+  }
+
+  it('grows the compact Play to 44pt tall', () => {
+    show({ showsDrawer: false })
+    expect(reach('readerAudioCollapsedPlayPause')).toEqual({ width: 44, height: 44 })
+  })
+
+  it('grows the speed and clock triggers to 44pt wide', () => {
+    show()
+    expect(reach('readerAudioSpeed')).toEqual({ width: 44, height: 44 })
+    expect(reach('readerAudioSleepTimer')).toEqual({ width: 44, height: 44 })
+  })
+
+  it('grows the scrubber strip to 44pt tall', () => {
+    show()
+    const scrubber = screen.getByTestId('readerAudioPosition')
+    const slop = scrubber.props.hitSlop
+    expect(StyleSheet.flatten(scrubber.props.style).height + slop.top + slop.bottom).toBe(44)
+  })
+})
+
+describe('ReaderLyricsView — skip feedback', () => {
+  // Pressability needs a full touch event to enter its pressed state.
+  const press = () => ({
+    persist: () => {},
+    nativeEvent: {
+      changedTouches: [],
+      identifier: 0,
+      locationX: 0,
+      locationY: 0,
+      pageX: 0,
+      pageY: 0,
+      target: 0,
+      timestamp: Date.now(),
+      touches: [],
+    },
+    currentTarget: { measure: () => {} },
+  })
+  const fill = (testID: string) =>
+    StyleSheet.flatten(screen.getByTestId(testID).props.style).backgroundColor
+
+  it.each([
+    'readerAudioPreviousChapter',
+    'readerAudioPreviousVerse',
+    'readerAudioNextVerse',
+    'readerAudioNextChapter',
+  ])('fills %s while pressed, like the drawer chevrons', async (testID) => {
+    show({ canPreviousVerse: true })
+    expect(fill(testID)).toBeUndefined()
+    fireEvent(screen.getByTestId(testID), 'responderGrant', press())
+    expect(fill(testID)).toBe(getTokens('light').accent)
+    fireEvent(screen.getByTestId(testID), 'responderRelease', press())
+    await waitFor(() => expect(fill(testID)).toBeUndefined())
   })
 })
 

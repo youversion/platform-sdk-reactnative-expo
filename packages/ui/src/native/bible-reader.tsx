@@ -90,7 +90,7 @@ import { BibleVerseActionSheet, type VerseActionTile } from './bible-verse-actio
 import { BibleVersionPickerSheet } from './bible-version-picker-sheet'
 import { HighlightConsentSheet } from './highlight-consent-sheet'
 import { NativeSheet } from './native-sheet'
-import { useVersionDirections } from './scripture/use-version-directions'
+import { resolveRtl, useVersionDirections } from './scripture/use-version-directions'
 import { SignInWithYouVersionSheet } from './sign-in-with-youversion-sheet'
 import { useSignOutGuard } from './use-sign-out-guard'
 
@@ -1143,6 +1143,8 @@ export function BibleReader({
   const lyricsBottomChromeInset = readerLyricsBottomChromeInset(bottomSafeArea, Platform.OS)
 
   const versionDirections = useVersionDirections(context.fetchBibleContent, appliedVersionId)
+  // Same rule as the Reader's text, so tapping Play never flips the passage's direction.
+  const lyricsRtl = resolveRtl(versionDirections.get(appliedVersionId), lyricsVerses?.rtl ?? false)
 
   const BibleReaderNative = getImpl('BibleReaderNative')
   const FootnoteContent = getImpl('FootnoteContent')
@@ -1247,7 +1249,7 @@ export function BibleReader({
               title={`${bookLabel} ${chapterLabel}`.trim()}
               versionLabel={versionLabel}
               blocks={lyricsVerses?.blocks ?? null}
-              rtl={lyricsVerses?.rtl ?? false}
+              rtl={lyricsRtl}
               book={appliedBook}
               chapter={appliedChapter}
               fontSize={fontSize}
@@ -1261,6 +1263,7 @@ export function BibleReader({
               sleepMinutes={lyrics.sleepMinutes}
               recording={lyrics.recording}
               recordings={lyrics.recordings}
+              narratorsPending={lyrics.narratorsPending}
               canPreviousChapter={lyrics.canPreviousChapter}
               canNextChapter={lyrics.canNextChapter}
               onBack={() => lyrics.dismiss()}

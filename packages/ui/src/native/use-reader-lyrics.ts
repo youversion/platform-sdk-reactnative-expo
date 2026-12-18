@@ -41,6 +41,7 @@ export type ReaderLyricsApi = {
   sleepMinutes: number | null
   recording: ReaderRecording | null
   recordings: readonly ReaderRecording[]
+  narratorsPending: boolean
   canPreviousChapter: boolean
   canNextChapter: boolean
   /** Feeds `useReaderLyricsLive`; only the view that shows playback should subscribe. */
@@ -200,11 +201,11 @@ export function useReaderLyrics({
           setApplied({ loadKey, catalog, selectionKey: readerSelectionKey(request, catalog, selection) })
         },
       },
-      (recording) => {
+      (recording, hasMore) => {
         if (abort.signal.aborted) {
           return
         }
-        const play = controller.offerFirst(generation, key, recording)
+        const play = controller.offerFirst(generation, key, recording, hasMore)
         if (play) {
           started = true
           playRecording(playback, controller, ownerId, recording.clip, null)
@@ -367,6 +368,7 @@ export function useReaderLyrics({
     sleepMinutes: snapshot.sleepMinutes,
     recording: snapshot.recording,
     recordings: snapshot.recordings,
+    narratorsPending: snapshot.narratorsPending,
     canPreviousChapter: previousChapter !== null,
     canNextChapter: nextChapter !== null,
     live: liveSource,

@@ -4,7 +4,7 @@ import type {
   FetchBibleContent,
 } from '@youversion/platform-react-native-expo-core'
 
-import { useVersionDirections } from '../use-version-directions'
+import { resolveRtl, useVersionDirections } from '../use-version-directions'
 
 function respond(status: number, body = ''): FetchBibleContent {
   return jest.fn(
@@ -123,5 +123,17 @@ describe('useVersionDirections', () => {
     await waitFor(() => expect(fetchBibleContent).toHaveBeenCalled())
     await act(async () => {})
     expect(hook.result.current.size).toBe(0)
+  })
+})
+
+describe('resolveRtl', () => {
+  it('prefers the version index over the parsed text', () => {
+    expect(resolveRtl('ltr', true)).toBe(false)
+    expect(resolveRtl('rtl', false)).toBe(true)
+  })
+
+  it('falls back to the parsed text until the index answers', () => {
+    expect(resolveRtl(undefined, true)).toBe(true)
+    expect(resolveRtl(undefined, false)).toBe(false)
   })
 })

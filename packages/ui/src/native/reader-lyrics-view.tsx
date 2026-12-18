@@ -7,6 +7,7 @@ import {
   ScrollView,
   StyleSheet,
   View,
+  useWindowDimensions,
   type GestureResponderEvent,
   type LayoutChangeEvent,
 } from 'react-native'
@@ -21,6 +22,7 @@ import { useTokens } from '../hooks/use-tokens'
 import { useSdkTranslation } from '../i18n/use-sdk-translation'
 import type { FontFamily } from '../lib/reader-fonts'
 import { sleepTimerLabel } from '../lib/sleep-timer-label'
+import { minTouchTarget, touchSlop } from '../lib/touch-target'
 import {
   READER_LYRICS_DRAWER_RADIUS,
   READER_LYRICS_DRAWER_SHADOW,
@@ -61,6 +63,8 @@ export type ReaderLyricsViewProps = {
   sleepMinutes: number | null
   recording: ReaderRecording | null
   recordings: readonly ReaderRecording[]
+  /** Other narrators may still arrive; the picker's row is held so the transport doesn't jump. */
+  narratorsPending: boolean
   canPreviousChapter: boolean
   canNextChapter: boolean
   canPreviousVerse: boolean
@@ -286,6 +290,7 @@ function Drawer(props: ReaderLyricsViewProps): ReactNode {
               />
               <NarratorMenu
                 recordings={props.recordings}
+                pending={props.narratorsPending}
                 currentId={recording.id}
                 onSelect={props.onSelectNarrator}
               />
@@ -339,6 +344,9 @@ type DrawerChromeProps = {
 }
 
 const CHEVRON_UP = { transform: [{ rotate: '90deg' }] }
+// The 44x24 compact Play and the 32pt speed and clock triggers keep their drawn size; touches reach the minimum.
+const COMPACT_PLAY_SLOP = touchSlop(44, 24)
+const MENU_TRIGGER_SLOP = touchSlop(32, 44)
 const CHEVRON_DOWN = { transform: [{ rotate: '-90deg' }] }
 
 /** `Button.Icon` takes no style, so the rotation lives in a wrapper. */
@@ -380,6 +388,7 @@ function CompactDrawer(
             disabled={props.changingChapter}
             testID="readerAudioCollapsedPlayPause"
             onPress={onTogglePlay}
+            hitSlop={COMPACT_PLAY_SLOP}
             style={[styles.compactPlayingHit, props.changingChapter && styles.disabled]}
           >
             {isPlaying ? (
@@ -523,6 +532,7 @@ function SpeedMenu({
         testID="readerAudioSpeed"
         accessibilityLabel={t('audio.playbackSpeed', { defaultValue: 'Playback speed' })}
         accessibilityValue={{ text: rateLabel(rate) }}
+        hitSlop={compact ? MENU_TRIGGER_SLOP : undefined}
         style={compact ? styles.speedCompact : styles.menuTrigger}
       >
         <Text style={{ ...labelStyle(tokens.foreground), ...sansFace(tokens.fontFamily.sans, 700) }}>
@@ -549,6 +559,10 @@ function SleepMenu({
 }): ReactNode {
   const tokens = useTokens()
   const { t, i18n } = useSdkTranslation()
+  const { height } = useWindowDimensions()
+  const insets = useSafeAreaInsets()
+  // All seven rows when the screen has room; a short landscape screen scrolls them instead.
+  const maxHeight = Math.max(MENU_ROW_HEIGHT, height - insets.top - insets.bottom - MENU_CHROME)
   return (
     <Popover>
       <Popover.Trigger
@@ -557,24 +571,27 @@ function SleepMenu({
         accessibilityValue={{
           text: minutes === null ? t('audio.sleepTimerOff') : sleepTimerLabel(minutes, i18n.language),
         }}
+        hitSlop={MENU_TRIGGER_SLOP}
         style={styles.clockHit}
       >
         <ClockIcon color={tokens.foreground} size={24} filled={minutes !== null} />
       </Popover.Trigger>
       <Popover.Content style={styles.compactMenu}>
-        <MenuOption
-          label={t('audio.sleepTimerOff')}
-          selected={minutes === null}
-          onPress={() => onSleep(null)}
-        />
-        {SLEEP_MINUTES.map((option) => (
+        <ScrollView style={{ maxHeight }} testID="readerAudioSleepOptions">
           <MenuOption
-            key={option}
-            label={sleepTimerLabel(option, i18n.language)}
-            selected={minutes === option}
-            onPress={() => onSleep(option)}
+            label={t('audio.sleepTimerOff')}
+            selected={minutes === null}
+            onPress={() => onSleep(null)}
           />
-        ))}
+          {SLEEP_MINUTES.map((option) => (
+            <MenuOption
+              key={option}
+              label={sleepTimerLabel(option, i18n.language)}
+              selected={minutes === option}
+              onPress={() => onSleep(option)}
+            />
+          ))}
+        </ScrollView>
       </Popover.Content>
     </Popover>
   )
@@ -607,18 +624,37 @@ function MenuOption({
 
 function NarratorMenu({
   recordings,
+  pending,
   currentId,
   onSelect,
 }: {
   recordings: readonly ReaderRecording[]
+  pending: boolean
   currentId: string
   onSelect: (id: string) => void
 }): ReactNode {
   const tokens = useTokens()
   const { t } = useSdkTranslation()
-  // Hidden until a second narrator can play, including while alternates load (matches Swift).
+  // Hidden until a second narrator can play (matches Swift), but its row is held while alternates
+  // load so the bottom-anchored drawer doesn't grow under the listener's finger.
   if (recordings.length < 2) {
-    return null
+    return pending ? (
+      <View
+        testID="readerAudioNarratorPlaceholder"
+        style={[styles.narratorPill, styles.narratorPlaceholder]}
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        <Text
+          style={{ ...labelStyle(tokens.foreground), ...sansFace(tokens.fontFamily.sans, 500) }}
+          numberOfLines={1}
+        >
+          {t('audio.switchNarrator')}
+        </Text>
+        <View style={styles.narratorPlaceholderIcon} />
+      </View>
+    ) : null
   }
   return (
     <Popover>
@@ -637,7 +673,7 @@ function NarratorMenu({
       </Popover.Trigger>
       <Popover.Content>
         {/* Capped so a long catalog stays reachable in landscape. */}
-        <ScrollView style={styles.narratorScroll} testID="readerAudioNarratorOptions">
+        <ScrollView style={styles.menuScroll} testID="readerAudioNarratorOptions">
           {recordings.map((option) => (
             <MenuOption
               key={option.id}
@@ -690,7 +726,12 @@ function Attribution({
   )
 }
 
+/** A menu row, and what a compact popover adds around its rows: edge margins, padding, border. */
+const MENU_ROW_HEIGHT = 44
+const MENU_CHROME = 2 * 8 + 2 * 6 + 2
 const SCRUB_STEP_SECONDS = 15
+/** Grow the scrubber's 36pt strip to the platform minimum; the slop only reaches the rows' spacing. */
+const SCRUB_SLOP = touchSlop(minTouchTarget(), 36)
 /** The web drawer's thumb: 16pt, its center inset half a thumb from each end of the track. */
 const SCRUB_THUMB = 16
 const SCRUB_ACTIONS = [{ name: 'increment' }, { name: 'decrement' }] as const
@@ -776,6 +817,7 @@ function Scrubber({
         onResponderMove={follow}
         onResponderRelease={release}
         onResponderTerminate={release}
+        hitSlop={SCRUB_SLOP}
         style={styles.scrubHit}
       >
         {/* Children ignore touches so locationX is always measured from the hit area. */}
@@ -851,6 +893,8 @@ function SkipButton({
   direction: 'previous' | 'next'
   color: string
 }): ReactNode {
+  const tokens = useTokens()
+  // The ghost Button's accent fill, as on the drawer chevrons, so a tap reads even while a chapter loads.
   return (
     <Pressable
       accessibilityRole="button"
@@ -859,7 +903,12 @@ function SkipButton({
       disabled={disabled}
       testID={testID}
       onPress={onPress}
-      style={[styles.iconHit, disabled && styles.disabled]}
+      style={({ pressed }) => [
+        styles.iconHit,
+        { borderRadius: tokens.radius.full },
+        pressed && { backgroundColor: tokens.accent },
+        disabled && styles.disabled,
+      ]}
     >
       <TransportSkipIcon color={color} kind={icon} direction={direction} />
     </Pressable>
@@ -1018,7 +1067,7 @@ const styles = StyleSheet.create({
   attributionText: { flexShrink: 1, textAlign: 'center' },
   attributionPopover: { maxWidth: 340 },
   attributionScroll: { maxHeight: 240 },
-  narratorScroll: { maxHeight: 240 },
+  menuScroll: { maxHeight: 240 },
   attributionCopyright: { marginTop: 8 },
   chapterLoading: { flex: 1, paddingVertical: 8, alignSelf: 'center' },
   transport: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 20 },
@@ -1035,6 +1084,8 @@ const styles = StyleSheet.create({
   menuOption: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   menuOptionText: { flexShrink: 1 },
   menuCheck: { width: 18, marginLeft: 'auto' },
+  narratorPlaceholder: { opacity: 0, borderColor: 'transparent' },
+  narratorPlaceholderIcon: { width: 16, height: 16 },
   narratorPill: {
     marginTop: 10,
     flexDirection: 'row',

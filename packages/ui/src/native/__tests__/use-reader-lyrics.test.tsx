@@ -854,6 +854,7 @@ describe('useReaderLyrics — narrators', () => {
       rerender({ selection: () => [] })
       await flush()
       expect(result.current.lyrics.available).toBe(false)
+      expect(result.current.lyrics.narratorsPending).toBe(false)
 
       release()
       await flush()
@@ -943,6 +944,7 @@ describe('useReaderLyrics — narrators', () => {
     const { result } = await mount('JHN.1')
     expect(result.current.lyrics.available).toBe(true)
     expect(result.current.lyrics.recordings.map((entry) => entry.id)).toEqual(['3'])
+    expect(result.current.lyrics.narratorsPending).toBe(true)
     await press(() => result.current.lyrics.openLyrics())
     expect(result.current.lyrics.isPlaying).toBe(true)
 
@@ -953,6 +955,7 @@ describe('useReaderLyrics — narrators', () => {
       '3112',
       'untimed',
     ])
+    expect(result.current.lyrics.narratorsPending).toBe(false)
     expect(result.current.lyrics.recording?.id).toBe('3')
   })
 })

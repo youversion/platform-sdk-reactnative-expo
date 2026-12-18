@@ -49,6 +49,8 @@ export function createExpoAudioTransport(): AudioTransport {
   const listeners = new Set<AudioTransportListener>()
   let releaseActive: (() => void) | undefined
   let playEpoch = 0
+  // Reaching the clip's end completes it only while playing or asked to; a paused seek to the end does not.
+  let playRequested = false
   let settlePending: ((signal: LoadSignal) => void) | undefined
   // Status during a seek still carries the old time; forwarding it bounces the verse back before the seek lands.
   let seekingPlayer: AudioPlayer | null = null
@@ -135,7 +137,10 @@ export function createExpoAudioTransport(): AudioTransport {
         if (seeking || player !== next || seekingPlayer === next) {
           return
         }
-        if (status.didJustFinish || status.currentTime >= clipEnd - END_TIME_TOLERANCE) {
+        if (
+          status.didJustFinish ||
+          ((playRequested || status.playing) && status.currentTime >= clipEnd - END_TIME_TOLERANCE)
+        ) {
           notifyEnded()
           return
         }
@@ -150,6 +155,7 @@ export function createExpoAudioTransport(): AudioTransport {
           return
         }
         pauseNotified = true
+        playRequested = false
         notifyProgress(status.currentTime)
         notifyPaused()
       })
@@ -234,6 +240,7 @@ export function createExpoAudioTransport(): AudioTransport {
     },
     async play() {
       const epoch = ++playEpoch
+      playRequested = true
       await setAudioModeAsync({
         playsInSilentMode: true,
         interruptionMode: 'doNotMix',
@@ -245,11 +252,13 @@ export function createExpoAudioTransport(): AudioTransport {
     },
     async pause() {
       playEpoch += 1
+      playRequested = false
       player?.pause()
     },
     async unload() {
       loadEpoch += 1
       playEpoch += 1
+      playRequested = false
       supersedePendingLoad()
       releasePlayer()
     },

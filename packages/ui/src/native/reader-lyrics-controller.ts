@@ -11,6 +11,8 @@ export type ReaderLyricsSnapshot = {
   changingChapter: boolean
   rate: number
   recordings: readonly ReaderRecording[]
+  /** Other narrators are still loading after the first one could play. */
+  narratorsPending: boolean
   recording: ReaderRecording | null
   sleepMinutes: number | null
   sleepUntil: number | null
@@ -35,6 +37,7 @@ const EMPTY: ReaderLyricsSnapshot = {
   changingChapter: false,
   rate: 1,
   recordings: [],
+  narratorsPending: false,
   recording: null,
   sleepMinutes: null,
   sleepUntil: null,
@@ -189,7 +192,7 @@ export class ReaderLyricsController {
       return current !== null
     }
     if (current !== null && recordings.some((recording) => recording.id === current.id)) {
-      this.patch({ recordings, available: true })
+      this.patch({ recordings, narratorsPending: false, available: true })
       return false
     }
     // The narrator on screen was dropped: show the first selected one at the same verse, paused.
@@ -199,6 +202,7 @@ export class ReaderLyricsController {
     }
     this.patch({
       recordings,
+      narratorsPending: false,
       recording: replacement,
       available: true,
       idlePosition: current === null ? null : this.sameVerseIn(replacement, live),
@@ -284,7 +288,12 @@ export class ReaderLyricsController {
     if (!continuing) {
       this.resetChapter()
     } else {
-      this.patch({ changingChapter: true, available: false, idlePosition: null })
+      this.patch({
+        changingChapter: true,
+        available: false,
+        narratorsPending: false,
+        idlePosition: null,
+      })
     }
     this.pendingPlay = continuing && intent.shouldPlay
     return { generation: this.generation, shouldPlay: this.pendingPlay }
@@ -300,6 +309,7 @@ export class ReaderLyricsController {
       showsDrawer: false,
       changingChapter: false,
       recordings: [],
+      narratorsPending: false,
       recording: null,
       available: false,
       sleepMinutes: null,
@@ -308,7 +318,12 @@ export class ReaderLyricsController {
   }
 
   /** Stores the first playable narrator so playback can start before the rest load. */
-  offerFirst(generation: number, key: string, recording: ReaderRecording): boolean {
+  offerFirst(
+    generation: number,
+    key: string,
+    recording: ReaderRecording,
+    hasMore: boolean,
+  ): boolean {
     if (generation !== this.generation) {
       return false
     }
@@ -317,6 +332,7 @@ export class ReaderLyricsController {
     this.patch({
       recording,
       recordings: [recording],
+      narratorsPending: hasMore,
       changingChapter: false,
       available: true,
     })
@@ -337,6 +353,7 @@ export class ReaderLyricsController {
     this.pendingPlay = false
     this.patch({
       recordings,
+      narratorsPending: false,
       recording: this.snapshot.recording ?? recording,
       changingChapter: false,
       available: true,
@@ -349,6 +366,7 @@ export class ReaderLyricsController {
     this.hasOpenedAudio = false
     this.patch({
       recordings: [],
+      narratorsPending: false,
       recording: null,
       changingChapter: false,
       available: false,
