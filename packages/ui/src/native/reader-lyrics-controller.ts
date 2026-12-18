@@ -176,6 +176,8 @@ export class ReaderLyricsController {
     if (generation !== this.generation) {
       return null
     }
+    // The new selection supersedes the chapter load still fetching other narrators.
+    this.generation += 1
     const current = this.snapshot.recording
     if (recordings.length === 0) {
       this.clearRecordings()

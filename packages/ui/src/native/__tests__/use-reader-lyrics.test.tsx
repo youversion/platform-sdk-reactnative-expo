@@ -760,6 +760,21 @@ describe('useReaderLyrics — narrators', () => {
       expect(transport.loadCalls).toBe(loads)
     })
 
+    it('a narrator still loading cannot restore recordings the new selection removed', async () => {
+      const release = audio.hold('3112', 'JHN.1')
+      const { result, rerender } = await mount('JHN.1')
+      expect(result.current.lyrics.available).toBe(true)
+
+      rerender({ selection: () => [] })
+      await flush()
+      expect(result.current.lyrics.available).toBe(false)
+
+      release()
+      await flush()
+      expect(result.current.lyrics.available).toBe(false)
+      expect(result.current.lyrics.recordings).toEqual([])
+    })
+
     it('a new inline callback with the same result reloads nothing', async () => {
       const { result, rerender } = await mount('JHN.1')
       await press(() => result.current.lyrics.openLyrics())
