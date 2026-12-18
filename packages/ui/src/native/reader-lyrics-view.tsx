@@ -102,6 +102,14 @@ export function ReaderLyricsView(props: ReaderLyricsViewProps): ReactNode {
   const reduceMotion = useReduceMotion()
   const topInset = useStatusBarOverlap()
   const dockBottom = (props.bottomChromeInset ?? 0) + READER_LYRICS_DRAWER_TAB_GAP
+  const loadingCopy = t('loading')
+
+  // Once per chapter change: the spinner alone is silent to screen readers.
+  useEffect(() => {
+    if (props.changingChapter) {
+      AccessibilityInfo.announceForAccessibility(loadingCopy)
+    }
+  }, [loadingCopy, props.changingChapter])
 
   return (
     <View
@@ -171,6 +179,8 @@ function Drawer(props: ReaderLyricsViewProps): ReactNode {
   const recording = props.recording
   const compact = !props.showsDrawer
   const drawerFill = theme === 'light' ? tokens.background : tokens.card
+  // The chapter skips stay live so a listener can step past a slow chapter; the rest belongs to the old recording.
+  const loading = props.changingChapter
 
   if (compact) {
     return (
@@ -188,13 +198,7 @@ function Drawer(props: ReaderLyricsViewProps): ReactNode {
   return (
     <DrawerChrome compact={false} holdHeight={props.changingChapter} drawerFill={drawerFill}>
       <DrawerHeader {...props} tokens={tokens} t={t} />
-      {props.changingChapter ? (
-        <ActivityIndicator
-          testID="readerAudioChapterLoading"
-          color={tokens.mutedForeground}
-          style={styles.chapterLoading}
-        />
-      ) : recording !== null ? (
+      {loading || recording !== null ? (
         <>
           <View style={styles.transport}>
             <SkipButton
@@ -212,7 +216,7 @@ function Drawer(props: ReaderLyricsViewProps): ReactNode {
                 formatVerseLabel(props.previousVerseTarget, t) ??
                 t('audio.previousVerse', { defaultValue: 'Previous verse' })
               }
-              disabled={!props.canPreviousVerse}
+              disabled={loading || !props.canPreviousVerse}
               onPress={props.onPreviousVerse}
               icon="verse"
               direction="previous"
@@ -226,6 +230,7 @@ function Drawer(props: ReaderLyricsViewProps): ReactNode {
                   : t('audio.play', { defaultValue: 'Play' })
               }
               testID="readerAudioPlayPause"
+              disabled={loading}
               onPress={props.onTogglePlay}
               style={[styles.play, { backgroundColor: tokens.foreground }]}
             >
@@ -241,7 +246,7 @@ function Drawer(props: ReaderLyricsViewProps): ReactNode {
                 formatVerseLabel(props.nextVerseTarget, t) ??
                 t('audio.nextVerse', { defaultValue: 'Next verse' })
               }
-              disabled={!props.canNextVerse}
+              disabled={loading || !props.canNextVerse}
               onPress={props.onNextVerse}
               icon="verse"
               direction="next"
@@ -257,26 +262,36 @@ function Drawer(props: ReaderLyricsViewProps): ReactNode {
               color={tokens.foreground}
             />
           </View>
-          <PlaybackMeter
-            clipKey={`${recording.id}|${recording.clip.url}`}
-            start={recording.clip.startSeconds}
-            end={recording.clip.endSeconds}
-            position={props.position}
-            ink={tokens.foreground}
-            verse={props.verse}
-            rate={props.rate}
-            sleepMinutes={props.sleepMinutes}
-            onSeek={props.onSeek}
-            onRate={props.onRate}
-            onSleep={props.onSleep}
-            t={t}
-          />
-          <NarratorMenu
-            recordings={props.recordings}
-            currentId={recording.id}
-            onSelect={props.onSelectNarrator}
-          />
-          <Attribution recording={recording} />
+          {loading || recording === null ? (
+            <ActivityIndicator
+              testID="readerAudioChapterLoading"
+              color={tokens.mutedForeground}
+              style={styles.chapterLoading}
+            />
+          ) : (
+            <>
+              <PlaybackMeter
+                clipKey={`${recording.id}|${recording.clip.url}`}
+                start={recording.clip.startSeconds}
+                end={recording.clip.endSeconds}
+                position={props.position}
+                ink={tokens.foreground}
+                verse={props.verse}
+                rate={props.rate}
+                sleepMinutes={props.sleepMinutes}
+                onSeek={props.onSeek}
+                onRate={props.onRate}
+                onSleep={props.onSleep}
+                t={t}
+              />
+              <NarratorMenu
+                recordings={props.recordings}
+                currentId={recording.id}
+                onSelect={props.onSelectNarrator}
+              />
+              <Attribution recording={recording} />
+            </>
+          )}
         </>
       ) : null}
     </DrawerChrome>

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react-native'
-import { StyleSheet } from 'react-native'
+import { AccessibilityInfo, StyleSheet } from 'react-native'
 
 import { youVersionProviderWrapper } from '../../test-utils/youversion-provider-wrapper'
 import { UNTITLED_SERIF_FONT } from '../../lib/reader-fonts'
@@ -109,6 +109,42 @@ describe('ReaderLyricsView — collapsed control', () => {
     expect(control.props.accessibilityLabel).toBe('Play')
     expect(control.findAllByType(PlayIcon)).toHaveLength(1)
     expect(control.findAllByType(PauseIcon)).toHaveLength(0)
+  })
+})
+
+describe('ReaderLyricsView — chapter loading', () => {
+  it('keeps the chapter skips live and disables what belongs to the old recording', () => {
+    const onNextChapter = jest.fn()
+    const onPreviousChapter = jest.fn()
+    const onTogglePlay = jest.fn()
+    const onNextVerse = jest.fn()
+    show({ changingChapter: true, onNextChapter, onPreviousChapter, onTogglePlay, onNextVerse })
+
+    expect(screen.getByTestId('readerAudioChapterLoading')).toBeTruthy()
+    expect(screen.queryByTestId('readerAudioPosition')).toBeNull()
+    fireEvent.press(screen.getByTestId('readerAudioNextChapter'))
+    fireEvent.press(screen.getByTestId('readerAudioPreviousChapter'))
+    expect(onNextChapter).toHaveBeenCalledTimes(1)
+    expect(onPreviousChapter).toHaveBeenCalledTimes(1)
+
+    fireEvent.press(screen.getByTestId('readerAudioPlayPause'))
+    fireEvent.press(screen.getByTestId('readerAudioNextVerse'))
+    expect(onTogglePlay).not.toHaveBeenCalled()
+    expect(onNextVerse).not.toHaveBeenCalled()
+  })
+
+  it('announces loading once per chapter change', () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {})
+    announce.mockClear()
+    const view = show({ changingChapter: true })
+    view.rerender(<ReaderLyricsView {...props({ changingChapter: true, position: 3 })} />)
+    expect(announce).toHaveBeenCalledTimes(1)
+    expect(announce).toHaveBeenCalledWith('Loading')
+
+    view.rerender(<ReaderLyricsView {...props({ changingChapter: false })} />)
+    view.rerender(<ReaderLyricsView {...props({ changingChapter: true })} />)
+    expect(announce).toHaveBeenCalledTimes(2)
+    announce.mockRestore()
   })
 })
 
