@@ -346,6 +346,15 @@ describe('ReaderLyricsView — touch targets', () => {
     expect(reach('readerAudioSleepTimer')).toEqual({ width: 44, height: 44 })
   })
 
+  it('draws the copyright row tight but keeps a 44pt touch target', () => {
+    show()
+    const row = screen.getByTestId('readerAudioAttribution')
+    const style = StyleSheet.flatten(row.props.style)
+    expect(style.minHeight).toBe(32)
+    expect(style.marginTop).toBeUndefined()
+    expect(style.minHeight + row.props.hitSlop.top + row.props.hitSlop.bottom).toBe(44)
+  })
+
   it('grows the scrubber strip to 44pt tall', () => {
     show()
     const scrubber = screen.getByTestId('readerAudioPosition')

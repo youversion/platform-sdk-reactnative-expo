@@ -30,6 +30,7 @@ describe('reader lyrics passage', () => {
           position={1}
           playing={false}
           reduceMotion
+          rate={1}
           fontSize={16}
           fontFamily={UNTITLED_SERIF_FONT}
           lineSpacing={READER_LINE_SPACING.DEFAULT}
@@ -37,14 +38,7 @@ describe('reader lyrics passage', () => {
       </LocaleProvider>,
     )
 
-    for (const node of screen.UNSAFE_getAllByType(View)) {
-      if (!node.props.onLayout) {
-        continue
-      }
-      fireEvent(node, 'layout', {
-        nativeEvent: { layout: { x: 0, y: 0, width: 390, height: layoutHeight(node) } },
-      })
-    }
+    layOut()
 
     expect(screen.queryByText('The heading')).toBeNull()
     expect(screen.getAllByText('16').length).toBeGreaterThan(0)
@@ -54,6 +48,17 @@ describe('reader lyrics passage', () => {
   })
 })
 
+function layOut(): void {
+  for (const node of screen.UNSAFE_getAllByType(View)) {
+    if (!node.props.onLayout) {
+      continue
+    }
+    fireEvent(node, 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 390, height: layoutHeight(node) } },
+    })
+  }
+}
+
 function layoutHeight(node: ReactTestInstance): number {
   const style = StyleSheet.flatten(node.props.style)
   if (style?.maxWidth === 620) {
@@ -61,3 +66,48 @@ function layoutHeight(node: ReactTestInstance): number {
   }
   return 400
 }
+
+describe('reader lyrics passage — verse changes', () => {
+  const chapter = parsePassage(
+    '<div><div class="p">' +
+      '<span class="yv-v" v="1"></span><span class="yv-vlbl">1</span>First ' +
+      '<span class="yv-v" v="2"></span><span class="yv-vlbl">2</span>Second ' +
+      '<span class="yv-v" v="3"></span><span class="yv-vlbl">3</span>Third</div></div>',
+  )
+  const at = (n: number): TimedVerse => ({ verses: [n], startSeconds: n * 5, endSeconds: n * 5 + 5 })
+
+  function passage(shown: TimedVerse) {
+    return (
+      <LocaleProvider locale="en">
+        <ReaderLyricsPassage
+          blocks={chapter.blocks}
+          rtl={false}
+          book="JHN"
+          chapter="1"
+          verse={shown}
+          position={shown.startSeconds}
+          playing={false}
+          reduceMotion={false}
+          rate={1}
+          fontSize={16}
+          fontFamily={UNTITLED_SERIF_FONT}
+          lineSpacing={READER_LINE_SPACING.DEFAULT}
+        />
+      </LocaleProvider>
+    )
+  }
+
+  it('lands on the latest verse at rest when a new one arrives mid-change', () => {
+    const view = render(passage(at(1)))
+    layOut()
+
+    view.rerender(passage(at(2)))
+    layOut()
+    expect(screen.getByTestId('readerLyricsOutgoing')).toBeTruthy()
+
+    view.rerender(passage(at(3)))
+    layOut()
+    expect(screen.queryByTestId('readerLyricsOutgoing')).toBeNull()
+    expect(screen.getAllByText('Third').length).toBeGreaterThan(0)
+  })
+})

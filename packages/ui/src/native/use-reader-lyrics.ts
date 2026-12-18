@@ -468,15 +468,6 @@ export function useReaderLyrics({
   }
 }
 
-type LivePlayback = {
-  ownerId: string | null
-  playing: boolean
-  position: number | null
-}
-
-let livePlayback: LivePlayback = { ownerId: null, playing: false, position: null }
-const liveListeners = new Set<() => void>()
-
 function sharedPlayback(): BibleAudioPlayback | null {
   try {
     return getSharedBibleAudioPlayback()
@@ -485,22 +476,9 @@ function sharedPlayback(): BibleAudioPlayback | null {
   }
 }
 
+/** Every playback change, including completion and interruption; a missing player has none to report. */
 function subscribePlayback(listener: () => void): () => void {
-  liveListeners.add(listener)
-  const playback = sharedPlayback()
-  if (playback === null) {
-    return () => {
-      liveListeners.delete(listener)
-    }
-  }
-  const unsubscribe = playback.subscribe(() => {
-    publishLive(playback)
-  })
-  publishLive(playback)
-  return () => {
-    unsubscribe()
-    liveListeners.delete(listener)
-  }
+  return sharedPlayback()?.subscribe(listener) ?? (() => {})
 }
 
 export type ReaderLyricsLiveSource = {
@@ -559,10 +537,13 @@ export function useReaderLyricsLive(source: ReaderLyricsLiveSource): ReaderLyric
 }
 
 function readLive(controller: ReaderLyricsController, ownerId: string): LiveEntry {
-  const live = livePlayback.ownerId === ownerId ? livePlayback.position : null
+  const playback = sharedPlayback()
+  const snapshot = playback?.getSnapshot()
+  const owns = snapshot !== undefined && snapshot.status !== 'idle' && snapshot.ownerId === ownerId
+  const live = owns ? (playback?.getOwnerPosition(ownerId) ?? null) : null
   const controllerSnapshot = controller.getSnapshot()
   const position = controller.position(live)
-  const isPlaying = livePlayback.ownerId === ownerId && livePlayback.playing
+  const isPlaying = owns && snapshot.status === 'playing'
   const verse = controller.displayed(live)
   const previousVerseTarget = controller.neighbor(live, false)
   const nextVerseTarget = controller.neighbor(live, true)
@@ -600,27 +581,6 @@ function displayedSeconds(position: number, start: number, end: number): string 
 
 function verseKey(verse: TimedVerse | null): string {
   return verse === null ? '' : `${verse.verses.join(',')}@${verse.startSeconds}`
-}
-
-function publishLive(playback: BibleAudioPlayback): void {
-  const snapshot = playback.getSnapshot()
-  const ownerId = snapshot.status === 'idle' ? null : snapshot.ownerId
-  const next: LivePlayback = {
-    ownerId,
-    playing: snapshot.status === 'playing',
-    position: ownerId === null ? null : playback.getOwnerPosition(ownerId),
-  }
-  if (
-    livePlayback.ownerId === next.ownerId &&
-    livePlayback.playing === next.playing &&
-    livePlayback.position === next.position
-  ) {
-    return
-  }
-  livePlayback = next
-  for (const listener of liveListeners) {
-    listener()
-  }
 }
 
 function playRecording(

@@ -146,6 +146,7 @@ export function ReaderLyricsView(props: ReaderLyricsViewProps): ReactNode {
             position={props.position}
             playing={props.isPlaying}
             reduceMotion={reduceMotion}
+            rate={props.rate}
             fontSize={props.fontSize}
             fontFamily={props.fontFamily}
             lineSpacing={props.lineSpacing}
@@ -347,6 +348,8 @@ const CHEVRON_UP = { transform: [{ rotate: '90deg' }] }
 // The 44x24 compact Play and the 32pt speed and clock triggers keep their drawn size; touches reach the minimum.
 const COMPACT_PLAY_SLOP = touchSlop(44, 24)
 const MENU_TRIGGER_SLOP = touchSlop(32, 44)
+const ATTRIBUTION_HEIGHT = 32
+const ATTRIBUTION_SLOP = touchSlop(minTouchTarget(), ATTRIBUTION_HEIGHT)
 const CHEVRON_DOWN = { transform: [{ rotate: '-90deg' }] }
 
 /** `Button.Icon` takes no style, so the rotation lives in a wrapper. */
@@ -704,6 +707,7 @@ function Attribution({
       <Popover.Trigger
         testID="readerAudioAttribution"
         accessibilityRole="button"
+        hitSlop={compact ? undefined : ATTRIBUTION_SLOP}
         style={[styles.attributionRow, compact && styles.attributionCompact]}
       >
         <Text style={[attributionStyle(tokens.mutedForeground), styles.attributionText]} numberOfLines={compact ? 1 : 2}>
@@ -1054,9 +1058,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    minHeight: 44,
+    // Two caption lines (Swift's limit) drawn tight; hitSlop keeps the full touch target.
+    minHeight: ATTRIBUTION_HEIGHT,
     paddingHorizontal: 4,
-    marginTop: 4,
   },
   attributionCompactAnchor: { position: 'absolute', left: 18, right: 18, bottom: 14 },
   attributionCompact: {

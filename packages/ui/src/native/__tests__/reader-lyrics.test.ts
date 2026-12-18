@@ -7,6 +7,7 @@ import {
   lyricFontSizes,
   lyricScrollFraction,
   lyricVerseMotion,
+  lyricVerseMotionMs,
 } from '../reader-lyrics-text'
 import { parsePassage, type Block } from '../scripture/parse-passage'
 
@@ -100,10 +101,23 @@ describe('reader lyrics text', () => {
 
   it('starts a verse change at rest and finishes faded, scaled, and shifted', () => {
     expect(lyricVerseMotion(0, true, false)).toEqual({ opacity: 1, scale: 1, translateY: 0 })
-    expect(lyricVerseMotion(650, true, false)).toMatchObject({ opacity: 0, scale: 0.85, translateY: -64 })
-    expect(lyricVerseMotion(0, false, false).translateY).toBe(64)
-    expect(lyricVerseMotion(650, false, false)).toMatchObject({ opacity: 1, scale: 1, translateY: 0 })
-    expect(lyricVerseMotion(650, true, true).translateY).toBe(64)
+    expect(lyricVerseMotion(360, true, false)).toMatchObject({ opacity: 0, scale: 0.96, translateY: -24 })
+    expect(lyricVerseMotion(0, false, false).translateY).toBe(24)
+    expect(lyricVerseMotion(360, false, false)).toMatchObject({ opacity: 1, scale: 1, translateY: 0 })
+    expect(lyricVerseMotion(360, true, true).translateY).toBe(24)
+  })
+
+  it('keeps the two verses from sharing the screen at the midpoint', () => {
+    const outgoing = lyricVerseMotion(180, true, false)
+    const incoming = lyricVerseMotion(180, false, false)
+    expect(outgoing.opacity).toBeLessThan(0.4)
+    expect(incoming.opacity).toBeLessThan(0.4)
+  })
+
+  it('shortens the verse change at faster playback, never lengthens it', () => {
+    expect(lyricVerseMotionMs(1)).toBe(360)
+    expect(lyricVerseMotionMs(2)).toBe(180)
+    expect(lyricVerseMotionMs(0.75)).toBe(360)
   })
 
   it('draws the spoken verse without its heading or footnote, and keeps a psalm title', () => {

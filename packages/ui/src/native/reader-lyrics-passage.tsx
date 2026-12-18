@@ -14,7 +14,7 @@ import type { TimedVerse } from './bible-audio-clip'
 import {
   LYRIC_BACK_CLEARANCE,
   LYRIC_BOTTOM_CLEARANCE,
-  LYRIC_VERSE_MOTION_MS,
+  lyricVerseMotionMs,
   lyricBlocksForVerse,
   lyricFontSizes,
   lyricScrollFraction,
@@ -56,6 +56,8 @@ export type ReaderLyricsPassageProps = {
   position: number
   playing: boolean
   reduceMotion: boolean
+  /** Playback speed; a faster rate shortens the verse change. */
+  rate: number
   fontSize: number
   fontFamily: FontFamily
   lineSpacing: number
@@ -71,6 +73,7 @@ export function ReaderLyricsPassage({
   position,
   playing,
   reduceMotion,
+  rate,
   fontSize,
   fontFamily,
   lineSpacing,
@@ -80,9 +83,12 @@ export function ReaderLyricsPassage({
   const [displayed, setDisplayed] = useState<LyricFrame | null>(null)
   const [outgoing, setOutgoing] = useState<LyricFrame | null>(null)
   const displayedRef = useRef<LyricFrame | null>(null)
+  const outgoingRef = useRef<LyricFrame | null>(null)
   const progress = useRef(new Animated.Value(0)).current
   const reduceMotionRef = useRef(reduceMotion)
   reduceMotionRef.current = reduceMotion
+  const rateRef = useRef(rate)
+  rateRef.current = rate
 
   const shownVerses = verse === null ? NO_VERSE_LIST : verse.verses
   const drawn = useMemo(
@@ -118,8 +124,14 @@ export function ReaderLyricsPassage({
       setDisplayed(ready)
       return
     }
-    if (previous !== null && !reduceMotionRef.current) {
+    if (outgoingRef.current !== null) {
+      // Rapid taps: land on the latest verse at rest rather than restart the change from a half-faded one.
+      outgoingRef.current = null
+      progress.stopAnimation()
+      setOutgoing(null)
+    } else if (previous !== null && !reduceMotionRef.current) {
       progress.setValue(0)
+      outgoingRef.current = previous
       setOutgoing(previous)
     }
     displayedRef.current = ready
@@ -133,11 +145,14 @@ export function ReaderLyricsPassage({
     progress.setValue(0)
     const animation = Animated.timing(progress, {
       toValue: 1,
-      duration: LYRIC_VERSE_MOTION_MS,
+      duration: lyricVerseMotionMs(rateRef.current),
       useNativeDriver: true,
     })
     animation.start(({ finished }) => {
       if (finished) {
+        if (outgoingRef.current === outgoing) {
+          outgoingRef.current = null
+        }
         setOutgoing((current) => (current === outgoing ? null : current))
       }
     })
@@ -170,7 +185,7 @@ export function ReaderLyricsPassage({
         </VerseMotion>
       )}
       {outgoing !== null && (
-        <View style={styles.outgoing} pointerEvents="none">
+        <View testID="readerLyricsOutgoing" style={styles.outgoing} pointerEvents="none">
           <VerseMotion progress={progress} outgoing movesBackward={movesBackward}>
             <PlacedVerse
               frame={outgoing}

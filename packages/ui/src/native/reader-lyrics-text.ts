@@ -7,13 +7,19 @@ const LYRIC_MAXIMUM = 26
 /** Lyrics never draw smaller than this, even when the reader font is smaller. */
 const LYRIC_FLOOR = 18
 
-const MOTION_MS = 650
-const MOTION_OVERLAP = 0.8
+// Short and subtle: a verse change should read as a step, not an event (Swift swaps with no motion).
+const MOTION_MS = 360
+const MOTION_OVERLAP = 0.5
 const MOTION_FADE = 0.75
-const MOTION_MIN_SCALE = 0.85
-const MOTION_TRAVEL = 64
+const MOTION_MIN_SCALE = 0.96
+const MOTION_TRAVEL = 24
 
 export const LYRIC_VERSE_MOTION_MS = MOTION_MS
+
+/** Faster playback moves through verses faster, so the change keeps pace with it. */
+export function lyricVerseMotionMs(rate: number): number {
+  return Math.round(MOTION_MS / Math.max(1, rate))
+}
 export const LYRIC_BACK_CLEARANCE = 48
 export const LYRIC_BOTTOM_CLEARANCE = 12
 
