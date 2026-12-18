@@ -3,7 +3,7 @@ import {
   type HookOverrides,
   type Note,
 } from '@youversion/platform-react-native-expo-core'
-import { act, renderHook } from '@testing-library/react-native'
+import { act, renderHook, waitFor } from '@testing-library/react-native'
 import { StrictMode, type ReactNode } from 'react'
 import { Alert } from 'react-native'
 
@@ -52,14 +52,30 @@ function wrapper({ children }: { children: ReactNode }) {
   )
 }
 
-function signIn() {
+function signIn(userId = 'user-1') {
   hookOverrides.useYVAuth = signedOutAuth({
     isAuthenticated: true,
-    accessToken: 'token',
-    userInfo: { id: 'user-1' },
+    accessToken: `token-${userId}`,
+    userInfo: { id: userId },
     grantedScopes: ['read_notes', 'write_notes'],
-    getAccessToken: async () => ({ status: 'ok', token: 'token', userId: 'user-1' }),
+    getAccessToken: async () => ({ status: 'ok', token: `token-${userId}`, userId }),
   })
+}
+
+type Deferred<T> = {
+  promise: Promise<T>
+  resolve: (value: T) => void
+  reject: (error: Error) => void
+}
+
+function deferred<T>(): Deferred<T> {
+  let resolve!: (value: T) => void
+  let reject!: (error: Error) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
 }
 
 function renderDraft() {
@@ -155,5 +171,37 @@ describe('useNoteDraft alerts', () => {
     })
     expect(result.current.composing).toBe(false)
     expect(result.current.draft).toBeNull()
+  })
+
+  it('does not alert again when a dropped save fails after a later draft already showed an error', async () => {
+    signIn('user-1')
+    const pending = deferred<Note>()
+    create.mockReturnValueOnce(pending.promise)
+    const { result, rerender } = renderDraft()
+    startDraft(result)
+
+    let firstSave: Promise<void> = Promise.resolve()
+    act(() => {
+      firstSave = result.current.save()
+    })
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1))
+    expect(result.current.saving).toBe(true)
+
+    signIn('user-2')
+    rerender()
+    expect(result.current.composing).toBe(false)
+
+    startDraft(result)
+    create.mockRejectedValueOnce(new Error('down'))
+    await act(async () => {
+      await result.current.save()
+    })
+    expect(Alert.alert).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      pending.reject(new Error('stale'))
+      await firstSave
+    })
+    expect(Alert.alert).toHaveBeenCalledTimes(1)
   })
 })

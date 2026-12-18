@@ -288,7 +288,14 @@ export function useNoteDraft(options: {
     send({ type: 'save-started' })
     const alertIfSaveFailed = (type: 'save-failed' | 'save-auth-failed'): void => {
       const result = send({ type, requestId: draft.requestId })
-      if (result.flow.status === 'composing' && result.flow.saveError) {
+      // Only this save may alert. A late failure from a dropped draft must not
+      // reuse another draft's saveError flag.
+      if (
+        result.flow.status === 'composing' &&
+        result.flow.saveError &&
+        !result.flow.saving &&
+        result.flow.draft.requestId === draft.requestId
+      ) {
         showSaveError()
       }
     }
