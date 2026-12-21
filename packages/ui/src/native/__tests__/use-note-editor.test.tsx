@@ -63,6 +63,7 @@ function deferred<T>(): Deferred<T> {
 }
 
 function pressAlertButton(title: string, label: string) {
+  // SAFETY: Alert.alert is mocked via jest.spyOn in beforeEach.
   const alert = Alert.alert as jest.Mock
   const call = alert.mock.calls.find((args) => args[0] === title)
   const button = call?.[2]?.find((candidate: { text: string }) => candidate.text === label)
