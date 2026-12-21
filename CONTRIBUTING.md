@@ -219,7 +219,7 @@ pnpm test:coverage  # jest --coverage
 - `packages/ui/src/native/youversion-platform-logo.tsx`
 - `**/__tests__/**`, `**/*.test.ts`, `**/*.test.tsx`
 
-Run `pnpm lint:no-raw-color` to exercise the fixture harness that proves the rule flags intentional violations.
+Run `pnpm lint:no-raw-color` to exercise the fixture harness under `scripts/lint-fixtures/` that proves the rule flags intentional violations.
 
 ## Repo Structure
 

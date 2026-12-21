@@ -2,7 +2,7 @@
 /**
  * Regression tests for design-tokens/no-raw-color oxlint rule.
  *
- * Violation fixtures live under scripts/eslint-fixtures/no-raw-color/.
+ * Violation fixtures live under scripts/lint-fixtures/no-raw-color/.
  * The outside-ui-src-scope fixture lives under packages/ui so product oxlint
  * inspects it. The scripts directory is ignored.
  */
@@ -43,7 +43,7 @@ test('no-raw-color oxlint flags hex, rgb(), and oklch() literals', () => {
   const report = runOxlint([
     '--config',
     'scripts/oxlint-no-raw-color-test.config.ts',
-    'scripts/eslint-fixtures/no-raw-color/violations.tsx',
+    'scripts/lint-fixtures/no-raw-color/violations.tsx',
   ])
   const messages = rawColorDiagnostics(report, 'violations.tsx')
   assert.ok(messages.length >= 3, 'expected violations.tsx to report design-tokens/no-raw-color')
@@ -67,7 +67,7 @@ test('no-raw-color oxlint allows rgba(), interpolated hex, and rgb/oklch in pros
   const report = runOxlint([
     '--config',
     'scripts/oxlint-no-raw-color-test.config.ts',
-    'scripts/eslint-fixtures/no-raw-color/allowed.tsx',
+    'scripts/lint-fixtures/no-raw-color/allowed.tsx',
   ])
 
   assert.equal(
@@ -81,7 +81,7 @@ test('no-raw-color oxlint ignores __tests__ and *.test.tsx under ui scope', () =
   const report = runOxlint([
     '--config',
     'scripts/oxlint-no-raw-color-test.config.ts',
-    'scripts/eslint-fixtures/no-raw-color/simulated-ui',
+    'scripts/lint-fixtures/no-raw-color/simulated-ui',
   ])
 
   assert.ok(

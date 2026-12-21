@@ -41,7 +41,7 @@ export type FontFamily =
  * resolve back inside the DOM component so the Web SDK still sees the original
  * CSS. Android is unaffected (its bridge returns the raw string), but we encode
  * on both platforms for a single code path. See
- * `docs/adr/0009-bridge-safe-font-tokens.md`.
+ * `docs/adr/0026-bridge-safe-font-tokens.md`.
  */
 export const FONT_FAMILY_TOKEN = {
   INTER: 'inter',
