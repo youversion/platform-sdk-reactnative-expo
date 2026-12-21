@@ -121,4 +121,39 @@ describe('BibleNoteComposer saved list', () => {
     view.rerender(<BibleNoteComposer {...composerProps()} />)
     expect(keepOpenFlags()).toEqual([true, true])
   })
+
+  it('closes the other saved-notes rows on a swipe, and every row on scroll', () => {
+    renderComposer({ view: 'savedNotes' })
+    expect(keepOpenFlags()).toEqual([true, true])
+
+    const [first] = screen.UNSAFE_getAllByType(SwipeToDelete)
+    act(() => {
+      first?.props.onSwipeStart?.()
+    })
+    expect(keepOpenFlags()).toEqual([true, false])
+
+    fireEvent(screen.getByTestId('bible-note-saved-list'), 'scrollBeginDrag')
+    expect(keepOpenFlags()).toEqual([false, false])
+  })
+
+  it('forgets an open swipe when the saved-notes list leaves and comes back', () => {
+    const view = renderComposer({ view: 'savedNotes' })
+    const [first] = screen.UNSAFE_getAllByType(SwipeToDelete)
+    act(() => {
+      first?.props.onSwipeStart?.()
+    })
+
+    view.rerender(
+      <BibleNoteComposer
+        {...composerProps({
+          view: 'edit',
+          draft: { title: 'JHN 1:2', text: 'First thought', visibility: 'private', color: 'ffec5b' },
+        })}
+      />,
+    )
+    expect(screen.queryByTestId('bible-note-saved')).toBeNull()
+
+    view.rerender(<BibleNoteComposer {...composerProps({ view: 'savedNotes' })} />)
+    expect(keepOpenFlags()).toEqual([true, true])
+  })
 })

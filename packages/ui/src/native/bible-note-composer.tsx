@@ -160,7 +160,9 @@ export function BibleNoteComposer({
   const listBusy = deletingId !== null || saving
   const editLocked = view === 'edit' && deletingId !== null
   const [swipedId, setSwipedId] = useState<string | null>(null)
-  if (!showInlineSaved && view !== 'savedNotes' && swipedId !== null) {
+  // '' after a scroll. Drop it only when neither saved list is on screen.
+  const savedListVisible = savedNotes.length > 0 && (view === 'savedNotes' || showInlineSaved)
+  if (!savedListVisible && swipedId !== null) {
     setSwipedId(null)
   }
   // The swiped card leaves toward the side it was swiped to.
