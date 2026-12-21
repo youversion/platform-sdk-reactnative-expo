@@ -26,7 +26,7 @@ export function stubImpl(key: ImplKey, testID = `mock-${key}`): void {
   setImpl(key, Stub)
 }
 
-/** Sibling sheets + unused DOM so BibleReader tests do not mount `'use dom'`. */
+/** Sibling sheets so BibleReader tests stay on native stubs. */
 export function installBibleReaderTestImpls<P extends object>(
   assignReaderProps?: (props: P) => void,
 ): void {

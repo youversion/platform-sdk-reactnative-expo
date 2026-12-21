@@ -44,7 +44,7 @@ Fix: keep panel visibility in the DOM; `preventDefault()` on `BibleVersionPicker
 
 ## Implementation pointers
 
-- Shell: `packages/ui/src/dom/bible-version-picker-content.tsx`
+- Shell (deleted): formerly `packages/ui/src/dom/bible-version-picker-content.tsx`
 - Panel classes: `packages/ui/src/lib/version-picker-panels.ts` (unit-tested)
 - Native wrapper: `packages/ui/src/native/bible-version-picker-sheet.tsx` — passes `resetKey`, not language visibility
 - Regression test: native sheet must not pass `showLanguagePicker` / `handleShowLanguagePicker` to DOM

@@ -65,13 +65,20 @@ export function useChapterPicker({
   }
   const [query, setQuery] = useState('')
   const [order, setOrder] = useState<ChapterPickerOrder>('traditional')
-  const [expandedBookId, setExpandedBookId] = useState<string | null>(book)
+  const [storedExpandedBookId, setExpandedBookId] = useState<string | null>(book)
+  const [prevBook, setPrevBook] = useState(book)
   const [pendingChapterId, setPendingChapterId] = useState<string | null>(null)
   const selectionPendingRef = useRef(false)
   const loadedLanguageTagRef = useRef<string | null>(null)
   const [requestGeneration, setRequestGeneration] = useState(0)
 
-  useEffect(() => setExpandedBookId(book), [book])
+  // Expand the book prop on this render. An effect would apply it a paint
+  // later and could replace a book the user is opening.
+  if (book !== prevBook) {
+    setPrevBook(book)
+    setExpandedBookId(book)
+  }
+  const expandedBookId = book !== prevBook ? book : storedExpandedBookId
 
   useEffect(() => {
     let cancelled = false

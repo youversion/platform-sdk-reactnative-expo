@@ -1,6 +1,6 @@
 # Bridge-safe font tokens for DOM component props
 
-> **Status.** `BibleReader`, `BibleTextView`, `BibleCard`, and `VerseOfTheDay` set their font on native text and do not send `fontFamily` across the bridge. The text below is the original bug.
+> **Status.** `BibleReader`, `BibleTextView`, `BibleCard`, and `VerseOfTheDay` set their font on native text and do not send `fontFamily` across the bridge. YPE-7105 deleted `encodeFontFamilyForDom`, `decodeFontFamilyFromDom`, `FONT_FAMILY_TOKEN`, and `lib/__tests__/reader-fonts.test.ts`. Native code still compares `INTER_FONT`, `UNTITLED_SERIF_FONT`, and `SOURCE_SERIF_FONT`. The text below is the original bug.
 
 ## The problem
 
@@ -12,7 +12,7 @@ Web ERROR [Error: Top OS ($$EXPO_DOM_HOST_OS) is not defined. This is a bug in t
 
 `BibleCard` and `VerseOfTheDay` were unaffected, and the error did not reproduce on Android. The "Top OS" message is a **symptom**, not the cause.
 
-In dev, the generated DOM HTML sets the runtime globals synchronously before loading the bundle (see [`0008`](0008-sdk-owned-recovery-for-android-injection-race.md)):
+In dev, the generated DOM HTML sets the runtime globals synchronously before loading the bundle (see [`0025`](0025-sdk-owned-recovery-for-android-injection-race.md)):
 
 ```html
 <script>
@@ -38,7 +38,7 @@ The reader's default font family is the CSS stack `"Source Serif 4", serif`, whi
 
 Cross the native ↔ DOM bridge with **quote-free font tokens** instead of the canonical CSS stacks, and resolve back to the canonical string inside the DOM component.
 
-- `lib/reader-fonts.ts` defines `FONT_FAMILY_TOKEN` (`'inter'`, `'untitled-serif'`, `'source-serif'`) plus `encodeFontFamilyForDom` / `decodeFontFamilyFromDom`.
+- `lib/reader-fonts.ts` defined `FONT_FAMILY_TOKEN` (`'inter'`, `'untitled-serif'`, `'source-serif'`) plus `encodeFontFamilyForDom` / `decodeFontFamilyFromDom`. YPE-7105 deleted them.
 - Native wrappers encode where a font family crosses into a DOM component: `native/bible-card.tsx` and `native/verse-of-the-day.tsx`. They pass the token into the text-view DOM component. `BibleReader` and `BibleTextView` set the font on native text and do not cross the bridge. Reader settings stay native in `native/bible-reader-settings-content.tsx` and compare `fontFamily` to `INTER_FONT` and `UNTITLED_SERIF_FONT`.
 - Each DOM component decodes on receipt before handing the value to the Web SDK, so the value it sees is the canonical CSS stack.
 - Unknown values are URI-encoded so `"`, backticks, and `${` cannot break the iOS template-literal injection; encoding runs on both platforms for a single code path.
@@ -53,6 +53,6 @@ Only the initial-props injection (native → DOM) is corrupted. The reverse dire
 
 ## Verification
 
-- Layer-1 unit tests for the encode/decode round-trip and the no-`"` invariant (`lib/__tests__/reader-fonts.test.ts`).
+- Layer-1 unit tests covered the encode/decode round-trip until YPE-7105 deleted the codec and `lib/__tests__/reader-fonts.test.ts`.
 - The settings-sheet test checks the native font choice (`native/__tests__/bible-reader-settings-sheet.test.tsx`). It does not assert a token crossing the bridge.
 - On-device (iPhone simulator, SDK 56 dev build): before the fix the reader was blank; after, it renders John 1. Settings and the version picker no longer mount a DOM WebView.

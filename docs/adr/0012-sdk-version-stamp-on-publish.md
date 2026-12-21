@@ -4,9 +4,9 @@ Status: accepted
 
 # Suffix the `x-yvp-sdk` version with `-dev` in source; stamp the publish channel into the compiled build
 
-> Amended 2026-08-30 (ADR 0020): `sdk-version.ts` and the stamp moved from `packages/ui` to `packages/core` so the Bible Content Client can compose the header natively; `ui`'s `lib/sdk-version.ts` is now a re-export. Paths below reflect the move.
+> Amended 2026-08-30 (ADR 0020): `sdk-version.ts` and the stamp moved from `packages/ui` to `packages/core` so the Bible Content Client can compose the header natively. Amended 2026-12-21 (YPE-7105): `packages/ui/src/lib/sdk-version.ts` and `lib/web-yv-provider.ts` are deleted. The stamp lives in core.
 
-Every API call made from inside a DOM component carries an `x-yvp-sdk` header (`ReactNativeSDK=<version>`), stamped by our DOM-side `YouVersionProvider` wrapper (`ui`'s `lib/web-yv-provider.ts`) via `getSdkHeaders()` in core's `src/sdk-version.ts`. YouVersion's data lake uses this header to tell **internal dev-time traffic** apart from **published-SDK (partner) traffic**.
+Native API calls carry an `x-yvp-sdk` header (`ReactNativeSDK=<version>`). `packages/core/src/api-client.ts` stamps it with `mergeSdkHeaders()` from `packages/core/src/sdk-version.ts`. YouVersion's data lake uses this header to tell **internal dev-time traffic** apart from **published-SDK (partner) traffic**.
 
 `package.json` is the single source of the version. `sdk-version.ts` varies only a suffix by build channel:
 

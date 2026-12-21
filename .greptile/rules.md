@@ -46,7 +46,6 @@ const { t } = useSdkTranslation()
 
 ## Do not flag
 
-- `packages/ui/src/dom/**` — in-WebView copy follows provider `locale` via the web SDK; DOM files must not grow their own i18n keys ([ADR 0019](../docs/adr/0019-provider-locale-crosses-dom-bridge.md))
 - Test files (`__tests__/**`, `*.test.tsx`) asserting rendered English output
 - Strings passed through from consumer props (e.g. `YouVersionAuthButton` `text` override)
 - Non-user-facing literals (test IDs, log messages, style tokens, route names)
@@ -70,12 +69,12 @@ Flag any PR diff that hand-edits locale JSON string values. Exception: automated
 2. Is every new string backed by a platform-localization key (not a hand-edited locale JSON file)?
 3. Are accessibility labels and hints localized?
 4. Are SDK-owned sheet headers localized?
-5. Is the change correctly scoped to native only (not DOM)?
+5. Is the change correctly scoped to native UI (no new Expo DOM surfaces)?
 6. Were locale JSON files left untouched (except sync PRs)?
 
 ## dom-versus-native
 
-Web SDK components mount only inside an Expo DOM wrapper. A 'use dom' file outside packages/ui/src/dom/** is a finding. `dom/bible-text-view.tsx` remains for follow-up deletion; nothing mounts it at this stack tip. `packages/ui/src/native/register-dom-impls.ts` must not register that DOM entry. Native code under `packages/ui/src/native/` must not import `@youversion/platform-react-ui` runtime values. Reader font limits and settings handlers live in `lib/bible-reader-settings.ts`. DOM utilities may still import the Web SDK until YPE-6583. `BibleReader`, `BibleTextView`, footnote sheets, `BibleCard`, and `VerseOfTheDay` ship as native text. New scripture uses `BibleTextViewNative`, not `BibleTextViewDom`.
+There is no `packages/ui/src/dom/` tree. Any new `'use dom'` file is a finding unless YPE-6583 reintroduces Expo DOM. `packages/ui/src/native/register-dom-impls.ts` registers native reader and footnote entries only. Native code under `packages/ui/src/native/` must not import `@youversion/platform-react-ui` runtime values. Reader font limits and settings handlers live in `lib/bible-reader-settings.ts`. `BibleReader`, `BibleTextView`, footnote sheets, `BibleCard`, and `VerseOfTheDay` ship as native text.
 
 ## nativesheet-test-seam
 

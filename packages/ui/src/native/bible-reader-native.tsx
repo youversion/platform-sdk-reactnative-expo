@@ -14,7 +14,7 @@ import {
   applyMountedVerseFocus,
   handledSeqForStream,
   type HandledVerseFocus,
-} from '../dom/apply-verse-focus'
+} from './apply-verse-focus'
 import { useBibleBookTitle } from '../hooks/use-bible-book-title'
 import { useBibleVersionAbbreviation } from '../hooks/use-bible-version-abbreviation'
 import { useTokens } from '../hooks/use-tokens'

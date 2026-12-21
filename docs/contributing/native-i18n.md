@@ -8,11 +8,10 @@ How to add user-visible copy in `packages/ui/src/native/**` without hardcoding E
 
 **Out of scope:**
 
-- `packages/ui/src/dom/**` — do not add SDK i18n keys or `useSdkTranslation` here. In-WebView copy follows `YouVersionProvider locale` via the web SDK ([ADR 0019](../adr/0019-provider-locale-crosses-dom-bridge.md)).
 - Consumer-provided prop values (e.g. `YouVersionAuthButton` `text` override).
 - Test files asserting rendered output.
 
-`YouVersionProvider locale` drives native strings and is forwarded as resolved `lng` into each DOM web `YouVersionProvider`. It is not Bible `versionId` / language picker state — see [ADR 0007](../adr/0007-app-locale-vs-bible-language-id.md) and [ADR 0008](../adr/0008-sdk-owned-i18next-no-consumer-overrides.md).
+`YouVersionProvider locale` drives native strings. It is not Bible `versionId` / language picker state — see [ADR 0007](../adr/0007-app-locale-vs-bible-language-id.md) and [ADR 0008](../adr/0008-sdk-owned-i18next-no-consumer-overrides.md).
 
 ## Required pattern
 

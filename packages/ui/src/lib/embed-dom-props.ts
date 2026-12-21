@@ -1,7 +1,7 @@
 import type { DOMProps } from 'expo/dom'
 
 /**
- * Container defaults for content-sized embeds (ADR 0007).
+ * Container defaults for content-sized embeds (ADR 0024).
  *
  * Both backing WebViews hardcode `flex: 1` on the container: `react-native-webview`
  * on its outer container `View`, and `@expo/dom-webview` via `webviewStyles.container`
