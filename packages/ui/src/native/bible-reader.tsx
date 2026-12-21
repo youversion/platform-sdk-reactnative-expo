@@ -57,6 +57,7 @@ import { BibleNoteComposer, type SavedNoteItem } from './bible-note-composer'
 import { useNoteDraft } from './hooks/use-note-draft'
 import { useNoteEditor } from './hooks/use-note-editor'
 import { useChapterNotes } from './hooks/use-chapter-notes'
+import { useDeletedNoteIds } from './hooks/use-deleted-note-ids'
 import { buildVerseReference } from './scripture/selection'
 import {
   countNotesOnVerses,
@@ -139,8 +140,6 @@ const IDLE_NOTE_DRAFT: NoteDraft = {
   writeOnSave: false,
   authRetried: false,
 }
-
-const NO_DELETED: ReadonlySet<string> = new Set()
 
 function resolveAuthGate(auth: ReturnType<typeof useYVAuthOptional>): AuthGate {
   if (auth === null) return 'unconfigured'
@@ -757,23 +756,14 @@ export function BibleReader({
     [notesUserId, currentScope],
   )
   // Deleted notes leave the list at once instead of waiting for the reload.
-  // Drop them on this render when the chapter scope changes. An effect would
-  // keep the previous chapter's ids for one paint.
-  const [deletedNoteIds, setDeletedNoteIds] = useState<ReadonlySet<string>>(NO_DELETED)
-  const [prevDeletedNotesScopeKey, setPrevDeletedNotesScopeKey] = useState(deletedNotesScopeKey)
-  if (deletedNotesScopeKey !== prevDeletedNotesScopeKey) {
-    setPrevDeletedNotesScopeKey(deletedNotesScopeKey)
-    setDeletedNoteIds(NO_DELETED)
-  }
-  const visibleDeletedNoteIds =
-    deletedNotesScopeKey === prevDeletedNotesScopeKey ? deletedNoteIds : NO_DELETED
+  const [deletedNoteIds, setDeletedNoteIds] = useDeletedNoteIds(deletedNotesScopeKey)
 
   const visibleChapterNotes = useMemo(() => {
-    if (visibleDeletedNoteIds.size === 0) {
+    if (deletedNoteIds.size === 0) {
       return chapterNotes
     }
-    return chapterNotes.filter((note) => !visibleDeletedNoteIds.has(note.id))
-  }, [chapterNotes, visibleDeletedNoteIds])
+    return chapterNotes.filter((note) => !deletedNoteIds.has(note.id))
+  }, [chapterNotes, deletedNoteIds])
 
   const hasNote = useMemo(() => {
     if (visibleChapterNotes.length === 0) {
