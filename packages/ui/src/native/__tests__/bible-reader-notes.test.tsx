@@ -687,7 +687,7 @@ describe('BibleReader saved notes', () => {
     expect(sheet.getByTestId('bible-note-saved-reference')).toHaveTextContent('JHN 1:2')
     expect(screen.queryByTestId('bible-note-text')).toBeNull()
     const saved = within(sheet.getByTestId('bible-note-saved'))
-    expect(saved.queryByText('Previously Saved')).toBeNull()
+    expect(saved.getByText('Previously Saved')).toBeTruthy()
     const cards = screen.getAllByTestId(/^saved-note-(range|gapped|single)$/)
     expect(cards.map((card) => card.props.testID)).toEqual([
       'saved-note-range',

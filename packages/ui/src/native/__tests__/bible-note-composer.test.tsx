@@ -157,6 +157,14 @@ describe('BibleNoteComposer saved list', () => {
     expect(keepOpenFlags()).toEqual([true, true])
   })
 
+  it('heads both saved lists with Previously saved', () => {
+    const view = renderComposer()
+    expect(screen.getByTestId('bible-note-saved-heading')).toHaveTextContent('Previously Saved')
+
+    view.rerender(<BibleNoteComposer {...composerProps({ view: 'savedNotes' })} />)
+    expect(screen.getByTestId('bible-note-saved-heading')).toHaveTextContent('Previously Saved')
+  })
+
   it('keeps the saved-notes list limit steady as the list resizes', () => {
     renderComposer({ view: 'savedNotes' })
     const body = screen.getByTestId('bible-note-saved-notes')

@@ -1,6 +1,13 @@
 import { BottomSheetTextInput } from '@gorhom/bottom-sheet'
 import { HIGHLIGHT_COLORS, type Note } from '@youversion/platform-react-native-expo-core'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from 'react'
 import {
   ActivityIndicator,
   BackHandler,
@@ -17,8 +24,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ScrollView } from 'react-native-gesture-handler'
 import Animated, {
   FadeIn,
-  FadeOut,
+  FadeInDown,
+  LayoutAnimationConfig,
   LinearTransition,
+  ReduceMotion,
   SlideOutLeft,
   SlideOutRight,
   useReducedMotion,
@@ -33,6 +42,7 @@ import { NOTE_SURFACE_TERTIARY, noteTertiaryFill, swatchFill } from '../lib/note
 import type { NoteDraft } from '../lib/note-draft'
 import type { Theme } from '../lib/resolve-theme'
 import { keyboardCoveredHeight } from '../lib/keyboard-frame'
+import { EASE_OUT } from '../lib/motion'
 import { highlightColorNameKey } from '../lib/verse-action-swatches'
 import { sansFace } from '../theme/fonts'
 import { getTokens } from '../theme/tokens'
@@ -59,6 +69,10 @@ const EDGE_INSET = BODY_PADDING + SHEET_CONTENT_PADDING
 const SAVED_LIST_SHARE = 0.45
 const LIST_MOTION_MS = 200
 const VIEW_MOTION_MS = 200
+// The edit card rises this far as it fades in.
+const VIEW_ENTER_OFFSET = 8
+// DS icon buttons are 36pt; this brings the touch target to 44.
+const ICON_HIT_SLOP = 4
 
 export type SavedNoteItem = { note: Note; passage: string }
 
@@ -179,8 +193,13 @@ export function BibleNoteComposer({
       : view === 'savedNotes'
         ? 'bible-note-saved-notes'
         : 'bible-note-composer'
-  const editEnter = reduceMotion ? undefined : FadeIn.duration(VIEW_MOTION_MS)
-  const editExit = reduceMotion ? undefined : FadeOut.duration(VIEW_MOTION_MS)
+  // Opacity only, so it plays under reduced motion too. Back uses it: a return, not an arrival.
+  const viewFade = FadeIn.duration(VIEW_MOTION_MS).easing(EASE_OUT).reduceMotion(ReduceMotion.Never)
+  const editEnter = reduceMotion
+    ? viewFade
+    : FadeInDown.duration(VIEW_MOTION_MS)
+        .easing(EASE_OUT)
+        .withInitialValues({ opacity: 0, transform: [{ translateY: VIEW_ENTER_OFFSET }] })
 
   return (
     <NativeSheet
@@ -212,193 +231,202 @@ export function BibleNoteComposer({
             ]}
             onLayout={(event) => setBodyHeight(layoutHeight(event))}
           >
-            <NoteSheetHeader
-              view={view}
-              draft={draft}
-              saving={saving || editLocked}
-              savedNotesReference={savedNotesReference}
-              onBack={onBack}
-              onClose={onDismiss}
-              onToggleVisibility={onToggleVisibility}
-              theme={theme}
-              tokens={tokens}
-            />
+            {/* View swaps animate; the sheet's first render does not. */}
+            <LayoutAnimationConfig skipEntering>
+              <NoteSheetHeader
+                view={view}
+                entering={viewFade}
+                draft={draft}
+                saving={saving || editLocked}
+                savedNotesReference={savedNotesReference}
+                onBack={onBack}
+                onClose={onDismiss}
+                onToggleVisibility={onToggleVisibility}
+                theme={theme}
+                tokens={tokens}
+              />
 
-            {view === 'edit' ? (
-              <Animated.View
-                key="edit"
-                entering={editEnter}
-                exiting={editExit}
-                style={styles.editCard}
-              >
-                <View style={[styles.editCardInner, { backgroundColor: tokens.card }]}>
-                  <View style={styles.editReferenceRow}>
-                    {draft.title.length > 0 ? (
-                      <Text
-                        testID="bible-note-reference"
-                        style={[styles.editReference, sansFace(tokens.fontFamily.sans, 700)]}
-                      >
-                        {draft.title}
-                      </Text>
-                    ) : null}
-                    <NoteVisibilityPill
-                      testID="bible-note-visibility"
-                      isPublic={draft.visibility === 'public'}
+              {view === 'edit' ? (
+                <Animated.View key="edit" entering={editEnter} style={styles.editCard}>
+                  <View style={[styles.editCardInner, { backgroundColor: tokens.card }]}>
+                    <View style={styles.editReferenceRow}>
+                      {draft.title.length > 0 ? (
+                        <Text
+                          testID="bible-note-reference"
+                          style={[styles.editReference, sansFace(tokens.fontFamily.sans, 700)]}
+                        >
+                          {draft.title}
+                        </Text>
+                      ) : null}
+                      <NoteVisibilityPill
+                        testID="bible-note-visibility"
+                        isPublic={draft.visibility === 'public'}
+                        theme={theme}
+                        disabled={saving || editLocked}
+                        onPress={onToggleVisibility}
+                      />
+                    </View>
+                    <NoteTextField
+                      inputRef={inputRef}
+                      draft={draft}
+                      saving={saving || editLocked}
+                      editable
+                      maxHeight={space.inputMax}
+                      tertiary={tertiary}
+                      tokens={tokens}
+                      onChangeText={onChangeText}
+                      onFocus={() => setTyping(true)}
+                      onBlur={() => setTyping(false)}
+                      onLayout={(event) => setInputHeight(layoutHeight(event))}
+                      edit
+                    />
+                    <ColorSwatches
+                      draft={draft}
+                      saving={saving || editLocked}
+                      quietBorder={quietBorder}
+                      tokens={tokens}
                       theme={theme}
-                      disabled={saving || editLocked}
-                      onPress={onToggleVisibility}
+                      onSelectColor={onSelectColor}
                     />
                   </View>
-                  <NoteTextField
-                    inputRef={inputRef}
-                    draft={draft}
-                    saving={saving || editLocked}
-                    editable
-                    maxHeight={space.inputMax}
-                    tertiary={tertiary}
-                    tokens={tokens}
-                    onChangeText={onChangeText}
-                    onFocus={() => setTyping(true)}
-                    onBlur={() => setTyping(false)}
-                    onLayout={(event) => setInputHeight(layoutHeight(event))}
-                    edit
-                  />
-                  <ColorSwatches
-                    draft={draft}
-                    saving={saving || editLocked}
-                    quietBorder={quietBorder}
-                    tokens={tokens}
-                    theme={theme}
-                    onSelectColor={onSelectColor}
-                  />
-                </View>
-                <View style={styles.editActions}>
-                  <Button
-                    testID="bible-note-delete"
-                    variant="ghost"
-                    disabled={saving || editLocked || onDeleteFromEdit === undefined}
-                    onPress={onDeleteFromEdit}
-                  >
-                    <Button.Text style={[styles.deleteLabel, { color: tokens.destructive }]}>
-                      {t('notesDelete')}
-                    </Button.Text>
-                  </Button>
-                  <Button
-                    testID="bible-note-save"
-                    accessibilityLabel={t('notesSave')}
-                    disabled={saving || editLocked || !canSave}
-                    onPress={onSave}
-                    style={{ backgroundColor: tokens.foreground }}
-                  >
-                    {saving ? (
-                      <ActivityIndicator color={tokens.background} />
-                    ) : (
-                      <Button.Text
-                        style={[
-                          styles.saveText,
-                          sansFace(tokens.fontFamily.sans, 700),
-                          { color: tokens.background },
-                        ]}
-                      >
-                        {t('notesSave')}
+                  <View style={styles.editActions}>
+                    <Button
+                      testID="bible-note-delete"
+                      variant="ghost"
+                      disabled={saving || editLocked || onDeleteFromEdit === undefined}
+                      onPress={onDeleteFromEdit}
+                    >
+                      <Button.Text style={[styles.deleteLabel, { color: tokens.destructive }]}>
+                        {t('notesDelete')}
                       </Button.Text>
-                    )}
-                  </Button>
-                </View>
-              </Animated.View>
-            ) : null}
+                    </Button>
+                    <Button
+                      testID="bible-note-save"
+                      accessibilityLabel={t('notesSave')}
+                      disabled={saving || editLocked || !canSave}
+                      onPress={onSave}
+                      style={{ backgroundColor: tokens.foreground }}
+                    >
+                      {saving ? (
+                        <ActivityIndicator color={tokens.background} />
+                      ) : (
+                        <Button.Text
+                          style={[
+                            styles.saveText,
+                            sansFace(tokens.fontFamily.sans, 700),
+                            { color: tokens.background },
+                          ]}
+                        >
+                          {t('notesSave')}
+                        </Button.Text>
+                      )}
+                    </Button>
+                  </View>
+                </Animated.View>
+              ) : null}
 
-            {view === 'create' ? (
-              <>
-                <NoteTextField
-                  inputRef={inputRef}
-                  draft={draft}
-                  saving={saving}
-                  editable
-                  maxHeight={space.inputMax}
-                  tertiary={tertiary}
-                  tokens={tokens}
-                  onChangeText={onChangeText}
-                  onFocus={() => setTyping(true)}
-                  onBlur={() => setTyping(false)}
-                  onLayout={(event) => setInputHeight(layoutHeight(event))}
-                />
-                <ColorSwatches
-                  draft={draft}
-                  saving={saving}
-                  quietBorder={quietBorder}
-                  tokens={tokens}
-                  theme={theme}
-                  onSelectColor={onSelectColor}
-                />
-                <View style={styles.actions}>
-                  <Button
-                    testID="bible-note-cancel"
-                    variant="ghost"
-                    disabled={saving}
-                    onPress={onDismiss}
-                  >
-                    <Button.Text style={styles.cancel}>{t('cancel')}</Button.Text>
-                  </Button>
-                  <Button
-                    testID="bible-note-save"
-                    accessibilityLabel={t('notesSave')}
-                    disabled={saving}
-                    onPress={onSave}
-                    style={{ backgroundColor: tokens.foreground }}
-                  >
-                    {saving ? (
-                      <ActivityIndicator color={tokens.background} />
-                    ) : (
-                      <Button.Text
-                        style={[
-                          styles.saveText,
-                          sansFace(tokens.fontFamily.sans, 700),
-                          { color: tokens.background },
-                        ]}
+              {view === 'create' ? (
+                // Exits are skipped from the removed root down, so the config wraps the whole view.
+                <LayoutAnimationConfig skipExiting={deletingId === null}>
+                  <Animated.View key="create" entering={viewFade} style={styles.createBlock}>
+                    <NoteTextField
+                      inputRef={inputRef}
+                      draft={draft}
+                      saving={saving}
+                      editable
+                      maxHeight={space.inputMax}
+                      tertiary={tertiary}
+                      tokens={tokens}
+                      onChangeText={onChangeText}
+                      onFocus={() => setTyping(true)}
+                      onBlur={() => setTyping(false)}
+                      onLayout={(event) => setInputHeight(layoutHeight(event))}
+                    />
+                    <ColorSwatches
+                      draft={draft}
+                      saving={saving}
+                      quietBorder={quietBorder}
+                      tokens={tokens}
+                      theme={theme}
+                      onSelectColor={onSelectColor}
+                    />
+                    <View style={styles.actions}>
+                      <Button
+                        testID="bible-note-cancel"
+                        variant="ghost"
+                        disabled={saving}
+                        onPress={onDismiss}
                       >
-                        {t('notesSave')}
-                      </Button.Text>
-                    )}
-                  </Button>
-                </View>
-                {showInlineSaved ? (
-                  <SavedNotesSection
-                    savedNotes={savedNotes}
-                    space={space}
-                    listBusy={listBusy}
-                    swipedId={swipedId}
-                    setSwipedId={setSwipedId}
-                    cardExit={cardExit}
-                    listLayout={listLayout}
-                    now={now}
-                    theme={theme}
-                    onEditSaved={onEditSaved}
-                    onDeleteSaved={onDeleteSaved}
-                    onListLayout={(event) => setListHeight(layoutHeight(event))}
-                  />
-                ) : null}
-              </>
-            ) : null}
+                        <Button.Text style={styles.cancel}>{t('cancel')}</Button.Text>
+                      </Button>
+                      <Button
+                        testID="bible-note-save"
+                        accessibilityLabel={t('notesSave')}
+                        disabled={saving}
+                        onPress={onSave}
+                        style={{ backgroundColor: tokens.foreground }}
+                      >
+                        {saving ? (
+                          <ActivityIndicator color={tokens.background} />
+                        ) : (
+                          <Button.Text
+                            style={[
+                              styles.saveText,
+                              sansFace(tokens.fontFamily.sans, 700),
+                              { color: tokens.background },
+                            ]}
+                          >
+                            {t('notesSave')}
+                          </Button.Text>
+                        )}
+                      </Button>
+                    </View>
+                    {showInlineSaved ? (
+                      // Typing hides the list too; only a delete should slide cards out.
+                      <LayoutAnimationConfig skipExiting={deletingId === null}>
+                        <SavedNotesSection
+                          savedNotes={savedNotes}
+                          space={space}
+                          listBusy={listBusy}
+                          swipedId={swipedId}
+                          setSwipedId={setSwipedId}
+                          cardExit={cardExit}
+                          listLayout={listLayout}
+                          now={now}
+                          theme={theme}
+                          onEditSaved={onEditSaved}
+                          onDeleteSaved={onDeleteSaved}
+                          onListLayout={(event) => setListHeight(layoutHeight(event))}
+                        />
+                      </LayoutAnimationConfig>
+                    ) : null}
+                  </Animated.View>
+                </LayoutAnimationConfig>
+              ) : null}
 
-            {view === 'savedNotes' ? (
-              <SavedNotesSection
-                savedNotes={savedNotes}
-                space={space}
-                listBusy={listBusy}
-                swipedId={swipedId}
-                setSwipedId={setSwipedId}
-                cardExit={cardExit}
-                listLayout={listLayout}
-                now={now}
-                theme={theme}
-                loading={savedNotesLoading && savedNotes.length === 0}
-                onEditSaved={onEditSaved}
-                onDeleteSaved={onDeleteSaved}
-                onListLayout={(event) => setListHeight(layoutHeight(event))}
-                fullBleed
-              />
-            ) : null}
+              {view === 'savedNotes' ? (
+                <LayoutAnimationConfig skipExiting={deletingId === null}>
+                  <Animated.View key="savedNotes" entering={viewFade}>
+                    <SavedNotesSection
+                      savedNotes={savedNotes}
+                      space={space}
+                      listBusy={listBusy}
+                      swipedId={swipedId}
+                      setSwipedId={setSwipedId}
+                      cardExit={cardExit}
+                      listLayout={listLayout}
+                      now={now}
+                      theme={theme}
+                      loading={savedNotesLoading && savedNotes.length === 0}
+                      onEditSaved={onEditSaved}
+                      onDeleteSaved={onDeleteSaved}
+                      onListLayout={(event) => setListHeight(layoutHeight(event))}
+                      fullBleed
+                    />
+                  </Animated.View>
+                </LayoutAnimationConfig>
+              ) : null}
+            </LayoutAnimationConfig>
           </View>
         </ScrollView>
       </ThemeContext.Provider>
@@ -408,6 +436,7 @@ export function BibleNoteComposer({
 
 function NoteSheetHeader({
   view,
+  entering,
   draft,
   saving,
   savedNotesReference,
@@ -418,6 +447,7 @@ function NoteSheetHeader({
   tokens,
 }: {
   view: NoteSheetView
+  entering?: ComponentProps<typeof Animated.View>['entering']
   draft: Pick<NoteDraft, 'title' | 'text' | 'visibility' | 'color'>
   saving: boolean
   savedNotesReference: string
@@ -430,36 +460,32 @@ function NoteSheetHeader({
   const { t } = useSdkTranslation()
   if (view === 'edit') {
     return (
-      <View style={[styles.header, styles.editHeader, { borderBottomColor: tokens.border }]}>
-        <Pressable
+      <Animated.View
+        key="edit-header"
+        entering={entering}
+        style={[styles.header, styles.editHeader, { borderBottomColor: tokens.border }]}
+      >
+        <Button
           testID="bible-note-back"
-          accessibilityRole="button"
+          variant="ghost"
+          size="icon"
           accessibilityLabel={t('back')}
           disabled={saving || onBack === undefined}
           onPress={onBack}
-          style={styles.iconButton}
+          hitSlop={ICON_HIT_SLOP}
         >
-          <ChevronLeftIcon color={tokens.foreground} size={20} />
-        </Pressable>
+          <Button.Icon as={ChevronLeftIcon} size={20} />
+        </Button>
         <Text style={[styles.editTitle, sansFace(tokens.fontFamily.sans, 700)]}>
           {t('notesEdit')}
         </Text>
-        <Pressable
-          testID="bible-note-close"
-          accessibilityRole="button"
-          accessibilityLabel={t('close')}
-          disabled={saving}
-          onPress={onClose}
-          style={styles.iconButton}
-        >
-          <CloseIcon color={tokens.foreground} size={16} />
-        </Pressable>
-      </View>
+        <NoteSheetCloseButton disabled={saving} onPress={onClose} />
+      </Animated.View>
     )
   }
   if (view === 'savedNotes') {
     return (
-      <View style={styles.header}>
+      <Animated.View key="saved-header" entering={entering} style={styles.header}>
         <View style={styles.titleBlock}>
           <BookmarkIcon color={tokens.foreground} size={24} />
           <Text
@@ -469,21 +495,12 @@ function NoteSheetHeader({
             {savedNotesReference}
           </Text>
         </View>
-        <Pressable
-          testID="bible-note-close"
-          accessibilityRole="button"
-          accessibilityLabel={t('close')}
-          disabled={saving}
-          onPress={onClose}
-          style={styles.iconButton}
-        >
-          <CloseIcon color={tokens.foreground} size={16} />
-        </Pressable>
-      </View>
+        <NoteSheetCloseButton disabled={saving} onPress={onClose} />
+      </Animated.View>
     )
   }
   return (
-    <View style={styles.header}>
+    <Animated.View key="create-header" entering={entering} style={styles.header}>
       <View style={styles.titleBlock}>
         <BookmarkIcon color={tokens.foreground} size={24} />
         <View style={styles.titles}>
@@ -508,7 +525,30 @@ function NoteSheetHeader({
         disabled={saving}
         onPress={onToggleVisibility}
       />
-    </View>
+    </Animated.View>
+  )
+}
+
+function NoteSheetCloseButton({
+  disabled,
+  onPress,
+}: {
+  disabled: boolean
+  onPress: () => void
+}): ReactNode {
+  const { t } = useSdkTranslation()
+  return (
+    <Button
+      testID="bible-note-close"
+      variant="ghost"
+      size="icon"
+      accessibilityLabel={t('close')}
+      disabled={disabled}
+      onPress={onPress}
+      hitSlop={ICON_HIT_SLOP}
+    >
+      <Button.Icon as={CloseIcon} size={16} />
+    </Button>
   )
 }
 
@@ -661,14 +701,14 @@ function SavedNotesSection({
   }
   return (
     <View testID="bible-note-saved" style={[styles.saved, fullBleed && styles.savedFullBleed]}>
-      {!fullBleed ? (
-        <>
-          <View style={[styles.divider, { backgroundColor: tokens.border }]} />
-          <Text style={[styles.savedHeading, sansFace(tokens.fontFamily.sans, 700)]}>
-            {t('notesPreviouslySaved')}
-          </Text>
-        </>
-      ) : null}
+      <View style={[styles.divider, { backgroundColor: tokens.border }]} />
+      <Text
+        testID="bible-note-saved-heading"
+        accessibilityRole="header"
+        style={[styles.savedHeading, sansFace(tokens.fontFamily.sans, 700)]}
+      >
+        {t('notesPreviouslySaved')}
+      </Text>
       <ScrollView
         testID="bible-note-saved-list"
         nestedScrollEnabled
@@ -735,6 +775,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: EDGE_INSET,
     gap: 16,
   },
+  // Matches body's gap, which the wrapper would otherwise drop between its children.
+  createBlock: {
+    gap: 16,
+  },
   editBody: {
     gap: 12,
     backgroundColor: 'transparent',
@@ -750,19 +794,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: EDGE_INSET,
     paddingVertical: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    gap: 8,
+    gap: 12,
   },
   editTitle: {
     flex: 1,
-    textAlign: 'center',
     fontSize: 16,
     lineHeight: 20,
-  },
-  iconButton: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   titleBlock: {
     flex: 1,
