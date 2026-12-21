@@ -38,6 +38,8 @@ export type NoteEditSession = {
   authRetried: boolean
 }
 
+export type NoteDismissAction = 'back' | 'close'
+
 type NoteEditorController = {
   session: NoteEditSession | null
   canSave: boolean
@@ -47,11 +49,13 @@ type NoteEditorController = {
   setColor: (color: string | null) => void
   save: () => Promise<void>
   /** True while the edit stays: a save is running or a discard confirmation is up. */
-  requestDismiss: () => boolean
+  requestDismiss: (action?: NoteDismissAction) => boolean
   /** Drops the edit without asking, as when the composer closes. */
   cancel: () => void
-  /** Confirms, then deletes. Resolves true once the server has deleted the note. */
+  /** Confirms, then deletes from the list. Resolves true once the server has deleted the note. */
   deleteNote: (note: Note) => Promise<boolean>
+  /** Confirms, then deletes the open edit. Resolves true once the server has deleted the note. */
+  deleteFromEdit: (keepsDraftText: boolean) => Promise<boolean>
   deletingId: string | null
 }
 
@@ -60,8 +64,12 @@ function isLive(ref: { current: NoteEditSession | null }, id: number): boolean {
 }
 
 /** Edits and deletes saved notes. Both need `write_notes`; a missing grant asks to sign in first. */
-export function useNoteEditor(options: { scope: HighlightScope }): NoteEditorController {
-  const { scope } = options
+export function useNoteEditor(options: {
+  scope: HighlightScope
+  /** After a confirmed discard via Close, also dismiss the sheet. */
+  onDiscardClose?: () => void
+}): NoteEditorController {
+  const { scope, onDiscardClose } = options
   const auth = useYVAuthOptional()
   const { appKey, apiHost } = useYouVersion()
   const notes = useNotes()
@@ -78,6 +86,8 @@ export function useNoteEditor(options: { scope: HighlightScope }): NoteEditorCon
   notesRef.current = notes
   const nextId = useRef(0)
   const nextRender = useNextRender()
+  const dismissAction = useRef<NoteDismissAction>('back')
+  const discardCloseRef = useRef<(() => void) | null>(null)
 
   const setSession = useCallback((next: NoteEditSession | null) => {
     sessionRef.current = next
@@ -233,7 +243,9 @@ export function useNoteEditor(options: { scope: HighlightScope }): NoteEditorCon
     }
   }, [ensureWrite, reauthorize, setSession, showError, tokenFor])
 
-  const requestDismiss = useCallback((): boolean => {
+  discardCloseRef.current = onDiscardClose ?? null
+
+  const requestDismiss = useCallback((action: NoteDismissAction = 'back'): boolean => {
     const current = sessionRef.current
     if (current === null) {
       return false
@@ -243,9 +255,13 @@ export function useNoteEditor(options: { scope: HighlightScope }): NoteEditorCon
     }
     if (!noteEditHasChanges(current.note, current.fields)) {
       setSession(null)
+      if (action === 'close') {
+        discardCloseRef.current?.()
+      }
       return false
     }
     const { id } = current
+    dismissAction.current = action
     Alert.alert(t('notesDiscardTitle'), t('notesDiscardMessage'), [
       { text: t('cancel'), style: 'cancel' },
       {
@@ -254,6 +270,9 @@ export function useNoteEditor(options: { scope: HighlightScope }): NoteEditorCon
         onPress: () => {
           if (isLive(sessionRef, id)) {
             setSession(null)
+            if (dismissAction.current === 'close') {
+              discardCloseRef.current?.()
+            }
           }
         },
       },
@@ -306,10 +325,71 @@ export function useNoteEditor(options: { scope: HighlightScope }): NoteEditorCon
     [ensureWrite, reauthorize, showError, tokenFor],
   )
 
+  const deleteFromEdit = useCallback(
+    (keepsDraftText: boolean) =>
+      new Promise<boolean>((resolve) => {
+        const current = sessionRef.current
+        if (current === null || current.saving || deletingRef.current !== null) {
+          resolve(false)
+          return
+        }
+        const note = current.note
+        deletingRef.current = note.id
+        setDeletingId(note.id)
+        let settled = false
+        let chose = false
+        const finish = (deleted: boolean) => {
+          if (settled) {
+            return
+          }
+          settled = true
+          if (!deleted) {
+            deletingRef.current = null
+            setDeletingId(null)
+          }
+          if (deleted && isLive(sessionRef, current.id)) {
+            setSession(null)
+          }
+          resolve(deleted)
+        }
+        Alert.alert(
+          t('notesDeleteTitle'),
+          keepsDraftText ? t('notesDeleteMessage') : t('notesDeletePermanentMessage'),
+          [
+            {
+              text: t('cancel'),
+              style: 'cancel',
+              onPress: () => {
+                chose = true
+                finish(false)
+              },
+            },
+            {
+              text: t('notesDelete'),
+              style: 'destructive',
+              onPress: () => {
+                chose = true
+                void runDelete(note).then(finish)
+              },
+            },
+          ],
+          {
+            cancelable: true,
+            onDismiss: () => {
+              if (!chose) {
+                finish(false)
+              }
+            },
+          },
+        )
+      }),
+    [runDelete, setSession, t],
+  )
+
   const deleteNote = useCallback(
     (note: Note) =>
       new Promise<boolean>((resolve) => {
-        // An open edit owns its note; the list is hidden meanwhile.
+        // An open edit owns its note; list delete is hidden meanwhile.
         if (deletingRef.current !== null || sessionRef.current !== null) {
           resolve(false)
           return
@@ -385,6 +465,7 @@ export function useNoteEditor(options: { scope: HighlightScope }): NoteEditorCon
     requestDismiss,
     cancel,
     deleteNote,
+    deleteFromEdit,
     deletingId,
   }
 }

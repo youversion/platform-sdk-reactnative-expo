@@ -59,7 +59,7 @@ function ids(notes: readonly Note[]): string[] {
 function renderNotes(scope = JHN3, enabled = true) {
   const view = renderHook(
     (props: { scope: NoteChapterScope; enabled: boolean }) => ({
-      notes: useChapterNotes(props),
+      chapterNotes: useChapterNotes({ ...props.scope, enabled: props.enabled }),
       api: useNotes(),
     }),
     { wrapper, initialProps: { scope, enabled } },
@@ -68,7 +68,12 @@ function renderNotes(scope = JHN3, enabled = true) {
     rerender: view.rerender,
     result: {
       get current() {
-        return view.result.current.notes
+        return view.result.current.chapterNotes.notes
+      },
+    },
+    loading: {
+      get current() {
+        return view.result.current.chapterNotes.loading
       },
     },
     // An edit through `useNotes`, which raises notes-changed.

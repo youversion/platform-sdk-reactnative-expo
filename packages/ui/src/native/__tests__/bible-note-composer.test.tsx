@@ -49,6 +49,7 @@ function composerProps(
 ): Parameters<typeof BibleNoteComposer>[0] {
   return {
     isOpen: true,
+    view: 'create' as const,
     draft: idleDraft,
     saving: false,
     theme: 'light',
@@ -94,7 +95,7 @@ describe('BibleNoteComposer saved list', () => {
 
   it('hides the saved list while a note is loaded for edit', () => {
     renderComposer({
-      mode: 'edit',
+      view: 'edit',
       draft: { title: 'JHN 1:2', text: 'First thought', visibility: 'private', color: 'ffec5b' },
     })
     expect(screen.queryByTestId('bible-note-saved')).toBeNull()

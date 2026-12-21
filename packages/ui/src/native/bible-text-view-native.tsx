@@ -133,9 +133,9 @@ export function BibleTextViewNative({
   const highlights = useHighlightPaint(scope)
   const noteMode = onNoteIndicatorPress !== undefined
   const notes = useChapterNotes({
-    scope: scope ?? NO_SCOPE,
+    ...(scope ?? NO_SCOPE),
     enabled: noteMode && scope !== null && Platform.OS !== 'web',
-  })
+  }).notes
   const multiple = resolvedLineMultiple(lineHeight)
   // By the rendered passage's version: dimmed old text keeps its direction while the next loads.
   const versionDirection = passage ? versionDirections?.get(passage.versionId) : undefined
