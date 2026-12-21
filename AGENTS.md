@@ -17,7 +17,7 @@ Consumer API: `README.md`.
 
 ## Guardrails
 
-- Mount Web SDK components only inside an Expo DOM wrapper, never in React Native.
+- Do not add a `'use dom'` file until YPE-6583 reintroduces Expo DOM. Native code must not import `@youversion/platform-react-ui` runtime values.
 
 ## Supply-Chain Protection
 
@@ -59,7 +59,7 @@ Tokens, color scheme, or palette: [ADR 0021](docs/adr/0021-native-design-tokens.
 Internal design-system primitives (`Text`, `Button`, …) live in `packages/ui/src/components/ui/`, exported from that barrel only — never `src/index.ts` (pinned by `exports.test.ts`).
 
 - **Compound pattern.** `Object.assign(Root, { Slot, … })`; a `useXContext()` that throws outside its root. RN inherits no text styles from parent views, so roots resolve foreground/size once and publish via context; slots consume it. `Button` is the reference: root publishes `{ foreground, iconSize }`.
-- **Styling.** Tokens via `useTokens()`, variants via `createVariants` — import `lib/variants` directly, not the `lib` barrel (it drags the Web SDK into the native bundle). Caller `style` merges after the variant styles, but state styles (pressed, disabled) merge last so a caller cannot leave a dead control looking live.
+- **Styling.** Tokens via `useTokens()`, variants via `createVariants` — import `lib/variants` directly. Caller `style` merges after the variant styles, but state styles (pressed, disabled) merge last so a caller cannot leave a dead control looking live.
 - **Gotchas.** Bare strings must sit inside `<Text>`. Faces go through `sansFace(family, weight)` — never a hand-written `fontFamily` or `fontWeight`. Host-supplied families go through `hostFace`. The provider holds children until Inter registers, so primitives always name the mapped face. Alias RN's `Text` where both are imported.
 
 ## Localization

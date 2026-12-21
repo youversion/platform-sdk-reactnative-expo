@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 
 /**
  * One jump the host asked the reader to make. Chapter fields drive the
- * location. Verse focus crosses the DOM bridge as {@link BibleReaderVerseFocus}.
+ * location. Verse focus is {@link BibleReaderVerseFocus}.
  */
 export type BibleReaderNavigationRequest = {
   reference: BiblePassageAnchor
@@ -78,7 +78,7 @@ type ReaderNavigationAccess = {
 }
 
 // Each navigation object owns a stream. Verse-focus seq restarts at 1 per
-// object, so the WebView must not compare seq across streams.
+// object, so a reader must not compare seq across streams.
 let nextFocusStream = 1
 
 const readerAccess = new WeakMap<BibleReaderNavigation, ReaderNavigationAccess>()
@@ -271,8 +271,9 @@ export function bibleReaderFocusStream(navigation: BibleReaderNavigation): numbe
 }
 
 /**
- * Expo delivers the action to the reader currently mounted, so a late reply
- * from the previous WebView arrives here. A lower or equal seq is ignored.
+ * The mounted reader reports the seq it finished. A reply for another
+ * navigation stream is ignored. A lower or equal seq is ignored, so a
+ * remount does not replay a focus the reader already finished.
  */
 export function acknowledgeBibleReaderVerseFocus(
   navigation: BibleReaderNavigation,

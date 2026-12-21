@@ -1,6 +1,6 @@
 # Content-sized body for matchContents embeds
 
-> **Status.** `BibleReader`, `BibleTextView`, `BibleCard`, and `VerseOfTheDay` draw native text. `dom/bible-text-view.tsx` remains for follow-up cleanup; nothing mounts it at this stack tip. Reader settings, the version and chapter pickers, and footnotes are native.
+> **Status.** Retired for scripture (YPE-7105). `dom/bible-text-view.tsx` and `ContentSizedBody` (`content-sized-body.tsx`) are deleted. `BibleReader`, `BibleTextView`, `BibleCard`, and `VerseOfTheDay` draw native text and do not render that style tag. `withEmbedDomDefaults` in `packages/ui/src/lib/embed-dom-props.ts` remains for YPE-6583. The decision below records the DOM sizing approach.
 
 Expo DOM Components' `dom={{ matchContents: true }}` injects a `ResizeObserver` on `document.body` and applies the reported `{width, height}` to the WebView container. Expo's DOM HTML template, however, pins `html, body { height: 100% }` and `#root { height: 100% }`, so the body always measures the WebView's own frame — never the content. That makes `matchContents` circular: the frame height is reported back as the frame height.
 
@@ -8,9 +8,9 @@ This stayed invisible while embeds sat in `flex: 1` screen containers — the We
 
 ## Decision
 
-Embed components that should size to their content — `BibleCard`, `VerseOfTheDay`, and standalone `BibleTextView` — render a `ContentSizedBody` style override (`packages/ui/src/lib/content-sized-body.tsx`) inside their DOM wrappers: `html, body, #root { height: auto }`. Rendered inside `#root`, it follows the template's `#expo-reset` stylesheet in document order and wins the cascade at equal specificity. The body then grows with content and `matchContents` measures real content height, including async re-measures as data loads.
+Embed components that sized to their content — `BibleCard`, `VerseOfTheDay`, and standalone `BibleTextView` — rendered a `ContentSizedBody` style override (`packages/ui/src/lib/content-sized-body.tsx`) inside their DOM wrappers: `html, body, #root { height: auto }`. That module is deleted. Rendered inside `#root`, it followed the template's `#expo-reset` stylesheet in document order and won the cascade at equal specificity. The body then grew with content and `matchContents` measured real content height, including async re-measures as data loads.
 
-Sheet-hosted DOM content (footnotes) keeps the template's full-height body; its sizing contract is owned by the **Native Sheet** host and `@gorhom/bottom-sheet` dynamic sizing, and is covered by ADR 0006.
+Sheet-hosted DOM footnotes used to keep the template's full-height body. Footnote sheets are native text now. Their sizing contract is owned by the **Native Sheet** host and `@gorhom/bottom-sheet` dynamic sizing, and is covered by ADR 0006.
 
 ## Embed containerStyle defaults
 

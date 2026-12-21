@@ -18,6 +18,7 @@
       "id": "dom-versus-native",
       "rule": "There is no packages/ui/src/dom/ tree. Any new 'use dom' file is a finding unless YPE-6583 explicitly reintroduces Expo DOM. Native code under packages/ui/src/native/ must not import @youversion/platform-react-ui runtime values. packages/ui/src/native/register-dom-impls.ts registers native reader and footnote entries only.",
       "scope": [
+        "packages/ui/src/dom/**",
         "packages/ui/src/native/**",
         "packages/ui/src/components/**",
         "packages/ui/src/hooks/**",
