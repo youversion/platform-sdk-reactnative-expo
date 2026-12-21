@@ -255,13 +255,15 @@ function SheetHost({
   }, [windowWidth])
 
   const surfaceColor = backgroundColor ?? (theme ? SHEET_SURFACE[theme] : undefined)
-  // A closed iOS host stays mounted just below the viewport for pre-warming.
-  // Its upward shadow would still reach into the window.
+  // A pre-warmed iOS host can cast a shadow from below the viewport. Follow
+  // the animation because isActive turns false before the sheet starts closing.
+  const [showShadow, setShowShadow] = useState(false)
   const backgroundStyle = useMemo<StyleProp<ViewStyle>>(() => {
     if (!surfaceColor) return undefined
-    if (!isActive || !theme) return { backgroundColor: surfaceColor }
+    // The theme determines the shadow. An explicit backgroundColor alone gets none.
+    if (!showShadow || !theme) return { backgroundColor: surfaceColor }
     return { backgroundColor: surfaceColor, boxShadow: SHEET_TOP_SHADOW[theme] }
-  }, [isActive, surfaceColor, theme])
+  }, [showShadow, surfaceColor, theme])
   const handleIndicatorStyle = useMemo<StyleProp<ViewStyle>>(
     () => (theme ? [styles.handle, { backgroundColor: SHEET_HANDLE[theme] }] : styles.handle),
     [theme],
@@ -285,6 +287,7 @@ function SheetHost({
     if (isActive && (!wasActiveRef.current || openKeyChanged)) {
       closingRef.current = false
       sheetRef.current?.snapToIndex(0)
+      setShowShadow(true)
     } else if (!isActive && wasActiveRef.current) {
       closingRef.current = true
       sheetRef.current?.close()
@@ -317,6 +320,7 @@ function SheetHost({
   const handleSheetClosed = useCallback(() => {
     const finishedDismiss = closingRef.current || wasActiveRef.current
     closingRef.current = false
+    setShowShadow(false)
     if (finishedDismiss) onClosed?.()
   }, [onClosed])
 

@@ -762,7 +762,8 @@ describe('NativeSheet', () => {
       })
     })
 
-    it.each(cases)('shadows the pre-warmed $theme sheet only while active', ({ theme }) => {
+    it.each(cases)('keeps the $theme shadow until dismissal finishes', ({ theme }) => {
+      setDeferCloseCompletion(true)
       const sheet = (isOpen: boolean) => (
         <SheetProvider>
           <View>
@@ -775,20 +776,21 @@ describe('NativeSheet', () => {
       const { getByTestId, rerender } = render(sheet(false))
       const content = getByTestId('sheet-content', { includeHiddenElements: true })
       const surface = { backgroundColor: SHEET_SURFACE[theme] }
+      const shadowed = { ...surface, boxShadow: SHEET_TOP_SHADOW[theme] }
       expect(latestBottomSheetProps.backgroundStyle).toStrictEqual(surface)
 
       rerender(sheet(true))
       expect(getByTestId('sheet-content')).toBe(content)
-      expect(latestBottomSheetProps.backgroundStyle).toEqual({
-        ...surface,
-        boxShadow: SHEET_TOP_SHADOW[theme],
-      })
+      expect(latestBottomSheetProps.backgroundStyle).toEqual(shadowed)
       expect(latestBottomSheetProps.handleIndicatorStyle).toEqual([
         { backgroundColor: SHEET_HANDLE.light },
         { backgroundColor: SHEET_HANDLE[theme] },
       ])
 
       rerender(sheet(false))
+      expect(latestBottomSheetProps.backgroundStyle).toEqual(shadowed)
+
+      act(() => completePendingClose())
       expect(latestBottomSheetProps.backgroundStyle).toStrictEqual(surface)
       expect(getByTestId('sheet-content', { includeHiddenElements: true })).toBe(content)
     })
