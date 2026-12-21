@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { View } from 'react-native'
 import Svg, { G, Path, Rect } from 'react-native-svg'
 
 /*
@@ -38,6 +39,23 @@ export function TransportPauseIcon({ color, size = 24 }: IconProps): ReactNode {
       <Rect x="9.5" y="2.5" width="3" height="11" rx="1" />
     </Svg>
   )
+}
+
+const NOW_PLAYING_BAR_HEIGHTS = [12, 16, 9] as const
+
+export function TransportNowPlayingIcon({ color }: { color: string }): ReactNode {
+  return (
+    <View style={nowPlayingStyles.row} accessible={false}>
+      {NOW_PLAYING_BAR_HEIGHTS.map((height, index) => (
+        <View key={index} style={[nowPlayingStyles.bar, { height, backgroundColor: color }]} />
+      ))}
+    </View>
+  )
+}
+
+const nowPlayingStyles = {
+  row: { flexDirection: 'row' as const, alignItems: 'flex-end' as const, gap: 2, height: 16 },
+  bar: { width: 4, borderRadius: 2 },
 }
 
 /** Verse skip (double triangle, 26px on web) or chapter skip (bar and triangle, 24px). */

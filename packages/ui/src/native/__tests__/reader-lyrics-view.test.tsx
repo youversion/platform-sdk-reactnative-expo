@@ -8,8 +8,10 @@ import {
 import { youVersionProviderWrapper } from '../../test-utils/youversion-provider-wrapper'
 import { UNTITLED_SERIF_FONT } from '../../lib/reader-fonts'
 import { getTokens } from '../../theme'
+import { BIBLE_CARD_AUDIO_PROGRESS_COLOR } from '../../theme/bible-card-audio'
 import { READER_LINE_SPACING } from '../../stores/types/reader-line-spacing'
 import {
+  TransportNowPlayingIcon as NowPlayingIcon,
   TransportPauseIcon as PauseIcon,
   TransportPlayIcon as PlayIcon,
 } from '../icons/transport-icons'
@@ -119,12 +121,13 @@ describe('ReaderLyricsView — narrator row while alternates load', () => {
 })
 
 describe('ReaderLyricsView — collapsed control', () => {
-  it('shows Pause while playing', () => {
+  it('shows the now-playing bars while playing', () => {
     show({ showsDrawer: false, isPlaying: true })
     const control = screen.getByTestId('readerAudioCollapsedPlayPause')
     expect(control.props.accessibilityLabel).toBe('Pause')
-    expect(control.findAllByType(PauseIcon)).toHaveLength(1)
+    expect(control.findAllByType(NowPlayingIcon)).toHaveLength(1)
     expect(control.findAllByType(PlayIcon)).toHaveLength(0)
+    expect(control.findAllByType(NowPlayingIcon)[0]?.props.color).toBe(BIBLE_CARD_AUDIO_PROGRESS_COLOR)
   })
 
   it('ignores Play while the next chapter loads', () => {
@@ -141,7 +144,24 @@ describe('ReaderLyricsView — collapsed control', () => {
     const control = screen.getByTestId('readerAudioCollapsedPlayPause')
     expect(control.props.accessibilityLabel).toBe('Play')
     expect(control.findAllByType(PlayIcon)).toHaveLength(1)
-    expect(control.findAllByType(PauseIcon)).toHaveLength(0)
+    expect(control.findAllByType(NowPlayingIcon)).toHaveLength(0)
+    expect(control.findAllByType(PlayIcon)[0]?.props.color).toBe(BIBLE_CARD_AUDIO_PROGRESS_COLOR)
+  })
+
+  it('keeps the expanded play control on the canvas color, not orange progress', () => {
+    const tokens = getTokens('light')
+    show({ showsDrawer: true, isPlaying: false })
+    const expandedPlay = screen.getByTestId('readerAudioPlayPause').findAllByType(PlayIcon)[0]
+    expect(expandedPlay?.props.color).toBe(tokens.background)
+    expect(expandedPlay?.props.color).not.toBe(BIBLE_CARD_AUDIO_PROGRESS_COLOR)
+  })
+
+  it('keeps the expanded pause control on the canvas color, not orange progress', () => {
+    const tokens = getTokens('light')
+    show({ showsDrawer: true, isPlaying: true })
+    const expandedPause = screen.getByTestId('readerAudioPlayPause').findAllByType(PauseIcon)[0]
+    expect(expandedPause?.props.color).toBe(tokens.background)
+    expect(expandedPause?.props.color).not.toBe(BIBLE_CARD_AUDIO_PROGRESS_COLOR)
   })
 })
 
