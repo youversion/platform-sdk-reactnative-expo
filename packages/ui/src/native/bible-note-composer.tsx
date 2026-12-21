@@ -145,7 +145,9 @@ export function BibleNoteComposer({
   const [bodyHeight, setBodyHeight] = useState(0)
   const [inputHeight, setInputHeight] = useState(0)
   const [listHeight, setListHeight] = useState(0)
-  const shownListHeight = showInlineSaved ? listHeight : 0
+  const savedListVisible = savedNotes.length > 0 && (view === 'savedNotes' || showInlineSaved)
+  // Leave the list out of `fixed` in both list views, or its height feeds back into listMax.
+  const shownListHeight = savedListVisible ? listHeight : 0
   const space = noteSheetSpace({
     windowHeight,
     topInset: insets.top,
@@ -161,7 +163,6 @@ export function BibleNoteComposer({
   const editLocked = view === 'edit' && deletingId !== null
   const [swipedId, setSwipedId] = useState<string | null>(null)
   // '' after a scroll. Drop it only when neither saved list is on screen.
-  const savedListVisible = savedNotes.length > 0 && (view === 'savedNotes' || showInlineSaved)
   if (!savedListVisible && swipedId !== null) {
     setSwipedId(null)
   }

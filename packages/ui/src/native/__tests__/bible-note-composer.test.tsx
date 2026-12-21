@@ -1,7 +1,7 @@
 import type { Note } from '@youversion/platform-react-native-expo-core'
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import type { ReactNode } from 'react'
-import { View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 
 import { resetImpls, setImpl } from '../../test-utils/install-test-impls'
 import { youVersionProviderWrapper } from '../../test-utils/youversion-provider-wrapper'
@@ -155,5 +155,23 @@ describe('BibleNoteComposer saved list', () => {
 
     view.rerender(<BibleNoteComposer {...composerProps({ view: 'savedNotes' })} />)
     expect(keepOpenFlags()).toEqual([true, true])
+  })
+
+  it('keeps the saved-notes list limit steady as the list resizes', () => {
+    renderComposer({ view: 'savedNotes' })
+    const body = screen.getByTestId('bible-note-saved-notes')
+    const list = screen.getByTestId('bible-note-saved-list')
+    const layout = (height: number) => ({ nativeEvent: { layout: { x: 0, y: 0, width: 0, height } } })
+    const listMax = () => StyleSheet.flatten(list.props.style).maxHeight
+
+    // 600 of chrome around the list, in a 1294 body limit.
+    fireEvent(body, 'layout', layout(1200))
+    fireEvent(list, 'layout', layout(600))
+    const settled = listMax()
+
+    // The list shrinks, and the body with it: the limit must not move.
+    fireEvent(body, 'layout', layout(700))
+    fireEvent(list, 'layout', layout(100))
+    expect(listMax()).toBe(settled)
   })
 })
