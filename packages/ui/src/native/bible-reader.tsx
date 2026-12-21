@@ -1132,7 +1132,16 @@ export function BibleReader({
     if (!composerOpen || sheetView !== 'savedNotes' || savedVerse === null) {
       return
     }
-    if (chapterNotesLoading || focusNoteId !== null) {
+    if (focusNoteId !== null) {
+      const focusedVisible = savedNotes?.some((item) => item.note.id === focusNoteId) ?? false
+      // Back lands on the card, or the card is gone. Either way the hold ends.
+      if (focusedVisible || !chapterNotesLoading) {
+        setFocusNoteId(null)
+      } else {
+        return
+      }
+    }
+    if (chapterNotesLoading) {
       return
     }
     if ((savedNotes?.length ?? 0) > 0) {
@@ -1159,7 +1168,9 @@ export function BibleReader({
   }
 
   const handleBackFromEdit = () => {
-    editor.requestDismiss('back')
+    if (!editor.requestDismiss('back')) {
+      setFocusNoteId(null)
+    }
   }
 
   const handleNoteClose = () => {

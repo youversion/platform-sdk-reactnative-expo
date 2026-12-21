@@ -1443,6 +1443,24 @@ describe('BibleReader edit and delete saved notes', () => {
     expect(screen.queryByTestId('bible-note-editor')).toBeNull()
   })
 
+  it('closes an empty saved list after Back, once the last note is deleted', async () => {
+    signedInWithNotes()
+    listNotes.mockResolvedValue({ data: [colored], next_page_token: null })
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
+    render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
+    await openEditor('colored')
+
+    await user.press(editorView().getByTestId('bible-note-back'))
+    await waitFor(() => expect(screen.queryByTestId('bible-note-editor')).toBeNull())
+    expect(screen.getByTestId('bible-note-saved-notes')).toBeTruthy()
+
+    await user.press(screen.getByTestId('saved-note-swipe-colored-delete', HIDDEN))
+    await pressAlertButton(alert, 'Delete saved note?', 'Delete')
+
+    await waitFor(() => expect(screen.queryByTestId('bible-note-saved-notes')).toBeNull())
+    expect(deleteNote).toHaveBeenCalledWith('token', 'colored', colored.passage, colored.color)
+  })
+
   it('closes the editor when the chapter changes mid-edit', async () => {
     signedInWithNotes()
     const view = render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
