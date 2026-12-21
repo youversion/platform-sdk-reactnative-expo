@@ -797,6 +797,12 @@ export function BibleReader({
   const composerOpen =
     notes.draft !== null &&
     (notes.composing || savedVerse !== null || notes.signInPromptOpen)
+  // Changes when this composer opens, closes, or follows another verse.
+  const noteSheetTarget = composerOpen ? `open:${savedVerse ?? 'draft'}` : 'closed'
+  const noteSheetGeneration = useRef(0)
+  useLayoutEffect(() => {
+    noteSheetGeneration.current += 1
+  }, [noteSheetTarget])
   const editing = composerOpen ? editor.session : null
   // An edit never outlives the composer it was opened in.
   const cancelEdit = editor.cancel
@@ -1178,6 +1184,7 @@ export function BibleReader({
       return
     }
     const deletedId = session.note.id
+    const sheetAtDelete = noteSheetGeneration.current
     const keepsDraft =
       notesReturnRef.current === 'create' && (notes.draft?.text.length ?? 0) > 0
     void editor.deleteFromEdit(keepsDraft).then((deleted) => {
@@ -1186,6 +1193,10 @@ export function BibleReader({
       }
       setDeletedNoteIds((current) => new Set(current).add(deletedId))
       if (keepsDraft) {
+        return
+      }
+      // Close or another verse replaced this sheet while the delete was in flight.
+      if (noteSheetGeneration.current !== sheetAtDelete) {
         return
       }
       if (savedVerse === null) {

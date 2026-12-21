@@ -185,7 +185,9 @@ export function useNoteEditor(options: {
   const update = useCallback(
     (patch: Partial<NoteEditFields>) => {
       const current = sessionRef.current
-      if (current === null || current.saving) {
+      // Delete holds the edit until the server answers. A text change would be
+      // saved onto a note that is already being removed.
+      if (current === null || current.saving || deletingRef.current !== null) {
         return
       }
       setSession({ ...current, fields: { ...current.fields, ...patch } })
@@ -195,7 +197,12 @@ export function useNoteEditor(options: {
 
   const save = useCallback(async () => {
     const current = sessionRef.current
-    if (current === null || current.saving || !noteEditCanSave(current.note, current.fields)) {
+    if (
+      current === null ||
+      current.saving ||
+      deletingRef.current !== null ||
+      !noteEditCanSave(current.note, current.fields)
+    ) {
       return
     }
     const { id, note, fields, userId: owner } = current
@@ -250,7 +257,8 @@ export function useNoteEditor(options: {
     if (current === null) {
       return false
     }
-    if (current.saving) {
+    // Same as a save: Back and Close wait until the delete finishes.
+    if (current.saving || deletingRef.current !== null) {
       return true
     }
     if (!noteEditHasChanges(current.note, current.fields)) {
@@ -450,6 +458,7 @@ export function useNoteEditor(options: {
     canSave:
       liveSession !== null &&
       !liveSession.saving &&
+      deletingId === null &&
       noteEditCanSave(liveSession.note, liveSession.fields),
     start,
     setText: (text: string): void => {

@@ -1395,6 +1395,54 @@ describe('BibleReader edit and delete saved notes', () => {
     expect(updateNote).not.toHaveBeenCalled()
   })
 
+  it('locks the edit while its delete is running, and leaves a later sheet alone', async () => {
+    signedInWithNotes()
+    listNotes.mockResolvedValue({ data: [colored], next_page_token: null })
+    let resolveDelete: (() => void) | undefined
+    deleteNote.mockReturnValue(
+      new Promise<void>((resolve) => {
+        resolveDelete = resolve
+      }),
+    )
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
+    const view = render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
+    await openEditor('colored')
+
+    await user.press(editorView().getByTestId('bible-note-delete'))
+    await pressAlertButton(alert, 'Delete saved note?', 'Delete')
+    await waitFor(() => expect(deleteNote).toHaveBeenCalledTimes(1))
+
+    const field = editorView().getByTestId('bible-note-text')
+    expect(field.props.editable).toBe(false)
+    expect(field.props.value).toBe('First thought')
+    fireEvent.changeText(field, 'Changed during delete')
+    expect(editorView().getByTestId('bible-note-text').props.value).toBe('First thought')
+    expect(editorView().getByTestId('bible-note-save')).toBeDisabled()
+    expect(editorView().getByTestId('bible-note-close')).toBeDisabled()
+    expect(updateNote).not.toHaveBeenCalled()
+
+    view.rerender(<BibleReader book="JHN" chapter="2" versionId={VERSION_ID} />)
+    await waitFor(() => expect(screen.queryByTestId('bible-note-editor')).toBeNull())
+
+    mockNextVerseSelection = {
+      ...GAPPED,
+      chapter: '2',
+      verses: [1],
+      passageIds: ['JHN.2.1'],
+      reference: 'John 2:1',
+    }
+    await user.press(screen.getByTestId('trigger-verse-select'))
+    await user.press(screen.getByTestId('bible-verse-action-save'))
+    await screen.findByTestId('bible-note-composer')
+
+    await act(async () => {
+      resolveDelete?.()
+    })
+    await waitFor(() => expect(deleteNote).toHaveBeenCalledTimes(1))
+    expect(screen.getByTestId('bible-note-composer')).toBeTruthy()
+    expect(screen.queryByTestId('bible-note-editor')).toBeNull()
+  })
+
   it('closes the editor when the chapter changes mid-edit', async () => {
     signedInWithNotes()
     const view = render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })

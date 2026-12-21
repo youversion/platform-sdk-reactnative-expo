@@ -158,6 +158,7 @@ export function BibleNoteComposer({
     listMax: windowHeight * SAVED_LIST_SHARE,
   })
   const listBusy = deletingId !== null || saving
+  const editLocked = view === 'edit' && deletingId !== null
   const [swipedId, setSwipedId] = useState<string | null>(null)
   if (!showInlineSaved && view !== 'savedNotes' && swipedId !== null) {
     setSwipedId(null)
@@ -211,7 +212,7 @@ export function BibleNoteComposer({
             <NoteSheetHeader
               view={view}
               draft={draft}
-              saving={saving}
+              saving={saving || editLocked}
               savedNotesReference={savedNotesReference}
               onBack={onBack}
               onClose={onDismiss}
@@ -241,14 +242,14 @@ export function BibleNoteComposer({
                       testID="bible-note-visibility"
                       isPublic={draft.visibility === 'public'}
                       theme={theme}
-                      disabled={saving}
+                      disabled={saving || editLocked}
                       onPress={onToggleVisibility}
                     />
                   </View>
                   <NoteTextField
                     inputRef={inputRef}
                     draft={draft}
-                    saving={saving}
+                    saving={saving || editLocked}
                     editable
                     maxHeight={space.inputMax}
                     tertiary={tertiary}
@@ -261,7 +262,7 @@ export function BibleNoteComposer({
                   />
                   <ColorSwatches
                     draft={draft}
-                    saving={saving}
+                    saving={saving || editLocked}
                     quietBorder={quietBorder}
                     tokens={tokens}
                     theme={theme}
@@ -272,7 +273,7 @@ export function BibleNoteComposer({
                   <Button
                     testID="bible-note-delete"
                     variant="ghost"
-                    disabled={saving || onDeleteFromEdit === undefined}
+                    disabled={saving || editLocked || onDeleteFromEdit === undefined}
                     onPress={onDeleteFromEdit}
                   >
                     <Button.Text style={[styles.deleteLabel, { color: tokens.destructive }]}>
@@ -282,7 +283,7 @@ export function BibleNoteComposer({
                   <Button
                     testID="bible-note-save"
                     accessibilityLabel={t('notesSave')}
-                    disabled={saving || !canSave}
+                    disabled={saving || editLocked || !canSave}
                     onPress={onSave}
                     style={{ backgroundColor: tokens.foreground }}
                   >
