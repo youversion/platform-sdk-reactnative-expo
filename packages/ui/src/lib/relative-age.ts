@@ -1,5 +1,6 @@
 import { formatDistance } from 'date-fns/formatDistance'
 import { formatDistanceStrict } from 'date-fns/formatDistanceStrict'
+import type { Locale } from 'date-fns/locale'
 import { af } from 'date-fns/locale/af'
 import { ar } from 'date-fns/locale/ar'
 import { cs } from 'date-fns/locale/cs'
@@ -57,6 +58,11 @@ const DATE_LOCALES = new Map(
   }),
 )
 
+/** The date-fns locale for an SDK locale; English when date-fns has none. */
+export function dateFnsLocale(locale: string): Locale {
+  return DATE_LOCALES.get(locale) ?? enUS
+}
+
 /**
  * "3 hours ago" in the reader's locale, or null for a missing or bad stamp. date-fns, not
  * `Intl.RelativeTimeFormat`: Hermes lacks it, and a polyfill would patch the host app's globals.
@@ -71,7 +77,7 @@ export function relativeAge(
     return null
   }
   const then = Math.min(time, now)
-  const options = { addSuffix: true, locale: DATE_LOCALES.get(locale) ?? enUS }
+  const options = { addSuffix: true, locale: dateFnsLocale(locale) }
   // Strict says "30 seconds ago" and the loose form rounds 30s up to a minute;
   // a zero distance in the loose form reads "less than a minute ago".
   if (now - then < 60_000) {

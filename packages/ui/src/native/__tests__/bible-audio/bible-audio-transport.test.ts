@@ -220,6 +220,170 @@ describe('createExpoAudioTransport', () => {
     expect(captured.seekTo).toHaveBeenCalledWith(10, 0, 0)
   })
 
+  it('seeks a loaded file with zero tolerance, as load does', async () => {
+    const captured = capturePlayer({ isLoaded: true })
+    const transport = createExpoAudioTransport()
+    await transport.load('https://example.test/chapter.mp3', 0, 30)
+
+    await transport.seek(42)
+
+    expect(captured.seekTo).toHaveBeenLastCalledWith(42, 0, 0)
+  })
+
+  it('ignores the old position the player reports while a seek is in flight', async () => {
+    const captured = capturePlayer({ isLoaded: true })
+    const transport = createExpoAudioTransport()
+    await transport.load('https://example.test/chapter.mp3', 0, 30)
+    const progress = hearProgress(transport)
+    let finishSeek: () => void = () => {}
+    captured.seekTo.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finishSeek = resolve
+        }),
+    )
+
+    const pendingSeek = transport.seek(12)
+    captured.emit(status({ isLoaded: true, playing: true, currentTime: 5 }))
+    finishSeek()
+    await pendingSeek
+    captured.emit(status({ isLoaded: true, playing: true, currentTime: 12.05 }))
+
+    expect(progress).toEqual([12.05])
+  })
+
+  it('keeps ignoring old positions until the newest of overlapping seeks lands', async () => {
+    const captured = capturePlayer({ isLoaded: true })
+    const transport = createExpoAudioTransport()
+    await transport.load('https://example.test/chapter.mp3', 0, 30)
+    const progress = hearProgress(transport)
+    const finishers: (() => void)[] = []
+    const held = () =>
+      new Promise<void>((resolve) => {
+        finishers.push(resolve)
+      })
+    captured.seekTo.mockImplementationOnce(held).mockImplementationOnce(held)
+
+    const first = transport.seek(12)
+    const second = transport.seek(18)
+    finishers[0]?.()
+    await first
+    captured.emit(status({ isLoaded: true, playing: true, currentTime: 12.05 }))
+    finishers[1]?.()
+    await second
+    captured.emit(status({ isLoaded: true, playing: true, currentTime: 18.05 }))
+
+    expect(progress).toEqual([18.05])
+  })
+
+  it('stays paused when a seek follows a pause from the player', async () => {
+    const captured = capturePlayer({ isLoaded: true })
+    const transport = createExpoAudioTransport()
+    const playback = new BibleAudioPlayback(transport)
+    playback.playOwned(
+      { url: 'https://example.test/chapter.mp3', startSeconds: 0, endSeconds: 10 },
+      'reader',
+      'reader',
+      null,
+      1,
+    )
+    await flush()
+    await flush()
+    captured.emit(status({ isLoaded: true, playing: true, currentTime: 3 }))
+    captured.emit(status({ isLoaded: true, playing: false, currentTime: 3 }))
+    expect(playback.getSnapshot().status).toBe('paused')
+
+    playback.seekOwned('reader', 7)
+    await flush()
+
+    expect(playback.getSnapshot()).toMatchObject({ status: 'paused', progress: 0.7 })
+  })
+
+  it.each(['player', 'listener'] as const)(
+    'does not complete when a paused seek lands on the end of the clip (paused by the %s)',
+    async (pausedBy) => {
+      const captured = capturePlayer({ isLoaded: true })
+      const transport = createExpoAudioTransport()
+      const heard = hear(transport)
+      const playback = new BibleAudioPlayback(transport)
+      playback.playOwned(
+        { url: 'https://example.test/chapter.mp3', startSeconds: 0, endSeconds: 10 },
+        'reader',
+        'reader',
+        null,
+        1,
+      )
+      await flush()
+      await flush()
+      captured.emit(status({ isLoaded: true, playing: true, currentTime: 3 }))
+      if (pausedBy === 'player') {
+        captured.emit(status({ isLoaded: true, playing: false, currentTime: 3 }))
+      } else {
+        playback.pauseOwned('reader')
+        await flush()
+      }
+
+      playback.seekOwned('reader', 10)
+      await flush()
+      captured.emit(status({ isLoaded: true, playing: false, currentTime: 10 }))
+
+      expect(heard.ended).toBe(0)
+      expect(playback.getSnapshot()).toMatchObject({ status: 'paused', progress: 1 })
+    },
+  )
+
+  it('completes a paused end-of-clip seek once the listener presses Play', async () => {
+    const captured = capturePlayer({ isLoaded: true })
+    const transport = createExpoAudioTransport()
+    const heard = hear(transport)
+    await transport.load('https://example.test/chapter.mp3', 0, 10)
+    await transport.seek(10)
+    captured.emit(status({ isLoaded: true, playing: false, currentTime: 10 }))
+    expect(heard.ended).toBe(0)
+
+    await transport.play()
+    captured.emit(status({ isLoaded: true, playing: true, currentTime: 10 }))
+    expect(heard.ended).toBe(1)
+  })
+
+  it('completes on didJustFinish even without a play request', async () => {
+    const transport = createExpoAudioTransport()
+    const heard = hear(transport)
+
+    const finished = capturePlayer({ isLoaded: true })
+    await transport.load('https://example.test/chapter.mp3', 0, 10)
+    finished.emit(status({ isLoaded: true, playing: false, didJustFinish: true, currentTime: 10 }))
+    expect(heard.ended).toBe(1)
+  })
+
+  it('drops a seek that finishes after the next clip loads', async () => {
+    const first = capturePlayer({ isLoaded: true })
+    const transport = createExpoAudioTransport()
+    await transport.load('https://example.test/first.mp3', 0, 30)
+    let finishSeek: () => void = () => {}
+    first.seekTo.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finishSeek = resolve
+        }),
+    )
+    const pendingSeek = transport.seek(42)
+
+    capturePlayer({ isLoaded: true })
+    await transport.load('https://example.test/second.mp3', 4, 8)
+    const progress: number[] = []
+    transport.subscribe({
+      onProgress: (seconds) => progress.push(seconds),
+      onPaused: () => {},
+      onEnded: () => {},
+      onFailed: () => {},
+    })
+    finishSeek()
+    await pendingSeek
+
+    expect(progress).not.toContain(42)
+  })
+
   it('fails the load when the player errors before it is ready', async () => {
     const captured = capturePlayer({ isLoaded: false })
     const transport = createExpoAudioTransport()
@@ -369,6 +533,17 @@ function hear(transport: AudioTransport): HeardPlayback {
     },
   })
   return heard
+}
+
+function hearProgress(transport: AudioTransport): number[] {
+  const progress: number[] = []
+  transport.subscribe({
+    onProgress: (seconds) => progress.push(seconds),
+    onPaused: () => {},
+    onEnded: () => {},
+    onFailed: () => {},
+  })
+  return progress
 }
 
 async function flush(): Promise<void> {

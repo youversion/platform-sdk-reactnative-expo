@@ -116,6 +116,7 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
     permittedLanguageTags,
     hasNote,
     onNoteIndicatorPress,
+    onChapterVerses,
   } = props
   const tokens = useTokens()
   const { t } = useSdkTranslation()
@@ -147,7 +148,33 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
   )
   const currentKey = passageKey(versionId, address)
   const passage = load.passage
+  const loadError = load.error
   const isCurrent = passage !== null && passage.key === currentKey
+
+  useEffect(() => {
+    if (onChapterVerses === undefined) {
+      return
+    }
+    // A refused version hides the text, so Lyrics must not keep the retained passage.
+    if (!isCurrent || passage === null || gate !== 'open') {
+      // A refusal or failed load is terminal, unlike pending text; Lyrics has to give way to the message.
+      const failed =
+        gate === 'refused' || gate === 'lookupFailed' || (gate === 'open' && loadError !== null)
+      onChapterVerses(failed ? { key: currentKey, failed: true } : null)
+      return
+    }
+    const numbers: number[] = []
+    for (const verse of passage.parsed.verses.keys()) {
+      numbers.push(verse)
+    }
+    numbers.sort((left, right) => left - right)
+    onChapterVerses({
+      key: currentKey,
+      numbers,
+      blocks: passage.parsed.blocks,
+      rtl: passage.parsed.rtl,
+    })
+  }, [currentKey, gate, isCurrent, loadError, onChapterVerses, passage])
 
   // Colours: overrides win over tokens; the mix and alpha helpers need #rrggbb.
   const background = hostColor(backgroundColor, 'backgroundColor') ?? tokens.background

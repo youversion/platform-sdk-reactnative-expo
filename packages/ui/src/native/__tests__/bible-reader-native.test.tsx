@@ -675,6 +675,17 @@ describe('BibleReaderNative', () => {
     expect(screen.getByText('Retry')).toBeTruthy()
   })
 
+  it('reports failed chapter text to Lyrics apart from text that is still loading', async () => {
+    const onChapterVerses = jest.fn()
+    mount({ onChapterVerses, fetchBibleContent: fetchChapters({ '1': { status: 503 } }) })
+
+    expect(await screen.findByText(REQUEST_FAILED)).toBeTruthy()
+    expect(onChapterVerses).toHaveBeenLastCalledWith({
+      key: expect.stringContaining('JHN.1'),
+      failed: true,
+    })
+  })
+
   it('hides an excluded version and does not load its chapter', async () => {
     const fetchBibleContent = jest.fn(
       fetchChapters({ '1': { status: 200, sentence: 'In the beginning' } }),
@@ -977,9 +988,11 @@ describe('BibleReaderNative', () => {
 
   it('hides a loaded chapter and clears its selection when the version becomes excluded', async () => {
     const onVerseSelect = jest.fn()
-    const reader = mount({ onVerseSelect })
+    const onChapterVerses = jest.fn()
+    const reader = mount({ onVerseSelect, onChapterVerses })
 
     await screen.findByText('In the beginning')
+    expect(onChapterVerses).toHaveBeenLastCalledWith(expect.objectContaining({ numbers: expect.any(Array) }))
     pressVerse('In the beginning')
     expect(onVerseSelect).toHaveBeenCalledWith(JOHN_1)
 
@@ -989,6 +1002,28 @@ describe('BibleReaderNative', () => {
     expect(screen.queryByText('In the beginning')).toBeNull()
     expect(screen.queryByText('Retry')).toBeNull()
     expect(onVerseSelect).toHaveBeenLastCalledWith(CLEARED_CHAPTER)
+    // Lyrics reads these verses; a refused version must withdraw them.
+    expect(onChapterVerses).toHaveBeenLastCalledWith({
+      key: `${VERSION_ID}:JHN.1`,
+      failed: true,
+    })
+  })
+
+  it('reports a version excluded while its chapter is loading as failed, then pending once allowed', async () => {
+    const onChapterVerses = jest.fn()
+    const fetchBibleContent: FetchBibleContent = () => new Promise(() => {})
+    const reader = mount({ onChapterVerses, fetchBibleContent })
+    expect(onChapterVerses).toHaveBeenLastCalledWith(null)
+
+    reader.update({ excludedVersionIds: [VERSION_ID] })
+    await screen.findByText(UNAVAILABLE)
+    expect(onChapterVerses).toHaveBeenLastCalledWith({
+      key: `${VERSION_ID}:JHN.1`,
+      failed: true,
+    })
+
+    reader.update({ excludedVersionIds: [] })
+    await waitFor(() => expect(onChapterVerses).toHaveBeenLastCalledWith(null))
   })
 })
 

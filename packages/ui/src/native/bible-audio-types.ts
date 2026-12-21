@@ -58,6 +58,8 @@ export type AudioTransport = {
   play: () => Promise<void>
   pause: () => Promise<void>
   unload: () => Promise<void>
+  seek: (seconds: number) => Promise<void>
+  setRate: (rate: number) => void
   subscribe: (listener: AudioTransportListener) => () => void
 }
 

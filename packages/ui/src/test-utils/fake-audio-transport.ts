@@ -5,6 +5,8 @@ export class FakeAudioTransport implements AudioTransport {
   playCalls = 0
   pauseCalls = 0
   unloadCalls = 0
+  seekCalls = 0
+  rate = 1
   url: string | null = null
   startSeconds = 0
   endSeconds = 0
@@ -46,6 +48,15 @@ export class FakeAudioTransport implements AudioTransport {
     this.loadEpoch += 1
     this.unloadCalls += 1
     this.url = null
+  }
+
+  async seek(seconds: number): Promise<void> {
+    this.seekCalls += 1
+    this.positionSeconds = seconds
+  }
+
+  setRate(rate: number): void {
+    this.rate = rate
   }
 
   subscribe(listener: AudioTransportListener): () => void {
