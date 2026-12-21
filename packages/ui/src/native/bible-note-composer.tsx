@@ -140,9 +140,9 @@ export function BibleNoteComposer({
   const listBusy = deletingId !== null || saving
   // The row being swiped; '' after a scroll. Every other row closes, as in an iOS list.
   const [swipedId, setSwipedId] = useState<string | null>(null)
-  useEffect(() => {
-    if (!showSaved) setSwipedId(null)
-  }, [showSaved])
+  if (!showSaved && swipedId !== null) {
+    setSwipedId(null)
+  }
   // The swiped card leaves toward the side it was swiped to.
   const cardExit = (I18nManager.isRTL ? SlideOutRight : SlideOutLeft).duration(LIST_MOTION_MS)
   const listLayout = LinearTransition.duration(LIST_MOTION_MS)
@@ -305,6 +305,7 @@ export function BibleNoteComposer({
                   {t('notesPreviouslySaved')}
                 </Text>
                 <ScrollView
+                  testID="bible-note-saved-list"
                   nestedScrollEnabled
                   // The outer setting does not reach a nested list; without this, a card takes two taps.
                   keyboardShouldPersistTaps="handled"
