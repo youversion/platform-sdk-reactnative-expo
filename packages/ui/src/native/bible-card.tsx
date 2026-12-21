@@ -57,6 +57,12 @@ const EMPTY_FOOTNOTE: FootnoteData = {
   verseHtml: '',
 }
 
+// The note and the passage it was opened from. A mismatch means closed.
+type OpenFootnote = {
+  data: FootnoteData
+  passageKey: string
+}
+
 export type BibleCardProps = {
   reference: string
   versionId?: number
@@ -491,10 +497,9 @@ export function BibleCard({
     },
   })
 
-  const [footnoteData, setFootnoteData] = useState<FootnoteData | null>(null)
-  // footnoteData can remain non-null across repeated taps, so track each tap as an open event.
+  const [openFootnote, setOpenFootnote] = useState<OpenFootnote | null>(null)
+  // footnote data can stay set across repeated taps, so track each tap as an open event.
   const [footnoteOpenKey, setFootnoteOpenKey] = useState(0)
-  // A note belongs to the passage it was opened from; close it when that passage changes.
   // Compare filter values / refusal, not array identity — hosts often pass inline lists.
   const filters: InternalVersionFilterProps = {
     permittedVersionIds: context.permittedVersionIds,
@@ -517,9 +522,19 @@ export function BibleCard({
     context.permittedLanguageTags === undefined
       ? undefined
       : context.permittedLanguageTags.join(',')
-  useEffect(() => {
-    setFootnoteData(null)
-  }, [props.reference, versionId, versionRefused, languageFilterKey])
+  // Keep the passage on the note and treat a mismatch as closed, on this render.
+  // An effect would leave the previous note up for a frame. `0` and `1` keep an
+  // omitted language list distinct from an empty one.
+  const footnotePassageKey = `${props.reference}|${versionId ?? ''}|${versionRefused ? 1 : 0}|${
+    languageFilterKey === undefined ? '0' : `1:${languageFilterKey}`
+  }`
+  if (openFootnote !== null && openFootnote.passageKey !== footnotePassageKey) {
+    setOpenFootnote(null)
+  }
+  const footnoteData =
+    openFootnote !== null && openFootnote.passageKey === footnotePassageKey
+      ? openFootnote.data
+      : null
   const audioEnabled = audioPlayback !== false && audioPlayback !== undefined
   const audioPassage =
     !audioAllowed || !audioEnabled
@@ -565,7 +580,7 @@ export function BibleCard({
   }
 
   const handleFootnotePress = async (data: FootnoteData) => {
-    setFootnoteData(data)
+    setOpenFootnote({ data, passageKey: footnotePassageKey })
     setFootnoteOpenKey((key) => key + 1)
   }
 
@@ -602,7 +617,7 @@ export function BibleCard({
           showFootnoteSheet={showFootnoteSheet}
           footnoteData={footnoteData}
           footnoteOpenKey={footnoteOpenKey}
-          onCloseFootnote={() => setFootnoteData(null)}
+          onCloseFootnote={() => setOpenFootnote(null)}
           audioOptions={audioOptions}
           audioSelection={audioBibleSelection}
           audioPassage={audioPassage}

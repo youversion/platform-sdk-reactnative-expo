@@ -1,7 +1,7 @@
 import { useYouVersion } from '@youversion/platform-react-native-expo-core'
 import type { FootnoteData, TextDirection, VerseOfTheDayShareData } from '../types/bible-ui-types'
 import type { DOMProps } from 'expo/dom'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ActivityIndicator, Platform, Pressable, Share, StyleSheet, View } from 'react-native'
 import { Button, Card, Text } from '../components/ui'
 import { ThemeContext, useTheme, useTokens } from '../hooks'
@@ -51,6 +51,12 @@ const EMPTY_FOOTNOTE: FootnoteData = {
   verseHtml: '',
 }
 
+// The note and the passage it was opened from. A mismatch means closed.
+type OpenFootnote = {
+  data: FootnoteData
+  passageKey: string
+}
+
 async function shareInBrowser(text: string): Promise<void> {
   const { navigator } = globalThis
   if (navigator.share != null) {
@@ -89,8 +95,8 @@ export function VerseOfTheDay({
   const versionLookup = useBibleVersionAbbreviation(versionId)
   const scope = highlightScopeFor(passageId, versionId)
   const fontSize = size === 'lg' ? LARGE_FONT_SIZE : DEFAULT_FONT_SIZE
-  const [footnoteData, setFootnoteData] = useState<FootnoteData | null>(null)
-  // footnoteData can remain non-null across repeated taps, so track each tap as an open event.
+  const [openFootnote, setOpenFootnote] = useState<OpenFootnote | null>(null)
+  // footnote data can stay set across repeated taps, so track each tap as an open event.
   const [footnoteOpenKey, setFootnoteOpenKey] = useState(0)
   const FootnoteContent = getImpl('FootnoteContent')
   const versionRefused = isVersionIdDecidablyUnusable(versionId, {
@@ -108,12 +114,22 @@ export function VerseOfTheDay({
   // Omitted and [] must differ: [] refuses every language, omitted does not.
   const languageFilterKey =
     permittedLanguageTags === undefined ? undefined : permittedLanguageTags.join(',')
-  useEffect(() => {
-    setFootnoteData(null)
-  }, [passageId, versionId, versionRefused, languageFilterKey])
+  // Keep the passage on the note and treat a mismatch as closed, on this render.
+  // An effect would leave the previous note up for a frame. `0` and `1` keep an
+  // omitted language list distinct from an empty one.
+  const footnotePassageKey = `${passageId ?? ''}|${versionId}|${versionRefused ? 1 : 0}|${
+    languageFilterKey === undefined ? '0' : `1:${languageFilterKey}`
+  }`
+  if (openFootnote !== null && openFootnote.passageKey !== footnotePassageKey) {
+    setOpenFootnote(null)
+  }
+  const footnoteData =
+    openFootnote !== null && openFootnote.passageKey === footnotePassageKey
+      ? openFootnote.data
+      : null
   const showFootnoteSheet = Platform.OS !== 'web'
   const handleFootnotePress = (data: FootnoteData) => {
-    setFootnoteData(data)
+    setOpenFootnote({ data, passageKey: footnotePassageKey })
     setFootnoteOpenKey((key) => key + 1)
   }
 
@@ -223,7 +239,7 @@ export function VerseOfTheDay({
         <NativeSheet
           isOpen={!!footnoteData}
           openKey={footnoteOpenKey}
-          onClose={() => setFootnoteData(null)}
+          onClose={() => setOpenFootnote(null)}
           theme={resolvedTheme}
           enableContentPanningGesture={false}
         >

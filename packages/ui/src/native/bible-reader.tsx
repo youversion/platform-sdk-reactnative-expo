@@ -757,17 +757,23 @@ export function BibleReader({
     [notesUserId, currentScope],
   )
   // Deleted notes leave the list at once instead of waiting for the reload.
+  // Drop them on this render when the chapter scope changes. An effect would
+  // keep the previous chapter's ids for one paint.
   const [deletedNoteIds, setDeletedNoteIds] = useState<ReadonlySet<string>>(NO_DELETED)
-  useEffect(() => {
+  const [prevDeletedNotesScopeKey, setPrevDeletedNotesScopeKey] = useState(deletedNotesScopeKey)
+  if (deletedNotesScopeKey !== prevDeletedNotesScopeKey) {
+    setPrevDeletedNotesScopeKey(deletedNotesScopeKey)
     setDeletedNoteIds(NO_DELETED)
-  }, [deletedNotesScopeKey])
+  }
+  const visibleDeletedNoteIds =
+    deletedNotesScopeKey === prevDeletedNotesScopeKey ? deletedNoteIds : NO_DELETED
 
   const visibleChapterNotes = useMemo(() => {
-    if (deletedNoteIds.size === 0) {
+    if (visibleDeletedNoteIds.size === 0) {
       return chapterNotes
     }
-    return chapterNotes.filter((note) => !deletedNoteIds.has(note.id))
-  }, [chapterNotes, deletedNoteIds])
+    return chapterNotes.filter((note) => !visibleDeletedNoteIds.has(note.id))
+  }, [chapterNotes, visibleDeletedNoteIds])
 
   const hasNote = useMemo(() => {
     if (visibleChapterNotes.length === 0) {

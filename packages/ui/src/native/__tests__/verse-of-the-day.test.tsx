@@ -82,6 +82,13 @@ function flattenedTextStyle(node: ReactTestInstance): TextStyle {
   return (StyleSheet.flatten(node.props.style) ?? {}) as TextStyle
 }
 
+function trackFootnoteSheet(opens: boolean[]): void {
+  setImpl('NativeSheet', ({ isOpen, children }: { isOpen: boolean; children: ReactNode }) => {
+    opens.push(isOpen)
+    return isOpen ? <View testID="footnote-sheet">{children}</View> : null
+  })
+}
+
 async function renderAndSettle(...args: Parameters<typeof render>) {
   const result = render(...args)
   await act(async () => {})
@@ -655,13 +662,64 @@ describe('VerseOfTheDay', () => {
     expect(fetchStub.urls.some((url) => url.includes('/passages/'))).toBe(false)
   })
 
-  it('closes an open footnote when provider filters refuse the version', async () => {
+  it('closes an open footnote when the version changes', async () => {
+    const opens: boolean[] = []
+    trackFootnoteSheet(opens)
     jest.spyOn(votdApi, 'getVerseOfTheDayPassageId').mockResolvedValue('JHN.1.1')
-    setImpl(
-      'NativeSheet',
-      ({ isOpen, children }: { isOpen: boolean; onClose: () => void; children: ReactNode }) =>
-        isOpen ? <View testID="footnote-sheet">{children}</View> : null,
-    )
+    const screen = await renderAndSettle(<VerseOfTheDay versionId={3034} dayOfYear={1} />, {
+      wrapper: wrapper(),
+    })
+
+    await waitFor(() => {
+      expect(screen.getByTestId(/^scripture-footnote-/)).toBeTruthy()
+    })
+    fireEvent.press(screen.getByTestId(/^scripture-footnote-/))
+    expect(screen.getByTestId('footnote-sheet')).toBeTruthy()
+    opens.length = 0
+
+    screen.rerender(<VerseOfTheDay versionId={111} dayOfYear={1} />)
+
+    expect(screen.queryByTestId('footnote-sheet')).toBeNull()
+    expect(opens).not.toContain(true)
+  })
+
+  it('closes an open footnote when the verse changes and does not reopen it', async () => {
+    const opens: boolean[] = []
+    trackFootnoteSheet(opens)
+    jest
+      .spyOn(votdApi, 'getVerseOfTheDayPassageId')
+      .mockImplementation(async (_credentials, day) => {
+        if (day === 2) {
+          return 'JHN.3.16'
+        }
+        return 'JHN.1.1'
+      })
+    const screen = await renderAndSettle(<VerseOfTheDay versionId={3034} dayOfYear={1} />, {
+      wrapper: wrapper(),
+    })
+
+    await waitFor(() => {
+      expect(screen.getByTestId(/^scripture-footnote-/)).toBeTruthy()
+    })
+    fireEvent.press(screen.getByTestId(/^scripture-footnote-/))
+    expect(screen.getByTestId('footnote-sheet')).toBeTruthy()
+    opens.length = 0
+
+    screen.rerender(<VerseOfTheDay versionId={3034} dayOfYear={2} />)
+
+    expect(screen.queryByTestId('footnote-sheet')).toBeNull()
+    expect(opens).not.toContain(true)
+
+    await waitFor(() => {
+      expect(screen.getByText('For God so loved')).toBeTruthy()
+    })
+    expect(screen.queryByTestId('footnote-sheet')).toBeNull()
+  })
+
+  it('closes an open footnote when provider filters refuse the version', async () => {
+    const opens: boolean[] = []
+    jest.spyOn(votdApi, 'getVerseOfTheDayPassageId').mockResolvedValue('JHN.1.1')
+    trackFootnoteSheet(opens)
 
     function FilterApp({ excludedVersionIds }: { excludedVersionIds?: number[] }) {
       return (
@@ -683,20 +741,19 @@ describe('VerseOfTheDay', () => {
     })
     fireEvent.press(screen.getByTestId(/^scripture-footnote-/))
     expect(screen.getByTestId('footnote-sheet')).toBeTruthy()
+    opens.length = 0
 
     screen.rerender(<FilterApp excludedVersionIds={[3034]} />)
 
     expect(screen.queryByTestId('footnote-sheet')).toBeNull()
+    expect(opens).not.toContain(true)
     expect(screen.getByText(en.passageUnavailable)).toBeTruthy()
   })
 
   it('closes an open footnote when permitted languages switch from omitted to empty', async () => {
+    const opens: boolean[] = []
     jest.spyOn(votdApi, 'getVerseOfTheDayPassageId').mockResolvedValue('JHN.1.1')
-    setImpl(
-      'NativeSheet',
-      ({ isOpen, children }: { isOpen: boolean; onClose: () => void; children: ReactNode }) =>
-        isOpen ? <View testID="footnote-sheet">{children}</View> : null,
-    )
+    trackFootnoteSheet(opens)
 
     function FilterApp({ permittedLanguageTags }: { permittedLanguageTags?: string[] }) {
       return (
@@ -718,10 +775,12 @@ describe('VerseOfTheDay', () => {
     })
     fireEvent.press(screen.getByTestId(/^scripture-footnote-/))
     expect(screen.getByTestId('footnote-sheet')).toBeTruthy()
+    opens.length = 0
 
     screen.rerender(<FilterApp permittedLanguageTags={[]} />)
 
     expect(screen.queryByTestId('footnote-sheet')).toBeNull()
+    expect(opens).not.toContain(true)
     await waitFor(() => {
       expect(screen.getByText(en.passageUnavailable)).toBeTruthy()
     })
