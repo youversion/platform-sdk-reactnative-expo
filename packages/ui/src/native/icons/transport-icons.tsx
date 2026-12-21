@@ -41,7 +41,6 @@ export function TransportPauseIcon({ color, size = 24 }: IconProps): ReactNode {
   )
 }
 
-/** Collapsed lyrics drawer while audio plays — matches React reader-audio-drawer bars. */
 const NOW_PLAYING_BAR_HEIGHTS = [12, 16, 9] as const
 
 export function TransportNowPlayingIcon({ color }: { color: string }): ReactNode {
