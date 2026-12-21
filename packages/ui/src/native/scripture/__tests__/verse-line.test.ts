@@ -111,6 +111,26 @@ describe('verseLineBoxes', () => {
     expect(boxes?.get(2)).toEqual({ y: 20, height: 20 })
   })
 
+  it('keeps a trailing space so a short word does not match inside an earlier word', () => {
+    const block = blockOf(
+      '<div><div class="p"><span class="yv-v" v="1"></span><span class="yv-vlbl">1</span>' +
+        'And <span class="wj">there was light.</span>' +
+        '<span class="yv-v" v="2"></span><span class="yv-vlbl">2</span>' +
+        'he <span class="wj">answered.</span></div></div>',
+    )
+    const boxes = verseLineBoxes(
+      [
+        { text: 'And there was light. ', y: 0, height: 20 },
+        { text: 'he answered.', y: 20, height: 20 },
+      ],
+      block,
+      false,
+    )
+
+    expect(boxes?.get(1)).toEqual({ y: 0, height: 20 })
+    expect(boxes?.get(2)).toEqual({ y: 20, height: 20 })
+  })
+
   it('does not match an earlier verse when a verse is only whitespace or empty', () => {
     const whitespace = blockOf(
       '<div><div class="p"><span class="yv-v" v="1"></span><span class="yv-vlbl">1</span>' +

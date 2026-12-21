@@ -58,10 +58,10 @@ export function verseLineBoxes(
   const points: { verse: number; index: number }[] = []
   let cursor = 0
   for (const needle of needles) {
-    // A blank verse has no words. Placing it, or searching for its space, claims
-    // text that belongs to the verse before it.
-    const text = needle.text.trim()
-    if (text === '') {
+    // Drop the space before the words. Keep the space after them, so a short word
+    // cannot match inside a longer word in the verse before it.
+    const text = needle.text.trimStart()
+    if (text.trim() === '') {
       continue
     }
     const index = actual.indexOf(text, cursor)
