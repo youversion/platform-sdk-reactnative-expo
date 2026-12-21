@@ -1010,7 +1010,7 @@ const BlockView = memo(function BlockView({
           onNotePress={onNotePress}
         />
       )}
-      {clipGhosts(underlineWindows, size, look.rtl, look.background, paintUnderline)}
+      {stripGhosts(underlineWindows, size, look.rtl, paintUnderline)}
       {measured && TRIM_TRAILING_SPACE && (
         // One space in the block's face, to trim trailing spaces off each line.
         <RNText
@@ -1082,8 +1082,9 @@ const GHOST_CHROME = {
   importantForAccessibility: 'no-hide-descendants',
 } as const
 
-// One ghost fills the block. Covers hide everything except windows whose sample is
-// their top. Lines that must read a different y keep a clipped copy of that ghost.
+// Highlight sits under the words. One ghost fills the block; covers hide everything
+// except windows whose sample is their top. Lines that must read a different y keep
+// a clipped copy so the window still shows the translated sample.
 function clipGhosts(
   windows: readonly LineWindow[],
   size: { width: number; height: number },
@@ -1095,12 +1096,12 @@ function clipGhosts(
     return null
   }
   const shared: LineWindow[] = []
-  const shifted: { opening: LineWindow; key: number }[] = []
-  windows.forEach((opening, key) => {
+  const shifted: LineWindow[] = []
+  windows.forEach((opening) => {
     if (opening.sample === opening.top) {
       shared.push(opening)
     } else {
-      shifted.push({ opening, key })
+      shifted.push(opening)
     }
   })
   const seam = 1 / PixelRatio.get()
@@ -1137,34 +1138,48 @@ function clipGhosts(
           ))}
         </>
       )}
-      {shifted.map(({ opening, key }) => (
-        <View
-          key={key}
-          {...GHOST_CHROME}
-          style={{
-            position: 'absolute',
-            top: opening.top,
-            ...leftEdge(opening.left, rtl),
-            width: opening.width,
-            height: opening.height,
-            overflow: 'hidden',
-          }}
-        >
-          <View
-            style={{
-              position: 'absolute',
-              top: -opening.sample,
-              ...leftEdge(-opening.left, rtl),
-              width: size.width,
-              height: size.height,
-            }}
-          >
-            {ghost()}
-          </View>
-        </View>
-      ))}
+      {stripGhosts(shifted, size, rtl, ghost)}
     </>
   )
+}
+
+// Underline sits over the words. Clip each strip with overflow so page-colored
+// covers cannot hide the paragraph.
+function stripGhosts(
+  windows: readonly LineWindow[],
+  size: { width: number; height: number },
+  rtl: boolean,
+  ghost: () => ReactNode,
+): ReactNode {
+  if (windows.length === 0) {
+    return null
+  }
+  return windows.map((opening, key) => (
+    <View
+      key={key}
+      {...GHOST_CHROME}
+      style={{
+        position: 'absolute',
+        top: opening.top,
+        ...leftEdge(opening.left, rtl),
+        width: opening.width,
+        height: opening.height,
+        overflow: 'hidden',
+      }}
+    >
+      <View
+        style={{
+          position: 'absolute',
+          top: -opening.sample,
+          ...leftEdge(-opening.left, rtl),
+          width: size.width,
+          height: size.height,
+        }}
+      >
+        {ghost()}
+      </View>
+    </View>
+  ))
 }
 
 // Where a window at `top` reads the ghost's fill. A band or underline strip that spills

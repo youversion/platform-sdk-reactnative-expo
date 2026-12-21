@@ -164,18 +164,32 @@ describe('shared ghosts', () => {
       { text: 'God created the heavens and the earth', y: 32 },
     ])
 
-    // Real text plus one underline ghost, not one ghost per line.
-    expect(hiddenCopies(WORDS)).toBe(2)
+    // Real text plus one clipped underline strip per measured line.
+    expect(hiddenCopies(WORDS)).toBe(3)
   })
 
-  it('keeps one underline ghost under RTL and a large font', () => {
+  it('does not paint page-colored covers over the selected words', () => {
+    renderGhosts({ paint: false })
+    fireWrappedLines([
+      { text: '8 In the beginning ', y: 0 },
+      { text: 'God created the heavens and the earth', y: 32 },
+    ])
+
+    const covers = screen.root.findAll((node) => {
+      const style = StyleSheet.flatten(node.props.style)
+      return style?.backgroundColor === LOOK.background && (style.height ?? 0) > 1
+    })
+    expect(covers).toHaveLength(0)
+  })
+
+  it('keeps underline strips under RTL and a large font', () => {
     renderGhosts({ rtl: true, fontSize: 48, paint: false })
     fireWrappedLines([
       { text: '8 In the beginning ', y: 0, height: 60 },
       { text: 'God created the heavens and the earth', y: 64, height: 60 },
     ])
 
-    expect(hiddenCopies(WORDS)).toBe(2)
+    expect(hiddenCopies(WORDS)).toBe(3)
   })
 
   it('shifts highlight fill three times on the shared ghost, not once per line', () => {
@@ -185,8 +199,8 @@ describe('shared ghosts', () => {
       { text: 'God created the heavens and the earth', y: 32 },
     ])
 
-    // Real text, three shifted fill copies, one underline ghost.
-    expect(hiddenCopies(WORDS)).toBe(5)
+    // Real text, three shifted fill copies, two underline strips.
+    expect(hiddenCopies(WORDS)).toBe(6)
   })
 
   it('clips only a line whose highlight sample is not its band top', () => {
@@ -197,9 +211,9 @@ describe('shared ghosts', () => {
       { text: 'and the earth was without form', y: 64, height: 10 },
     ])
 
-    // Real text, shared fill (×3), one clipped fill (×3), shared underline, clipped underline.
+    // Real text, shared fill (×3), one clipped fill (×3), three underline strips.
     // Per-line fills for three lines would mount three more fill copies.
-    expect(hiddenCopies(WORDS)).toBe(9)
+    expect(hiddenCopies(WORDS)).toBe(10)
   })
 })
 
