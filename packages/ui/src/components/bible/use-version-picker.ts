@@ -155,9 +155,13 @@ export function useVersionPicker({
   const [versionSearchQuery, setVersionSearchQuery] = useState('')
   const [languageSearchQuery, setLanguageSearchQuery] = useState('')
   const [languageTab, setLanguageTab] = useState<VersionPickerLanguageTab>('suggested')
-  const [pickedLanguageId, setPickedLanguageId] = useState(initialLanguageId)
+  // Props are the selection until the user picks. Copying them into state from
+  // an effect applies a render later and can replace a pick already in progress.
+  const [chosenVersionId, setChosenVersionId] = useState<number | null>(null)
+  const [chosenLanguageId, setChosenLanguageId] = useState<string | null>(null)
+  const selectedVersionId = chosenVersionId ?? versionId
+  const pickedLanguageId = chosenLanguageId ?? initialLanguageId
   const [selectedLanguageId, setSelectedLanguageId] = useState(initialLanguageId ?? '')
-  const [selectedVersionId, setSelectedVersionId] = useState(versionId)
   const [versions, setVersions] = useState<readonly VersionPickerVersion[]>([])
   const [versionById, setVersionById] = useState<ReadonlyMap<number, VersionPickerVersion>>(
     () => new Map(),
@@ -171,16 +175,6 @@ export function useVersionPicker({
   const [versionLookupFailed, setVersionLookupFailed] = useState(false)
   const [requestGeneration, setRequestGeneration] = useState(0)
   const selectionPendingRef = useRef(false)
-
-  useEffect(() => {
-    setSelectedVersionId(versionId)
-  }, [versionId])
-
-  useEffect(() => {
-    if (initialLanguageId !== undefined) {
-      setPickedLanguageId(initialLanguageId)
-    }
-  }, [initialLanguageId])
 
   useEffect(() => {
     let cancelled = false
@@ -326,7 +320,7 @@ export function useVersionPicker({
   const retry = useCallback(() => setRequestGeneration((generation) => generation + 1), [])
 
   const selectLanguage = useCallback((languageId: string) => {
-    setPickedLanguageId(languageId)
+    setChosenLanguageId(languageId)
     setSelectedLanguageId(languageId)
     setLanguageSearchQuery('')
     setLanguageTab('suggested')
@@ -424,7 +418,7 @@ export function useVersionPicker({
       try {
         await onSelect?.(version.id)
         recordVersionSelection(version.id)
-        setSelectedVersionId(version.id)
+        setChosenVersionId(version.id)
         return true
       } catch {
         return false
