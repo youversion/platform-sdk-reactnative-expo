@@ -34,6 +34,10 @@ function firstReadableText(inlines: readonly Inline[], smallCaps: boolean): stri
     if (chars.raised) {
       continue
     }
+    // The space after a verse label is its own run. It is not the verse's words.
+    if (inline.text.trim() === '') {
+      continue
+    }
     if (chars.smallCaps || smallCaps) {
       return applySmallCaps(inline.text)
     }
@@ -54,16 +58,18 @@ export function verseLineBoxes(
   const points: { verse: number; index: number }[] = []
   let cursor = 0
   for (const needle of needles) {
-    if (needle.text === '') {
-      points.push({ verse: needle.verse, index: cursor })
+    // A blank verse has no words. Placing it, or searching for its space, claims
+    // text that belongs to the verse before it.
+    const text = needle.text.trim()
+    if (text === '') {
       continue
     }
-    const index = actual.indexOf(needle.text, cursor)
+    const index = actual.indexOf(text, cursor)
     if (index < 0) {
       break
     }
     points.push({ verse: needle.verse, index })
-    cursor = index + needle.text.length
+    cursor = index + text.length
   }
   if (points.length === 0) {
     return null
