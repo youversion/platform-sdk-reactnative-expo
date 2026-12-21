@@ -1,4 +1,4 @@
-import type { BibleReaderVerseFocus } from '../native/bible-reader-navigation'
+import type { BibleReaderVerseFocus } from './bible-reader-navigation'
 
 export type VerseFocusCaller = {
   focusReference: (
@@ -7,7 +7,7 @@ export type VerseFocusCaller = {
   ) => void
 }
 
-/** Seq this WebView already applied, scoped to one navigation stream. */
+/** Seq this reader already applied, scoped to one navigation stream. */
 export type HandledVerseFocus = {
   stream: number
   seq: number
@@ -25,14 +25,14 @@ export function handledSeqForStream(handled: HandledVerseFocus, stream: number):
 }
 
 /**
- * Apply one verse focus inside the WebView.
+ * Apply one verse focus in the native reader.
  *
- * `handledSeq` is what this JS instance already applied. `appliedSeq` is what
- * an earlier WebView told native it finished. Native does not raise it until
- * that report, so a focus that arrived while this WebView was still loading
- * still has `appliedSeq` 0 and runs. A reload of a finished focus carries the
- * reported seq and does not run again. The Web SDK throws on a passage it
- * rejects, and that throw clears the WebView root, so it is logged and dropped.
+ * `handledSeq` is what this reader instance already applied. `appliedSeq` is
+ * the highest seq the reader has reported finished. That stays 0 until the
+ * report, so a focus that arrived before the chapter was ready still runs.
+ * A remount of a finished focus carries the reported seq and does not run
+ * again. If `focusReference` throws, the error is logged and the seq is still
+ * marked handled so the same focus does not retry.
  */
 export function applyMountedVerseFocus(
   caller: VerseFocusCaller,

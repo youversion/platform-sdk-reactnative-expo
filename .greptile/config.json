@@ -2,7 +2,7 @@
   "rules": [
     {
       "id": "native-i18n-no-hardcoded-strings",
-      "rule": "User-visible strings in packages/ui/src/native/** must use useSdkTranslation() with t('key') or <Trans i18nKey=\"key\">. Prefer an unprefixed shared key in platform-localization sources/common/en.json. Use reactnative.* only when the string belongs to this SDK alone, and the key comment says why. Synced locale JSON arrives via the Distribute React Native Localization workflow. Flag any newly added or changed user-visible English literal in Text children, accessibilityLabel, accessibilityHint, placeholder, alert/Alert strings, and SDK-owned headerTitle values — not just known examples like Cancel, Loading, Books, or Versions. Do not flag packages/ui/src/dom/** (ADR 0019), __tests__/**, *.test.*, consumer-provided prop pass-through, or non-user-facing literals (test IDs, log messages, style tokens, route names). See docs/contributing/native-i18n.md.",
+      "rule": "User-visible strings in packages/ui/src/native/** must use useSdkTranslation() with t('key') or <Trans i18nKey=\"key\">. Prefer an unprefixed shared key in platform-localization sources/common/en.json. Use reactnative.* only when the string belongs to this SDK alone, and the key comment says why. Synced locale JSON arrives via the Distribute React Native Localization workflow. Flag any newly added or changed user-visible English literal in Text children, accessibilityLabel, accessibilityHint, placeholder, alert/Alert strings, and SDK-owned headerTitle values — not just known examples like Cancel, Loading, Books, or Versions. Do not flag __tests__/**, *.test.*, consumer-provided prop pass-through, or non-user-facing literals (test IDs, log messages, style tokens, route names). See docs/contributing/native-i18n.md.",
       "scope": ["packages/ui/src/native/**"],
       "severity": "high",
       "enabled": true
@@ -16,8 +16,9 @@
     },
     {
       "id": "dom-versus-native",
-      "rule": "Web SDK components mount only inside an Expo DOM wrapper. A 'use dom' file outside packages/ui/src/dom/** is a finding. The DOM file packages/ui/src/dom/bible-text-view.tsx remains, and nothing mounts it. packages/ui/src/native/register-dom-impls.ts must not register that entry. Native code must not import @youversion/platform-react-ui runtime values. DOM utilities may still import the Web SDK until YPE-6583.",
+      "rule": "There is no packages/ui/src/dom/ tree. Any new 'use dom' file is a finding unless YPE-6583 explicitly reintroduces Expo DOM. Native code under packages/ui/src/native/ must not import @youversion/platform-react-ui runtime values. packages/ui/src/native/register-dom-impls.ts registers native reader and footnote entries only.",
       "scope": [
+        "packages/ui/src/dom/**",
         "packages/ui/src/native/**",
         "packages/ui/src/components/**",
         "packages/ui/src/hooks/**",

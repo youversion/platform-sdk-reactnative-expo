@@ -91,7 +91,7 @@ Optional allowlists on core `YouVersionProvider` — `permittedVersionIds`, `exc
 _Avoid_: Per-component filter props; a public native `isUsableVersion` helper; renaming to platform-configuration types
 
 **Provider Locale**:
-Resolved SDK language code (`useLocale().lng`, e.g. `es-MX` → `es`) forwarded from Expo `YouVersionProvider` into each DOM web `YouVersionProvider` as `locale`. Native chrome follows it. `BibleTextView`, `BibleCard`, and `VerseOfTheDay` scripture errors use the same native strings. They do not pass a locale into a WebView. It is not Bible `languageId` / `versionId`.
+Resolved SDK language code (`useLocale().lng`, e.g. `es-MX` → `es`). Hosts set it on Expo `YouVersionProvider`. Native chrome and scripture errors use native strings. Nothing forwards it into a WebView. It is not Bible `languageId` / `versionId`.
 _Avoid_: Putting locale on core `YouVersionContext`; mapping `locale` to a Bible translation; adding `defaultLanguageId` on BibleReader here
 
 **Version Refuse**:
@@ -131,7 +131,7 @@ _Avoid_: Source-only, "a compiled build strips the directive"
 _Avoid_: Bundled deps, vendored web SDK
 
 **SDK Attribution Header**:
-`X-YVP-Sdk: ReactNativeSDK=<version>` on DOM-side and native API calls. `/auth/token`, `/auth/callback`, and the fonts request do not send it yet. Source builds report `{version}-dev`; published builds report `{version}`. See [ADR 0012](docs/adr/0012-sdk-version-stamp-on-publish.md).
+`X-YVP-Sdk: ReactNativeSDK=<version>` on native API calls. `/auth/token`, `/auth/callback`, and the fonts request do not send it yet. Source builds report `{version}-dev`; published builds report `{version}`. See [ADR 0012](docs/adr/0012-sdk-version-stamp-on-publish.md).
 _Avoid_: Treating the `-dev` suffix as a bug to remove; a bare `Dev` sentinel; matching `-dev` to detect the channel; a CI-only rewrite invisible from source
 
 **Highlight Scope**:

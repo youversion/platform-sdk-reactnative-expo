@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 
 /**
  * One jump the host asked the reader to make. Chapter fields drive the
- * location. Verse focus crosses the DOM bridge as {@link BibleReaderVerseFocus}.
+ * location. Verse focus is {@link BibleReaderVerseFocus}.
  */
 export type BibleReaderNavigationRequest = {
   reference: BiblePassageAnchor
@@ -78,7 +78,7 @@ type ReaderNavigationAccess = {
 }
 
 // Each navigation object owns a stream. Verse-focus seq restarts at 1 per
-// object, so the WebView must not compare seq across streams.
+// object, so a reader must not compare seq across streams.
 let nextFocusStream = 1
 
 const readerAccess = new WeakMap<BibleReaderNavigation, ReaderNavigationAccess>()
@@ -111,9 +111,9 @@ export class BibleReaderNavigation {
   #pendingVersion = 0
   #focusSeq = 0
   #verseFocus: BibleReaderVerseFocus = idleVerseFocus
-  // Highest seq a DOM instance has reported. It stays on this object so a
-  // Reader remount does not replay it, and it stays 0 until that report so a
-  // focus that arrives while the WebView is loading still runs.
+  // Highest seq the reader has reported. It stays on this object so a
+  // remount does not replay it, and it stays 0 until that report so a
+  // focus that arrives before the chapter is ready still runs.
   #appliedFocusSeq = 0
   #focusStream = nextFocusStream++
   #listeners = new Set<() => void>()
@@ -271,8 +271,9 @@ export function bibleReaderFocusStream(navigation: BibleReaderNavigation): numbe
 }
 
 /**
- * Expo delivers the action to the reader currently mounted, so a late reply
- * from the previous WebView arrives here. A lower or equal seq is ignored.
+ * The mounted reader reports the seq it finished. A reply for another
+ * navigation stream is ignored. A lower or equal seq is ignored, so a
+ * remount does not replay a focus the reader already finished.
  */
 export function acknowledgeBibleReaderVerseFocus(
   navigation: BibleReaderNavigation,
