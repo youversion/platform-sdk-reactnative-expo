@@ -1,5 +1,22 @@
 # @youversion/platform-react-native-expo-ui
 
+## 2.8.0
+
+### Minor Changes
+
+- b038349: Expose `useChapterNotes` so custom readers can load and refresh the signed-in user's notes for a chapter without mounting `BibleReader`.
+- ef53ac1: Add Reader Lyrics. Play opens the spoken verse and starts audio. Back leaves Lyrics and stops playback. Play shows whenever the chapter has audio; pass `audioBibleSelection={() => []}` to hide it.
+
+### Patch Changes
+
+- 64b5cfc: Match the Reader Lyrics collapsed drawer play control to the React SDK: orange progress color, play glyph when paused, and equalizer bars while playing.
+- 08b22b1: Sync localization from platform-localization (702c6eb): update 3 keys in en.
+- 6509617: Sync localization from platform-localization (de1e043): update 871 keys in af, ar, cs, cy, de, es, fi, fr, hu, ig, it, ja, ko, nl, no, pt, ro, ru, sr, sv, tr, uk, vi, zh.
+- 5635a61: Delete unused Expo DOM scripture modules and DOM-only lib helpers, including the UI sdk-version re-export and the DOM font codec. No public API change.
+- fa61b97: Version and chapter pickers follow their props without copying those props into state from an effect, so a pick in progress is not replaced a render later.
+- c8136c0: Notes save-error and discard alerts fire once, including in development. Switching account or chapter still drops an open edit, and a swipe on a saved note no longer stays open after the list hides.
+  - @youversion/platform-react-native-expo-core@2.8.0
+
 ## 2.7.0
 
 ### Minor Changes
