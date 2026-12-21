@@ -64,8 +64,8 @@ importers:
         specifier: 1.4.0
         version: 1.4.0(@types/react@19.2.14)(react-native-web@0.21.2(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(react-native@0.86.3(@babel/core@7.29.0)(@react-native/jest-preset@0.86.3(@babel/core@7.29.0)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.0))(@types/react@19.2.14)(react@19.2.3))(react@19.2.3)(use-sync-external-store@1.6.0(react@19.2.3))
       '@youversion/platform-core':
-        specifier: 3.4.0
-        version: 3.4.0
+        specifier: 3.6.0
+        version: 3.6.0
       '@youversion/platform-react-native-expo-core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -182,8 +182,8 @@ importers:
   packages/core:
     dependencies:
       '@youversion/platform-core':
-        specifier: 3.4.0
-        version: 3.4.0
+        specifier: 3.6.0
+        version: 3.6.0
       expo:
         specifier: 57.0.23
         version: 57.0.23(@babel/core@7.29.0)(@expo/dom-webview@57.0.1)(@expo/metro-runtime@57.0.15)(expo-router@57.0.20)(react-dom@19.2.5(react@19.2.5))(react-native-web@0.21.2(react-dom@19.2.5(react@19.2.5))(react@19.2.5))(react-native-webview@13.16.1(react-native@0.86.3(@babel/core@7.29.0)(@react-native/jest-preset@0.86.3(@babel/core@7.29.0)(react@19.2.5))(@react-native/metro-config@0.86.3(@babel/core@7.29.0))(@types/react@19.2.14)(react@19.2.5))(react@19.2.5))(react-native-worklets@0.10.1(@babel/core@7.29.0)(@react-native/metro-config@0.86.3(@babel/core@7.29.0))(react-native@0.86.3(@babel/core@7.29.0)(@react-native/jest-preset@0.86.3(@babel/core@7.29.0)(react@19.2.5))(@react-native/metro-config@0.86.3(@babel/core@7.29.0))(@types/react@19.2.14)(react@19.2.5))(react@19.2.5))(react-native@0.86.3(@babel/core@7.29.0)(@react-native/jest-preset@0.86.3(@babel/core@7.29.0)(react@19.2.5))(@react-native/metro-config@0.86.3(@babel/core@7.29.0))(@types/react@19.2.14)(react@19.2.5))(react@19.2.5)(typescript@7.0.2)
@@ -264,8 +264,8 @@ importers:
         specifier: 1.4.0
         version: 1.4.0(@types/react@19.2.14)(react-dom@19.2.5(react@19.2.5))(react-native-web@0.21.2(react-dom@19.2.5(react@19.2.5))(react@19.2.5))(react-native@0.86.3(@babel/core@7.29.0)(@react-native/jest-preset@0.86.3(@babel/core@7.29.0)(react@19.2.5))(@react-native/metro-config@0.86.3(@babel/core@7.29.0))(@types/react@19.2.14)(react@19.2.5))(react@19.2.5)
       '@youversion/platform-core':
-        specifier: 3.4.0
-        version: 3.4.0
+        specifier: 3.6.0
+        version: 3.6.0
       '@youversion/platform-react-native-expo-core':
         specifier: workspace:*
         version: link:../core
@@ -3252,8 +3252,8 @@ packages:
       jsdom:
         optional: true
 
-  '@youversion/platform-core@3.4.0':
-    resolution: {integrity: sha512-0K5tuADQheZeBfkf9SYTtF1QnM1CJ6uG+TsxGFdK+l1RwcawsNjGLTVNt8Tz9EG4tV+Knrk3aaEqdPwUuEcbGA==}
+  '@youversion/platform-core@3.6.0':
+    resolution: {integrity: sha512-+8eBqIl9SnRjjKuJkL2gEiR+zbN55sh6voUoH69sSgdSra1+fpBDQpScoDl8NsQzJIwNxIoSMV+jRkqPClEo9A==}
     peerDependencies:
       jsdom: ^24.0.0 || ^28.0.0
     peerDependenciesMeta:
@@ -10936,7 +10936,7 @@ snapshots:
     dependencies:
       zod: 4.6.7
 
-  '@youversion/platform-core@3.4.0':
+  '@youversion/platform-core@3.6.0':
     dependencies:
       zod: 4.6.7
 

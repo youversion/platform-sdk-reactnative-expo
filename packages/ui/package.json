@@ -61,7 +61,7 @@
     "@rn-primitives/popover": "1.4.0",
     "@rn-primitives/portal": "1.4.0",
     "@rn-primitives/tabs": "1.4.0",
-    "@youversion/platform-core": "3.4.0",
+    "@youversion/platform-core": "3.6.0",
     "@youversion/platform-react-native-expo-core": "workspace:*",
     "@youversion/platform-react-ui": "3.2.0",
     "date-fns": "4.4.0",
