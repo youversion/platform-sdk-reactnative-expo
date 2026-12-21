@@ -157,7 +157,7 @@ describe('shared ghosts', () => {
     )
   }
 
-  it('mounts one underline ghost for a wrapped selected verse', () => {
+  it('mounts one clipped underline strip per line for a wrapped selected verse', () => {
     renderGhosts({ paint: false })
     fireWrappedLines([
       { text: '8 In the beginning ', y: 0 },
