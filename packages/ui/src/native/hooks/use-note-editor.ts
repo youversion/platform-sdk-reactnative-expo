@@ -7,7 +7,7 @@ import {
   type HighlightScope,
   type Note,
 } from '@youversion/platform-react-native-expo-core'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { Alert } from 'react-native'
 
 import { useSdkTranslation } from '../../i18n/use-sdk-translation'
@@ -30,6 +30,10 @@ export type NoteEditSession = {
   saving: boolean
   /** The account the note was opened under. Another account closes the editor. */
   userId: string
+  /** Bound at start so a later account change can be compared without reading refs. */
+  accountKey: string
+  /** Bound at start so a later chapter/version change can be compared without reading refs. */
+  scopeKey: string
   /** Save already re-prompted after an auth failure; a second one shows an error (ADR 0016). */
   authRetried: boolean
 }
@@ -82,18 +86,24 @@ export function useNoteEditor(options: { scope: HighlightScope }): NoteEditorCon
 
   const userId = auth?.isAuthenticated === true ? (auth.userInfo?.id ?? null) : null
   const accountKey = userId === null ? null : `${userId}|${appKey}|${apiHost}`
-  const sessionAccount = useRef<string | null>(null)
+  const scopeKey = `${scope.versionId}|${scope.book}|${scope.chapter}`
 
   // Another account, or leaving the chapter, drops the edit without asking.
-  useEffect(() => {
-    if (sessionRef.current !== null && sessionAccount.current !== accountKey) {
-      setSession(null)
-    }
-  }, [accountKey, setSession])
+  // Compare props to session state only. Do not write sessionRef during render:
+  // an abandoned concurrent render would leave the UI open with a null ref.
+  const sessionStale =
+    session !== null &&
+    (session.accountKey !== accountKey || session.scopeKey !== scopeKey)
+  if (sessionStale) {
+    setSessionState(null)
+  }
+  const liveSession = sessionStale ? null : session
 
-  useEffect(() => {
-    setSession(null)
-  }, [scope.versionId, scope.book, scope.chapter, setSession])
+  useLayoutEffect(() => {
+    if (session === null) {
+      sessionRef.current = null
+    }
+  }, [session])
 
   const showError = useCallback(() => {
     Alert.alert(t('error'), t('generic.requestErrorBody'), [{ text: t('ok') }])
@@ -142,11 +152,10 @@ export function useNoteEditor(options: { scope: HighlightScope }): NoteEditorCon
 
   const start = useCallback(
     (note: Note, passage: string) => {
-      if (sessionRef.current !== null || userId === null) {
+      if (sessionRef.current !== null || userId === null || accountKey === null) {
         return false
       }
       nextId.current += 1
-      sessionAccount.current = accountKey
       setSession({
         id: nextId.current,
         note,
@@ -154,11 +163,13 @@ export function useNoteEditor(options: { scope: HighlightScope }): NoteEditorCon
         fields: noteEditFields(note),
         saving: false,
         userId,
+        accountKey,
+        scopeKey,
         authRetried: false,
       })
       return true
     },
-    [accountKey, setSession, userId],
+    [accountKey, scopeKey, setSession, userId],
   )
 
   const update = useCallback(
@@ -355,8 +366,11 @@ export function useNoteEditor(options: { scope: HighlightScope }): NoteEditorCon
   )
 
   return {
-    session,
-    canSave: session !== null && !session.saving && noteEditCanSave(session.note, session.fields),
+    session: liveSession,
+    canSave:
+      liveSession !== null &&
+      !liveSession.saving &&
+      noteEditCanSave(liveSession.note, liveSession.fields),
     start,
     setText: (text: string): void => {
       update({ text })
