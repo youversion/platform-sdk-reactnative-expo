@@ -76,7 +76,7 @@ beforeEach(() => {
 })
 
 describe('useNoteEditor delete from edit', () => {
-  it('uses the permanent message when no draft text is kept', async () => {
+  it('confirms with the permanent message, then deletes', async () => {
     signIn()
     const { result } = renderHook(() => useNoteEditor({ scope: JHN1 }), { wrapper })
     act(() => {
@@ -84,7 +84,7 @@ describe('useNoteEditor delete from edit', () => {
     })
     let deleted = false
     await act(async () => {
-      const pending = result.current.deleteFromEdit(false)
+      const pending = result.current.deleteFromEdit()
       expect(Alert.alert).toHaveBeenCalledWith(
         'Delete saved note?',
         'This note will be permanently deleted.',
@@ -99,23 +99,19 @@ describe('useNoteEditor delete from edit', () => {
     expect(result.current.session).toBeNull()
   })
 
-  it('uses the kept-draft message when caller keeps unsaved text', async () => {
+  it('keeps the note and the edit when the confirm is cancelled', async () => {
     signIn()
     const { result } = renderHook(() => useNoteEditor({ scope: JHN1 }), { wrapper })
     act(() => {
       result.current.start(saved, 'John 1:1')
     })
     await act(async () => {
-      const pending = result.current.deleteFromEdit(true)
-      expect(Alert.alert).toHaveBeenCalledWith(
-        'Delete saved note?',
-        'This note will be permanently deleted. Your unsaved note text will be kept.',
-        expect.any(Array),
-        expect.anything(),
-      )
+      const pending = result.current.deleteFromEdit()
       pressAlertButton('Delete saved note?', 'Cancel')
       expect(await pending).toBe(false)
     })
+    expect(deleteApi).not.toHaveBeenCalled()
+    expect(result.current.session).not.toBeNull()
   })
 
   it('calls onDiscardClose only for a confirmed Close discard', () => {

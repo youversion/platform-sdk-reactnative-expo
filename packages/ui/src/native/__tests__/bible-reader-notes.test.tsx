@@ -1461,6 +1461,59 @@ describe('BibleReader edit and delete saved notes', () => {
     expect(deleteNote).toHaveBeenCalledWith('token', 'colored', colored.passage, colored.color)
   })
 
+  describe('deleting the last cached note from Edit', () => {
+    const another: Note = {
+      id: 'another',
+      content: 'Loaded by the refresh',
+      status: 'private',
+      passage: { version_id: VERSION_ID, passage_id: 'JHN.1.2' },
+      created_dt: new Date(Date.now() - 30_000).toISOString(),
+    }
+
+    // Deletes `colored` from Edit, with the refresh it starts held open.
+    async function deleteWithRefreshHeld() {
+      signedInWithNotes()
+      listNotes.mockResolvedValue({ data: [colored], next_page_token: null })
+      const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
+      render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
+      await openEditor('colored')
+
+      let finishRefresh: ((page: NotePage) => void) | undefined
+      listNotes.mockReturnValueOnce(
+        new Promise<NotePage>((resolve) => {
+          finishRefresh = resolve
+        }),
+      )
+      const listedBefore = listNotes.mock.calls.length
+      await user.press(editorView().getByTestId('bible-note-delete'))
+      await pressAlertButton(alert, 'Delete saved note?', 'Delete')
+      await waitFor(() => expect(listNotes.mock.calls.length).toBeGreaterThan(listedBefore))
+      await waitFor(() => expect(screen.queryByTestId('bible-note-editor')).toBeNull())
+      return (page: NotePage) =>
+        act(async () => {
+          finishRefresh?.(page)
+        })
+    }
+
+    it('stays open while the refresh loads, and shows a note it returns', async () => {
+      const finishRefresh = await deleteWithRefreshHeld()
+      expect(screen.getByTestId('bible-note-saved-notes')).toBeTruthy()
+      expect(screen.getByTestId('bible-note-saved-loading')).toBeTruthy()
+
+      await finishRefresh({ data: [another], next_page_token: null })
+      expect(await screen.findByTestId('saved-note-another')).toBeTruthy()
+      expect(screen.getByTestId('bible-note-saved-notes')).toBeTruthy()
+    })
+
+    it('closes once the refresh comes back empty', async () => {
+      const finishRefresh = await deleteWithRefreshHeld()
+      expect(screen.getByTestId('bible-note-saved-notes')).toBeTruthy()
+
+      await finishRefresh({ data: [], next_page_token: null })
+      await waitFor(() => expect(screen.queryByTestId('bible-note-saved-notes')).toBeNull())
+    })
+  })
+
   it('closes the editor when the chapter changes mid-edit', async () => {
     signedInWithNotes()
     const view = render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })

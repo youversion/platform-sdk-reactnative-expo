@@ -785,7 +785,6 @@ export function BibleReader({
   // The verse whose marker opened the drawer. Null when Save on a selection opened it.
   const [savedVerse, setSavedVerse] = useState<number | null>(null)
   const [focusNoteId, setFocusNoteId] = useState<string | null>(null)
-  const notesReturnRef = useRef<'create' | 'savedNotes'>('savedNotes')
 
   const dismissComposerRef = useRef<() => void>(() => undefined)
   const editor = useNoteEditor({
@@ -1161,7 +1160,6 @@ export function BibleReader({
 
   const handleEditSaved = (item: SavedNoteItem) => {
     if (editor.deletingId === null) {
-      notesReturnRef.current = sheetView === 'savedNotes' ? 'savedNotes' : 'create'
       setFocusNoteId(item.note.id)
       editor.start(item.note, item.passage)
     }
@@ -1196,31 +1194,19 @@ export function BibleReader({
     }
     const deletedId = session.note.id
     const sheetAtDelete = noteSheetGeneration.current
-    const keepsDraft =
-      notesReturnRef.current === 'create' && (notes.draft?.text.length ?? 0) > 0
-    void editor.deleteFromEdit(keepsDraft).then((deleted) => {
+    void editor.deleteFromEdit().then((deleted) => {
       if (!deleted) {
         return
       }
       setDeletedNoteIds((current) => new Set(current).add(deletedId))
-      if (keepsDraft) {
-        return
-      }
       // Close or another verse replaced this sheet while the delete was in flight.
       if (noteSheetGeneration.current !== sheetAtDelete) {
         return
       }
       if (savedVerse === null) {
         dismissComposer()
-        return
       }
-      const verseNotes = notesForVerse(visibleChapterNotes, currentScope, savedVerse).filter(
-        (note) => note.id !== deletedId,
-      )
-      if (verseNotes.length === 0 && !chapterNotesLoading) {
-        dismissComposer()
-        setSavedVerse(null)
-      }
+      // Otherwise the saved-list effect closes it once the refresh shows no notes left.
     })
   }
 

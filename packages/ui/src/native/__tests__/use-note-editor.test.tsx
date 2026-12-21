@@ -210,7 +210,7 @@ describe('useNoteEditor', () => {
     })
     let deletePromise: Promise<boolean> = Promise.resolve(false)
     act(() => {
-      deletePromise = result.current.deleteFromEdit(false)
+      deletePromise = result.current.deleteFromEdit()
     })
     pressAlertButton('Delete saved note?', 'Delete')
     await waitFor(() => expect(deleteNote).toHaveBeenCalledTimes(1))

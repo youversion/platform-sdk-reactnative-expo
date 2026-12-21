@@ -55,7 +55,7 @@ type NoteEditorController = {
   /** Confirms, then deletes from the list. Resolves true once the server has deleted the note. */
   deleteNote: (note: Note) => Promise<boolean>
   /** Confirms, then deletes the open edit. Resolves true once the server has deleted the note. */
-  deleteFromEdit: (keepsDraftText: boolean) => Promise<boolean>
+  deleteFromEdit: () => Promise<boolean>
   deletingId: string | null
 }
 
@@ -334,7 +334,7 @@ export function useNoteEditor(options: {
   )
 
   const deleteFromEdit = useCallback(
-    (keepsDraftText: boolean) =>
+    () =>
       new Promise<boolean>((resolve) => {
         const current = sessionRef.current
         if (current === null || current.saving || deletingRef.current !== null) {
@@ -362,7 +362,7 @@ export function useNoteEditor(options: {
         }
         Alert.alert(
           t('notesDeleteTitle'),
-          keepsDraftText ? t('notesDeleteMessage') : t('notesDeletePermanentMessage'),
+          t('notesDeletePermanentMessage'),
           [
             {
               text: t('cancel'),
