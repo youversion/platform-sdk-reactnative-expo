@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import { Children, isValidElement, type ReactElement } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { Platform, StyleSheet, Text, View, type TextLayoutEvent } from 'react-native'
 import type { ReactTestInstance } from 'react-test-renderer'
 
 import { LocaleProvider } from '../../../i18n/locale-context'
@@ -8,6 +8,7 @@ import { parsePassage, type Block } from '../parse-passage'
 import {
   Passage,
   coverRects,
+  lineWindow,
   sampleTop,
   smallCaps,
   tableColumnWidths,
@@ -80,6 +81,55 @@ describe('coverRects', () => {
       { x: 0, y: 9, width: 10, height: 22 },
       { x: 90, y: 9, width: 10, height: 22 },
     ])
+  })
+})
+
+type TextLine = TextLayoutEvent['nativeEvent']['lines'][number]
+
+function textLine(text: string, x: number, width: number): TextLine {
+  return {
+    text,
+    x,
+    width,
+    y: 0,
+    height: 30,
+    ascender: 20,
+    descender: -6,
+    capHeight: 14,
+    xHeight: 10,
+  }
+}
+
+// Both platforms count a wrapped line's trailing spaces in line.width (measured), so
+// the window drops them on either. Under RTL, iOS reports them on the left of the box
+// and Android on the right.
+describe.each([
+  ['ios', 28],
+  ['android', 24],
+] as const)('lineWindow on %s', (os, rtlLeft) => {
+  beforeEach(() => {
+    jest.replaceProperty(Platform, 'OS', os)
+  })
+
+  afterEach(() => {
+    jest.restoreAllMocks()
+  })
+
+  it('ends at the last word of a wrapped LTR line', () => {
+    const opening = lineWindow(textLine('of the  ', 0, 48), 4, false, 10, 6, 2, 20)
+    expect(opening.left).toBe(8)
+    expect(opening.width).toBe(44)
+  })
+
+  it('ends at the last word of a wrapped RTL line', () => {
+    const opening = lineWindow(textLine('of the ', 20, 44), 4, true, 10, 6, 2, 20)
+    expect(opening.left).toBe(rtlLeft)
+    expect(opening.width).toBe(44)
+  })
+
+  it('keeps the full width of a line without trailing spaces', () => {
+    const opening = lineWindow(textLine('service:', 0, 40), 4, false, 10, 6, 2, 20)
+    expect(opening.width).toBe(44)
   })
 })
 

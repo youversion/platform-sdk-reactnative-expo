@@ -139,8 +139,6 @@ const BAND_DESCENT = 0.26
 // height falls into the highlight band instead of above it.
 const INDICATOR_RADIUS = 2
 const INDICATOR_PAD_Y = 3
-// iOS counts a wrapped line's trailing spaces in its width (measured); Android is unchecked.
-const TRIM_TRAILING_SPACE = Platform.OS === 'ios'
 const NBSP = '\u00a0'
 // An inline view is a break opportunity on both sides; this keeps a verse label on the
 // line of its first word, and a note marker on the line of its last, as Swift does.
@@ -1112,7 +1110,7 @@ const BlockView = memo(function BlockView({
             </View>
           )
         })}
-      {measured && TRIM_TRAILING_SPACE && (
+      {measured && (
         // One space in the block's face, to trim trailing spaces off each line.
         <RNText
           allowFontScaling={false}
@@ -1183,7 +1181,9 @@ function glyphBand(line: TextLine, size: number): Band {
 
 type LineSpan = { x: number; width: number }
 
-// The line's text without its trailing spaces, which sit on the left under RTL.
+// The line's text without its trailing spaces. Both platforms count a wrapped line's
+// trailing spaces in its width (measured). Under RTL, iOS puts them on the left of the
+// box; Android puts them on the right, past the line's start (measured).
 // Line x is measured inside the padding, so each side shifts back out to the block.
 function lineSpan(
   line: TextLine,
@@ -1192,9 +1192,10 @@ function lineSpan(
   paddingStart: number,
   paddingEnd: number,
 ): LineSpan {
-  const trailing = TRIM_TRAILING_SPACE ? (/[ \u00a0]*$/.exec(line.text)?.[0].length ?? 0) : 0
+  const trailing = /[ \u00a0]*$/.exec(line.text)?.[0].length ?? 0
   const trim = Math.min(trailing * space, line.width)
-  const x = rtl ? line.x + trim + paddingEnd : line.x + paddingStart
+  const shift = rtl && Platform.OS === 'ios' ? trim : 0
+  const x = (rtl ? line.x + paddingEnd : line.x + paddingStart) + shift
   return { x, width: line.width - trim }
 }
 
