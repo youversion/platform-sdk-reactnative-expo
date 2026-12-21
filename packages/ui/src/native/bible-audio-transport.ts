@@ -49,7 +49,12 @@ export function createExpoAudioTransport(): AudioTransport {
   const listeners = new Set<AudioTransportListener>()
   let releaseActive: (() => void) | undefined
   let playEpoch = 0
+  // Reaching the clip's end completes it only while playing or asked to; a paused seek to the end does not.
+  let playRequested = false
   let settlePending: ((signal: LoadSignal) => void) | undefined
+  // Status during a seek still carries the old time; forwarding it bounces the verse back before the seek lands.
+  let seekingPlayer: AudioPlayer | null = null
+  let seekToken = 0
 
   const notifyProgress = (positionSeconds: number) => {
     for (const listener of listeners) {
@@ -129,10 +134,13 @@ export function createExpoAudioTransport(): AudioTransport {
         }
         gate.settle('loaded')
         // Position before the file is seeked is not this clip. Ignore it.
-        if (seeking || player !== next) {
+        if (seeking || player !== next || seekingPlayer === next) {
           return
         }
-        if (status.didJustFinish || status.currentTime >= clipEnd - END_TIME_TOLERANCE) {
+        if (
+          status.didJustFinish ||
+          ((playRequested || status.playing) && status.currentTime >= clipEnd - END_TIME_TOLERANCE)
+        ) {
           notifyEnded()
           return
         }
@@ -147,6 +155,7 @@ export function createExpoAudioTransport(): AudioTransport {
           return
         }
         pauseNotified = true
+        playRequested = false
         notifyProgress(status.currentTime)
         notifyPaused()
       })
@@ -231,6 +240,7 @@ export function createExpoAudioTransport(): AudioTransport {
     },
     async play() {
       const epoch = ++playEpoch
+      playRequested = true
       await setAudioModeAsync({
         playsInSilentMode: true,
         interruptionMode: 'doNotMix',
@@ -242,13 +252,37 @@ export function createExpoAudioTransport(): AudioTransport {
     },
     async pause() {
       playEpoch += 1
+      playRequested = false
       player?.pause()
     },
     async unload() {
       loadEpoch += 1
       playEpoch += 1
+      playRequested = false
       supersedePendingLoad()
       releasePlayer()
+    },
+    // No progress report here: the caller already knows the target, and a report on a paused player reads as a resume.
+    async seek(seconds) {
+      const target = player
+      const token = ++seekToken
+      seekingPlayer = target
+      try {
+        // Exact seek: iOS defaults to infinite tolerance, which can land before the target verse.
+        await target?.seekTo(seconds, 0, 0)
+      } finally {
+        if (token === seekToken) {
+          seekingPlayer = null
+        }
+      }
+    },
+    setRate(rate) {
+      if (player === null) {
+        return
+      }
+      // playbackRate is read-only on iOS. setPlaybackRate stores the rate used by play().
+      player.shouldCorrectPitch = true
+      player.setPlaybackRate(rate, 'medium')
     },
     subscribe(listener) {
       listeners.add(listener)

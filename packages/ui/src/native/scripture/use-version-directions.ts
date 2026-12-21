@@ -10,6 +10,11 @@ export type VersionDirections = ReadonlyMap<number, TextDirection>
 
 const NO_DIRECTIONS: VersionDirections = new Map()
 
+/** The version index wins; the parser's guess only fills in until the index answers (ADR 0023). */
+export function resolveRtl(direction: TextDirection | undefined, parsedRtl: boolean): boolean {
+  return direction === undefined ? parsedRtl : direction === 'rtl'
+}
+
 const versionIndexSchema = z.object({
   text_direction: z.enum(['ltr', 'rtl']),
 })

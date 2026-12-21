@@ -7,6 +7,7 @@ import { act, renderHook, waitFor } from '@testing-library/react-native'
 import { StrictMode, type ReactNode } from 'react'
 import { Alert } from 'react-native'
 
+import { useSdkTranslation } from '../../i18n/use-sdk-translation'
 import { signedOutAuth } from '../../test-utils/default-hook-overrides'
 import { youVersionProviderWrapper } from '../../test-utils/youversion-provider-wrapper'
 import type { BibleReaderVerseRange } from '../../types/verse-hook-types'
@@ -79,10 +80,21 @@ function deferred<T>(): Deferred<T> {
 }
 
 function renderDraft() {
-  return renderHook((_props: { nonce: number }) => useNoteDraft({ gate: 'ready', scope: SCOPE }), {
-    wrapper,
-    initialProps: { nonce: 0 },
-  })
+  return renderHook(
+    (_props: { nonce: number }) => {
+      const draft = useNoteDraft({ gate: 'ready', scope: SCOPE })
+      const { t, i18n } = useSdkTranslation()
+      return {
+        ...draft,
+        lng: i18n.language,
+        discardTitle: t('notesDiscardTitle'),
+      }
+    },
+    {
+      wrapper,
+      initialProps: { nonce: 0 },
+    },
+  )
 }
 
 function startDraft(result: ReturnType<typeof renderDraft>['result']) {
@@ -101,6 +113,7 @@ beforeEach(() => {
   create.mockReset()
   create.mockResolvedValue(saved)
   hookOverrides.useYVAuth = null
+  Inner.setLocale(undefined)
   jest.spyOn(Alert, 'alert').mockImplementation(() => undefined)
 })
 
@@ -290,6 +303,42 @@ describe('useNoteDraft alerts', () => {
     await act(async () => {
       await result.current.save()
     })
+    expect(Alert.alert).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not alert again when the locale changes while a save error is open', async () => {
+    signIn()
+    create.mockRejectedValueOnce(new Error('down'))
+    const { result, rerender } = renderDraft()
+    startDraft(result)
+
+    await act(async () => {
+      await result.current.save()
+    })
+    expect(Alert.alert).toHaveBeenCalledTimes(1)
+
+    Inner.setLocale('es')
+    rerender({ nonce: 1 })
+    await waitFor(() => expect(result.current.lng).toBe('es'))
+    expect(Alert.alert).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not alert again when the locale changes while discard is confirming', async () => {
+    signIn()
+    const { result, rerender } = renderDraft()
+    startDraft(result)
+
+    act(() => {
+      result.current.setText('Keep me')
+    })
+    act(() => {
+      expect(result.current.requestDismiss()).toBe(true)
+    })
+    expect(Alert.alert).toHaveBeenCalledTimes(1)
+
+    Inner.setLocale('es')
+    rerender({ nonce: 1 })
+    await waitFor(() => expect(result.current.discardTitle).toBe('¿Descartar la nota?'))
     expect(Alert.alert).toHaveBeenCalledTimes(1)
   })
 

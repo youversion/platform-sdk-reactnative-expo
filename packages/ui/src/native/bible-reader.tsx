@@ -21,7 +21,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { Platform, Share, View } from 'react-native'
+import { Platform, Share, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useShallow } from 'zustand/react/shallow'
 import { getImpl } from './component-impls'
@@ -37,8 +37,15 @@ import type {
   BibleVersionPickerPressData,
   FootnoteData,
 } from '../types/bible-ui-types'
+import type { AudioBibleSelection } from './bible-audio-types'
+import type { ChapterTextFailure, ChapterVerseText } from './bible-reader-body-props'
+import { ReaderLyricsLiveView } from './reader-lyrics-view'
+import { useReaderLyrics } from './use-reader-lyrics'
 import { DEFAULT_BIBLE_VERSION_ID } from '../lib/constants'
-import { computeReaderBottomScrollPadding } from '../lib/reader-bottom-scroll-padding'
+import {
+  computeReaderBottomScrollPadding,
+  readerLyricsBottomChromeInset,
+} from '../lib/reader-bottom-scroll-padding'
 import {
   reportHighlightWriteError,
   type HighlightWriteError,
@@ -87,7 +94,7 @@ import { BibleVerseActionSheet, type VerseActionTile } from './bible-verse-actio
 import { BibleVersionPickerSheet } from './bible-version-picker-sheet'
 import { HighlightConsentSheet } from './highlight-consent-sheet'
 import { NativeSheet } from './native-sheet'
-import { useVersionDirections } from './scripture/use-version-directions'
+import { resolveRtl, useVersionDirections } from './scripture/use-version-directions'
 import { SignInWithYouVersionSheet } from './sign-in-with-youversion-sheet'
 import { useSignOutGuard } from './use-sign-out-guard'
 
@@ -195,6 +202,8 @@ export type BibleReaderProps = Omit<
   // The reader loads its own notes and opens the composer from a marker tap.
   | 'hasNote'
   | 'onNoteIndicatorPress'
+  // The reader feeds Lyrics its own chapter text.
+  | 'onChapterVerses'
   // `onVerseSelect` and `clearSelectionSignal` are deliberately kept. They are
   // the consumer's only handle on a selection. The reader taps both on the way
   // past: it mirrors the payload to raise the native verse action sheet, and it
@@ -251,6 +260,11 @@ export type BibleReaderProps = Omit<
    */
   navigation?: BibleReaderNavigation
   /**
+   * Chooses which audio recordings Lyrics can play, in preference order.
+   * Omit it to keep the server's order. An empty list hides Play.
+   */
+  audioBibleSelection?: AudioBibleSelection
+  /**
    * @deprecated Ignored. Text renders natively. Will be removed in the next major.
    */
   dom?: DOMProps
@@ -298,6 +312,7 @@ export function BibleReader({
   dom: _dom,
   ref,
   navigation,
+  audioBibleSelection,
 }: BibleReaderProps): ReactNode {
   const context = useYouVersion()
   const { lng } = useLocale()
@@ -534,6 +549,27 @@ export function BibleReader({
       setVersionId(next.versionId)
     }
   }
+
+  const [chapterVerses, setChapterVerses] = useState<ChapterVerseText | ChapterTextFailure | null>(null)
+  const onChapterVerses = useCallback((next: ChapterVerseText | ChapterTextFailure | null) => {
+    setChapterVerses(next)
+  }, [])
+  const verseKey = `${appliedVersionId}:${appliedBook}.${appliedChapter}`
+  const chapterReport = chapterVerses?.key === verseKey ? chapterVerses : null
+  const chapterTextFailed = chapterReport !== null && 'failed' in chapterReport
+  const lyricsVerses = chapterReport !== null && !('failed' in chapterReport) ? chapterReport : null
+  const lyrics = useReaderLyrics({
+    enabled: Platform.OS !== 'web',
+    versionId: appliedVersionId,
+    book: appliedBook,
+    chapter: appliedChapter,
+    verseNumbers: lyricsVerses?.numbers ?? null,
+    textFailed: chapterTextFailed,
+    selection: audioBibleSelection,
+    nextChapter,
+    previousChapter,
+    onChapterChange: applyReaderLocation,
+  })
 
   const highlightPermissionFlow = useHighlightPermissionFlow({
     versionId: appliedVersionId,
@@ -1060,8 +1096,7 @@ export function BibleReader({
 
   // Save's badge: saved notes on any selected verse, each counted once.
   const selectionNoteCount = useMemo(
-    () =>
-      countNotesOnVerses(visibleChapterNotes, currentScope, verseSelection?.verses ?? []),
+    () => countNotesOnVerses(visibleChapterNotes, currentScope, verseSelection?.verses ?? []),
     [visibleChapterNotes, currentScope, verseSelection],
   )
 
@@ -1209,17 +1244,21 @@ export function BibleReader({
   // NativeTabs adjusts ScrollViews automatically, but the reader opts out. Clearance is owned here.
   const { bottom: bottomSafeArea } = useSafeAreaInsets()
   const bottomScrollPadding = computeReaderBottomScrollPadding(bottomSafeArea, Platform.OS)
+  const lyricsBottomChromeInset = readerLyricsBottomChromeInset(bottomSafeArea, Platform.OS)
 
   const versionDirections = useVersionDirections(context.fetchBibleContent, appliedVersionId)
+  // Same rule as the Reader's text, so tapping Play never flips the passage's direction.
+  const lyricsRtl = resolveRtl(versionDirections.get(appliedVersionId), lyricsVerses?.rtl ?? false)
 
   const BibleReaderNative = getImpl('BibleReaderNative')
   const FootnoteContent = getImpl('FootnoteContent')
 
   return (
     <>
-      <View style={{ flex: 1 }}>
+      <View style={[lyrics.showsLyrics ? styles.lyricsHost : styles.readerHost]}>
         <ThemeContext.Provider value={resolvedTheme}>
-          {showNativeToolbar ? (
+          {/* Lyrics covers the toolbar; unmounted, its shadow can't bleed past Lyrics' top edge or VoiceOver reach it. */}
+          {showNativeToolbar && !lyrics.showsLyrics ? (
             <BibleReaderToolbar
               bookLabel={bookLabel}
               isBookTitleLoading={isBookTitleLoading}
@@ -1269,9 +1308,15 @@ export function BibleReader({
               onSignOutPress={() => {
                 void guardedSignOut?.()
               }}
+              onOpenAudio={lyrics.available ? () => lyrics.openLyrics() : undefined}
             />
           ) : null}
-          <View style={{ flex: 1 }}>
+          <View
+            style={lyrics.showsLyrics ? styles.lyricsNativeHost : styles.readerNativeHost}
+            // Lyrics covers the body but leaves it mounted; keep screen readers off it.
+            accessibilityElementsHidden={lyrics.showsLyrics}
+            importantForAccessibility={lyrics.showsLyrics ? 'no-hide-descendants' : 'auto'}
+          >
             <BibleReaderNative
               fetchBibleContent={context.fetchBibleContent}
               permittedVersionIds={context.permittedVersionIds}
@@ -1300,8 +1345,45 @@ export function BibleReader({
               bottomScrollPadding={bottomScrollPadding}
               hasNote={hasNote}
               onNoteIndicatorPress={handleNoteIndicatorPress}
+              onChapterVerses={onChapterVerses}
             />
           </View>
+          {lyrics.showsLyrics && (
+            <ReaderLyricsLiveView
+              title={`${bookLabel} ${chapterLabel}`.trim()}
+              versionLabel={versionLabel}
+              blocks={lyricsVerses?.blocks ?? null}
+              rtl={lyricsRtl}
+              book={appliedBook}
+              chapter={appliedChapter}
+              fontSize={fontSize}
+              fontFamily={fontFamily}
+              lineSpacing={lineSpacing}
+              foregroundColor={foregroundColor}
+              live={lyrics.live}
+              showsDrawer={lyrics.showsDrawer}
+              changingChapter={lyrics.changingChapter}
+              rate={lyrics.rate}
+              sleepMinutes={lyrics.sleepMinutes}
+              recording={lyrics.recording}
+              recordings={lyrics.recordings}
+              narratorsPending={lyrics.narratorsPending}
+              canPreviousChapter={lyrics.canPreviousChapter}
+              canNextChapter={lyrics.canNextChapter}
+              onBack={() => lyrics.dismiss()}
+              onToggleDrawer={() => lyrics.toggleDrawer()}
+              onTogglePlay={() => lyrics.togglePlay()}
+              onPreviousVerse={() => lyrics.previousVerse()}
+              onNextVerse={() => lyrics.nextVerse()}
+              onPreviousChapter={() => lyrics.previousChapter()}
+              onNextChapter={() => lyrics.nextChapter()}
+              onSeek={(seconds) => lyrics.seek(seconds)}
+              onRate={(rate) => lyrics.setRate(rate)}
+              onSleep={(minutes) => lyrics.setSleep(minutes)}
+              onSelectNarrator={(id) => lyrics.selectNarrator(id)}
+              bottomChromeInset={lyricsBottomChromeInset}
+            />
+          )}
         </ThemeContext.Provider>
       </View>
       {showSettingsSheet && (
@@ -1464,3 +1546,10 @@ export function BibleReader({
     </>
   )
 }
+
+const styles = StyleSheet.create({
+  readerHost: { flex: 1 },
+  lyricsHost: { flex: 1, overflow: 'visible' },
+  readerNativeHost: { flex: 1 },
+  lyricsNativeHost: { flex: 1, overflow: 'hidden' },
+})

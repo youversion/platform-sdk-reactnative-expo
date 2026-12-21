@@ -41,4 +41,9 @@ export { YouVersionAuthButton } from './youversion-auth-button'
 export type { YouVersionAuthButtonProps } from './youversion-auth-button'
 export { YouVersionProvider } from './youversion-provider'
 export type { YouVersionProviderProps, YouVersionTheme } from './youversion-provider'
+export {
+  useChapterNotes,
+  type UseChapterNotesOptions,
+  type UseChapterNotesResult,
+} from './hooks/use-chapter-notes'
 export { useSignOutGuard } from './use-sign-out-guard'

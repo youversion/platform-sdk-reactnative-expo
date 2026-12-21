@@ -159,9 +159,10 @@ export function BibleNoteComposer({
   })
   const listBusy = deletingId !== null || saving
   const [swipedId, setSwipedId] = useState<string | null>(null)
-  if (!showInlineSaved && swipedId !== null) {
+  if (!showInlineSaved && view !== 'savedNotes' && swipedId !== null) {
     setSwipedId(null)
   }
+  // The swiped card leaves toward the side it was swiped to.
   const cardExit = (I18nManager.isRTL ? SlideOutRight : SlideOutLeft).duration(LIST_MOTION_MS)
   const listLayout = LinearTransition.duration(LIST_MOTION_MS)
   const now = Date.now()
