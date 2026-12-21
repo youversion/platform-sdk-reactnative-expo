@@ -61,13 +61,16 @@ export function createSearchApi(config: CreateSearchApiConfig): SearchApi {
       return catchAsResult(() => client.searchImages(query, bibleId, options))
     },
     videos({ query, organizationIds, acceptLanguage, pageSize, pageToken }) {
-      return catchAsResult(() =>
-        client.searchVideos(query, {
-          organizationIds,
-          acceptLanguage,
-          pageSize,
-          pageToken,
-        }),
+      // The service uses 424 to say try again later. The query is still valid.
+      return catchAsResult(
+        () =>
+          client.searchVideos(query, {
+            organizationIds,
+            acceptLanguage,
+            pageSize,
+            pageToken,
+          }),
+        424,
       )
     },
     topics({ query, languageRanges }) {
@@ -78,15 +81,21 @@ export function createSearchApi(config: CreateSearchApiConfig): SearchApi {
 
 export async function catchAsResult<Value>(
   run: () => Promise<Value>,
+  retryableClientStatus?: number,
 ): Promise<SearchApiResult<Value>> {
   try {
     return ok(await run())
   } catch (caught) {
-    return err(toSearchApiError(caught instanceof Error ? caught : new Error(String(caught))))
+    return err(
+      toSearchApiError(
+        caught instanceof Error ? caught : new Error(String(caught)),
+        retryableClientStatus,
+      ),
+    )
   }
 }
 
-function toSearchApiError(caught: Error): SearchApiError {
+function toSearchApiError(caught: Error, retryableClientStatus?: number): SearchApiError {
   const status = getHttpStatus(caught)
   const message = toMessage(caught)
 
@@ -98,7 +107,7 @@ function toSearchApiError(caught: Error): SearchApiError {
     return { kind: 'not-found', status, message }
   }
 
-  if (isClientError(status)) {
+  if (isClientError(status, retryableClientStatus)) {
     return { kind: 'invalid-parameter', status, message }
   }
 
@@ -113,14 +122,17 @@ function toSearchApiError(caught: Error): SearchApiError {
   return { kind: 'transient', status, message }
 }
 
-function isClientError(status: number | undefined): status is number {
+function isClientError(
+  status: number | undefined,
+  retryableClientStatus?: number,
+): status is number {
   if (status === undefined) {
     return false
   }
   if (status === 401 || status === 403 || status === 404) {
     return false
   }
-  if (status === 408 || status === 429) {
+  if (status === 408 || status === 429 || status === retryableClientStatus) {
     return false
   }
   return status >= 400 && status < 500

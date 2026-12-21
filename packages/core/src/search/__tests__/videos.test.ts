@@ -143,10 +143,29 @@ describe('createSearchApi videos', () => {
     expect(missingKey.ok).toBe(false)
     if (!missingKey.ok) expect(missingKey.error).toMatchObject({ kind: 'auth', status: 401 })
     expect(new Headers(lastCall().init.headers).get('X-YVP-App-Key')).toBe('')
+  })
 
+  it('maps HTTP 424 to transient and keeps the status and message', async () => {
     mockFetch.mockResolvedValueOnce(new Response('', { status: 424 }))
-    const failed = await api().videos({ query: 'unavailable' })
-    expect(failed.ok).toBe(false)
-    if (!failed.ok) expect(failed.error).toMatchObject({ kind: 'invalid-parameter', status: 424 })
+    const failed = await api().videos({ query: 'hope' })
+    expect(failed).toEqual({
+      ok: false,
+      error: {
+        kind: 'transient',
+        status: 424,
+        message: 'HTTP error! status: 424',
+      },
+    })
+
+    mockFetch.mockResolvedValueOnce(new Response('', { status: 400 }))
+    const rejected = await api().videos({ query: 'hope' })
+    expect(rejected).toEqual({
+      ok: false,
+      error: {
+        kind: 'invalid-parameter',
+        status: 400,
+        message: 'HTTP error! status: 400',
+      },
+    })
   })
 })

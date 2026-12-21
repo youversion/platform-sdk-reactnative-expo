@@ -186,7 +186,7 @@ Drive a consent prompt from `isConfirming`, and route **every** dismissal path â
 
 ### Search
 
-`useSearch()` returns suggested queries, trending queries, verse search, topic search, and paged image search for the current provider. Call it under `YouVersionProvider`. Each call returns `{ ok: true, value }` or `{ ok: false, error }`. `error.kind` is `auth` for HTTP 401 and 403, `not-found` for 404, and `invalid-parameter` for any other 4xx except 408 and 429. A server `invalid-parameter` includes `status`. The same kind with no `status` is input the SDK rejects before the request, such as an empty query or a bad language tag. `transient` is 408, 429, any 5xx, a malformed body, or a transport failure. A verse hit's `id` is a passage id. `biblePassageAnchorFromPassageId(passageId, versionId)` parses that id into `{ versionId, bookId, chapter, verse? }` and returns `null` when the string is not a chapter, a verse, or a verse range. A range keeps the start verse. `createSearchApi` is not a package export.
+`useSearch()` returns suggested queries, trending queries, verse search, topic search, and paged image search for the current provider. Call it under `YouVersionProvider`. Each call returns `{ ok: true, value }` or `{ ok: false, error }`. `error.kind` is `auth` for HTTP 401 and 403, `not-found` for 404, and `invalid-parameter` for any other 4xx except 408 and 429. A server `invalid-parameter` includes `status`. The same kind with no `status` is input the SDK rejects before the request, such as an empty query or a bad language tag. `transient` is 408, 429, any 5xx, a malformed body, or a transport failure. Video search also treats HTTP 424 as `transient` and keeps the status and message. A verse hit's `id` is a passage id. `biblePassageAnchorFromPassageId(passageId, versionId)` parses that id into `{ versionId, bookId, chapter, verse? }` and returns `null` when the string is not a chapter, a verse, or a verse range. A range keeps the start verse. `createSearchApi` is not a package export.
 
 ```tsx
 import {
@@ -296,7 +296,7 @@ function usePassageImages(passageId: string) {
 
 `playlists.list(organizationId, options?)` requests `GET /v1/organizations/{organizationId}/playlists`. `organizationId` is a UUID. Options are `fields`, `pageSize` (1 to 99, or `'*'`), `pageToken`, and `acceptLanguage`. `pageSize: '*'` needs one to three `fields`, otherwise it returns `invalid-parameter` with no `status` and does not call the network. Pass `pageToken` from the previous page's `next_page_token`. A `null` token ends pagination. `playlists.get(organizationId, playlistId, options?)` reads one full playlist. Playlists default to English when `acceptLanguage` is left out.
 
-`search.videos({ query, organizationIds?, acceptLanguage?, pageSize?, pageToken? })` requests `GET /v1/search-videos`. The result is `{ videos, didYouMean, searchInsteadFor, userIntent?, nextPageToken }`. An empty `organizationIds` list is the same as leaving it out. Paginate the same way as `search.images`.
+`search.videos({ query, organizationIds?, acceptLanguage?, pageSize?, pageToken? })` requests `GET /v1/search-videos`. The result is `{ videos, didYouMean, searchInsteadFor, userIntent?, nextPageToken }`. An empty `organizationIds` list is the same as leaving it out. Paginate the same way as `search.images`. HTTP 424 from this call is `transient` and keeps the status and message. Other statuses follow the search rules above.
 
 ```tsx
 import { usePlaylists, useVideos } from '@youversion/platform-react-native-expo-core'
