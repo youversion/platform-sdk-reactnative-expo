@@ -15,7 +15,7 @@ tags: [expo-dom, react-native, native-sheet, webview, provider]
 
 # Expo DOM Native Provider And Sheet Pattern
 
-> **Status.** Chrome, `BibleReader`, `BibleTextView`, footnotes, `BibleCard`, and `VerseOfTheDay` are native text. This note still applies wherever Expo DOM WebViews remain in the SDK.
+> **Status.** Chrome, `BibleReader`, `BibleTextView`, footnotes, `BibleCard`, and `VerseOfTheDay` are native text. `packages/ui/src/dom/` is deleted (YPE-7105). This note is historical guidance if YPE-6583 reintroduces Expo DOM WebViews.
 
 ## Context
 
@@ -39,13 +39,13 @@ Use a native provider for native concerns, then pass only serializable props int
 </GestureHandlerRootView>
 ```
 
-`YouVersionProvider` owns native context for `appKey` and resolved theme, and it wraps the internal `NativeSheetProvider`. `BibleCard` and `VerseOfTheDay` read that context and pass `appKey` plus theme into the DOM text view. `BibleReader` and `BibleTextView` draw native text and do not.
+`YouVersionProvider` owns native context for `appKey` and resolved theme, and it wraps the internal `NativeSheetProvider`. `BibleCard`, `VerseOfTheDay`, `BibleReader`, and `BibleTextView` draw native text.
 
-DOM wrappers still need their own web provider because each DOM component runs in a separate WebView JavaScript context:
+When a DOM wrapper existed, it needed its own web provider because each DOM component ran in a separate WebView JavaScript context:
 
 ```tsx
 <YouVersionProvider appKey={appKey} theme={theme}>
-  {/* Web SDK scripture, inside dom/bible-text-view.tsx */}
+  {/* Web SDK scripture inside a since-deleted 'use dom' module */}
 </YouVersionProvider>
 ```
 
@@ -138,4 +138,3 @@ const suppressInactive = Platform.OS === 'android' && !isActive
 - `packages/ui/src/native/native-sheet.tsx`
 - `packages/ui/src/native/bible-reader.tsx`
 - `packages/ui/src/native/bible-text-view.tsx`
-- `packages/ui/src/dom/*`
