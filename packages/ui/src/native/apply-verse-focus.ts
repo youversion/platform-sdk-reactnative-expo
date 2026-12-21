@@ -1,4 +1,4 @@
-import type { BibleReaderVerseFocus } from '../native/bible-reader-navigation'
+import type { BibleReaderVerseFocus } from './bible-reader-navigation'
 
 export type VerseFocusCaller = {
   focusReference: (

@@ -34,7 +34,7 @@ DS-1 through DS-7 built the layer: tokens (YPE-5264), `useTokens` (YPE-5265), br
 
 **`getTokens` and `useTokens` are public. The primitives are not.** A consumer styling their own chrome to sit next to ours needs the values, so both are on the package namespace. `Text`, `Button`, and the rest export only from the `components/ui/` barrel; `src/__tests__/exports.test.ts` pins the whole namespace, so an accidental re-export from `src/index.ts` reds the suite instead of silently becoming API.
 
-**`createVariants` is a CVA-shaped resolver over `StyleSheet`, imported from `lib/variants` directly.** A factory takes tokens and returns `{ base, variants, defaultVariants }`; the resolver returns a style array, with a later group overriding a key an earlier group set. The import path is load-bearing: the `lib` barrel re-exports `dom-apply`, which imports `@youversion/platform-react-ui`, so importing `createVariants` through the barrel drags the Web SDK into the native bundle.
+**`createVariants` is a CVA-shaped resolver over `StyleSheet`, imported from `lib/variants` directly.** A factory takes tokens and returns `{ base, variants, defaultVariants }`; the resolver returns a style array, with a later group overriding a key an earlier group set.
 
 **Primitives are compounds that publish foreground through context.** `Object.assign(Root, { Slot })`, with a `useXContext()` that throws when a slot renders outside its root. This exists because RN inherits nothing: the root is the only place that knows which variant is active, so it resolves foreground and icon size once and publishes them, and `Button.Text` and `Button.Icon` read them instead of re-deriving the variant. `Button` is the reference implementation.
 

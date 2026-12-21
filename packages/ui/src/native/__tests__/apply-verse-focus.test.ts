@@ -1,8 +1,5 @@
-/**
- * Layer 1. The WebView applies this inside a `'use dom'` file that native
- * tests do not mount.
- */
-import type { BibleReaderVerseFocus } from '../../native/bible-reader-navigation'
+/** Layer 1. Native reader applies verse focus without a WebView. */
+import type { BibleReaderVerseFocus } from '../bible-reader-navigation'
 import {
   applyMountedVerseFocus,
   handledSeqForStream,
