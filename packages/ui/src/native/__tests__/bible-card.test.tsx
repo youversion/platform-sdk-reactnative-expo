@@ -82,7 +82,7 @@ async function pressFootnote(): Promise<void> {
 }
 
 // Every NativeSheet render, so a close test can see a frame where the old note was still open.
-const footnoteSheetOpens: boolean[] = []
+const isFootnoteSheetOpen: boolean[] = []
 
 function MockFootnoteContent(props: {
   data: FootnoteData
@@ -109,7 +109,7 @@ describe('BibleCard', () => {
   beforeEach(async () => {
     fetchStub = installBibleContentFetch()
     stubDeviceLocale('xx-XX', 'xx')
-    footnoteSheetOpens.length = 0
+    isFootnoteSheetOpen.length = 0
     setImpl('FootnoteContent', MockFootnoteContent)
     setImpl('BibleVersionPickerSheet', () => <View testID="mock-version-picker-sheet-stub" />)
     setImpl(
@@ -125,7 +125,7 @@ describe('BibleCard', () => {
         onClose: () => void
         children: ReactNode
       }) => {
-        footnoteSheetOpens.push(isOpen)
+        isFootnoteSheetOpen.push(isOpen)
         return isOpen ? (
           <View testID="footnote-sheet">
             <Text testID="footnote-sheet-open-key">{String(openKey ?? '')}</Text>
@@ -709,11 +709,11 @@ describe('BibleCard', () => {
     await pressFootnote()
     expect(screen.getByTestId('footnote-sheet')).toBeTruthy()
 
-    footnoteSheetOpens.length = 0
+    isFootnoteSheetOpen.length = 0
     rerender(<BibleCard reference="JHN.1.1" versionId={111} onVersionChange={onVersionChange} />)
 
     expect(screen.queryByTestId('footnote-sheet')).toBeNull()
-    expect(footnoteSheetOpens).not.toContain(true)
+    expect(isFootnoteSheetOpen).not.toContain(true)
   })
 
   it('closes the footnote sheet when the reference changes and does not reopen it', async () => {
@@ -723,13 +723,13 @@ describe('BibleCard', () => {
 
     await pressFootnote()
     expect(screen.getByTestId('mock-footnote-verse').children).toContain('1')
-    footnoteSheetOpens.length = 0
+    isFootnoteSheetOpen.length = 0
 
     view.rerender(<BibleCard reference="JHN.3.16" versionId={3034} />)
 
     expect(screen.queryByTestId('footnote-sheet')).toBeNull()
     expect(screen.queryByTestId('mock-footnote-verse')).toBeNull()
-    expect(footnoteSheetOpens).not.toContain(true)
+    expect(isFootnoteSheetOpen).not.toContain(true)
 
     view.rerender(<BibleCard reference="JHN.1.1" versionId={3034} />)
     expect(screen.queryByTestId('footnote-sheet')).toBeNull()
@@ -779,11 +779,11 @@ describe('BibleCard', () => {
     await pressFootnote()
     expect(screenResult.getByTestId('footnote-sheet')).toBeTruthy()
 
-    footnoteSheetOpens.length = 0
+    isFootnoteSheetOpen.length = 0
     screenResult.rerender(<FilterApp excludedVersionIds={[3034]} />)
 
     expect(screenResult.queryByTestId('footnote-sheet')).toBeNull()
-    expect(footnoteSheetOpens).not.toContain(true)
+    expect(isFootnoteSheetOpen).not.toContain(true)
     expect(screenResult.getByText(en.passageUnavailable)).toBeTruthy()
   })
 
@@ -805,11 +805,11 @@ describe('BibleCard', () => {
     await pressFootnote()
     expect(screenResult.getByTestId('footnote-sheet')).toBeTruthy()
 
-    footnoteSheetOpens.length = 0
+    isFootnoteSheetOpen.length = 0
     screenResult.rerender(<FilterApp permittedLanguageTags={[]} />)
 
     expect(screenResult.queryByTestId('footnote-sheet')).toBeNull()
-    expect(footnoteSheetOpens).not.toContain(true)
+    expect(isFootnoteSheetOpen).not.toContain(true)
     await waitFor(() => {
       expect(screenResult.getByText(en.passageUnavailable)).toBeTruthy()
     })
