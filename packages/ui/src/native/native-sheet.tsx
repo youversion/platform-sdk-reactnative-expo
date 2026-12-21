@@ -255,16 +255,13 @@ function SheetHost({
   }, [windowWidth])
 
   const surfaceColor = backgroundColor ?? (theme ? SHEET_SURFACE[theme] : undefined)
-  // The shadow is keyed off `theme`, not `surfaceColor`. An explicit
-  // `backgroundColor` on an unthemed sheet gets no shadow instead of a guessed
-  // one. The shadow rides on `backgroundStyle` because Gorhom's default
-  // background is a bare View that spreads it, with nothing between that View
-  // and the window to clip it.
+  // A closed iOS host stays mounted just below the viewport for pre-warming.
+  // Its upward shadow would still reach into the window.
   const backgroundStyle = useMemo<StyleProp<ViewStyle>>(() => {
     if (!surfaceColor) return undefined
-    if (!theme) return { backgroundColor: surfaceColor }
+    if (!isActive || !theme) return { backgroundColor: surfaceColor }
     return { backgroundColor: surfaceColor, boxShadow: SHEET_TOP_SHADOW[theme] }
-  }, [surfaceColor, theme])
+  }, [isActive, surfaceColor, theme])
   const handleIndicatorStyle = useMemo<StyleProp<ViewStyle>>(
     () => (theme ? [styles.handle, { backgroundColor: SHEET_HANDLE[theme] }] : styles.handle),
     [theme],
