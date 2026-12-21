@@ -112,5 +112,22 @@
   "removeHighlightAriaLabel": "Quitar resaltado {{color}}",
   "notesAddedNoteOnPassage": "Agregaste una nota en {{passage}}",
   "showLess": "Menos",
-  "showMore": "Más"
+  "showMore": "Más",
+  "audio.previousVerse": "Versículo anterior",
+  "audio.nextVerse": "Versículo siguiente",
+  "audio.playbackSpeed": "Velocidad de reproducción",
+  "audio.progress": "Progreso de reproducción",
+  "audio.expandControls": "Expandir controles de audio",
+  "audio.collapseControls": "Contraer controles de audio",
+  "audio.dramatizedNarrator": "{{narrator}} (Dramatizado)",
+  "audio.verseIndicator": "Versículo {{verse}}",
+  "audio.versesIndicator": "Versículos {{verses}}",
+  "audio.sleepTimer": "Temporizador de apagado",
+  "audio.sleepTimerOff": "Apagado",
+  "audio.switchNarrator": "Cambiar narrador",
+  "audio.play": "Reproducir",
+  "audio.pause": "Pausar",
+  "notesCount": "Notas: {{count}}",
+  "notesDeletePermanentMessage": "Esta nota se eliminará de forma permanente.",
+  "notesEdit": "Editar"
 }
