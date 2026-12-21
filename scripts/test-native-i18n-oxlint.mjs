@@ -2,7 +2,7 @@
 /**
  * Regression tests for native i18n oxlint (i18next/no-literal-string jsx-attributes).
  *
- * Violation fixtures live under scripts/eslint-fixtures/native-i18n/.
+ * Violation fixtures live under scripts/lint-fixtures/native-i18n/.
  * The outside-native-scope fixture lives under packages/ui so product oxlint
  * inspects it. The scripts directory is ignored.
  */
@@ -53,7 +53,7 @@ test('native i18n oxlint uses jsx-only mode so included JSX attributes are check
   const report = runOxlint([
     '--config',
     'scripts/oxlint-native-i18n-test.config.ts',
-    'scripts/eslint-fixtures/native-i18n/violations.tsx',
+    'scripts/lint-fixtures/native-i18n/violations.tsx',
   ])
   const messages = i18nDiagnostics(report, 'violations.tsx')
   assert.ok(messages.length > 0, 'expected violations.tsx to report i18next/no-literal-string')
@@ -76,7 +76,7 @@ test('native i18n oxlint ignores __tests__ and *.test.tsx under native scope', (
   const report = runOxlint([
     '--config',
     'scripts/oxlint-native-i18n-test.config.ts',
-    'scripts/eslint-fixtures/native-i18n/simulated-native',
+    'scripts/lint-fixtures/native-i18n/simulated-native',
   ])
 
   assert.equal(

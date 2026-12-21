@@ -13,7 +13,7 @@ Consumer API: `README.md`.
 - **iOS development.** Run `pnpm dev:ios`; it isolates Metro by worktree and targets an available simulator. Diagnose with `pnpm doctor:ios`; recover with `pnpm dev:ios:clean`.
 - **Fonts.** Brand fonts are SDK-owned via the Fonts API inside `YouVersionProvider`. Children wait for bundled Inter; serif still loads in the background. There is no public ready API. Allow `api.youversion.com` and `cdn.youversion.com`. If those hosts are blocked, serif falls back to Source Serif 4. Same path as web [ADR 0004](https://github.com/youversion/platform-sdk-react/blob/main/docs/adr/0004-adopt-untitled-serif-via-fonts-api.md). After adding the `expo-font` peer, rebuild the dev client.
 - **Tests.** Layers 1 (pure) and 3 (native). Swap NativeSheet and sibling sheets through `component-impls`; steer hooks through `hookOverrides`. Do not `jest.mock` app modules. `jest.setup.js` may shim native runtimes that cannot load in Jest.
-- **Lint.** `pnpm lint` is type-aware oxlint (Expo DOM, native i18n, anti-slop). Do not suppress anti-slop rules. How to run: `CONTRIBUTING.md`.
+- **Lint.** `pnpm lint` is type-aware oxlint (Expo DOM, native i18n, anti-slop). Do not suppress anti-slop rules. Rule regression fixtures live under `scripts/lint-fixtures/`. How to run: `CONTRIBUTING.md`.
 
 ## Guardrails
 

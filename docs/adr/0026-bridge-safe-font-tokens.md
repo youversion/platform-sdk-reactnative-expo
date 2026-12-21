@@ -12,7 +12,7 @@ Web ERROR [Error: Top OS ($$EXPO_DOM_HOST_OS) is not defined. This is a bug in t
 
 `BibleCard` and `VerseOfTheDay` were unaffected, and the error did not reproduce on Android. The "Top OS" message is a **symptom**, not the cause.
 
-In dev, the generated DOM HTML sets the runtime globals synchronously before loading the bundle (see [`0008`](0008-sdk-owned-recovery-for-android-injection-race.md)):
+In dev, the generated DOM HTML sets the runtime globals synchronously before loading the bundle (see [`0025`](0025-sdk-owned-recovery-for-android-injection-race.md)):
 
 ```html
 <script>
