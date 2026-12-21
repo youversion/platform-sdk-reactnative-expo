@@ -6,6 +6,7 @@ import { defaultHookOverrides } from './default-hook-overrides'
 
 type YouVersionTestWrapper = ComponentType<{ children: ReactNode }> & {
   setTheme: (theme: YouVersionTheme) => void
+  setLocale: (locale: string | undefined) => void
 }
 
 /** RTL `wrapper` factory shared by native component tests that need `YouVersionProvider`. */
@@ -16,13 +17,14 @@ export function youVersionProviderWrapper(
   apiHost?: string,
 ): YouVersionTestWrapper {
   const themeHolder = { current: providerTheme }
+  const localeHolder = { current: locale }
 
   function YouVersionTestWrapper({ children }: { children: ReactNode }) {
     return (
       <YouVersionProvider
         appKey="test-key"
         theme={themeHolder.current}
-        locale={locale}
+        locale={localeHolder.current}
         apiHost={apiHost}
         hookOverrides={{ ...defaultHookOverrides, ...hookOverrides }}
       >
@@ -36,5 +38,9 @@ export function youVersionProviderWrapper(
     themeHolder.current = theme
   }
 
-  return Object.assign(YouVersionTestWrapper, { setTheme })
+  function setLocale(next: string | undefined) {
+    localeHolder.current = next
+  }
+
+  return Object.assign(YouVersionTestWrapper, { setTheme, setLocale })
 }
