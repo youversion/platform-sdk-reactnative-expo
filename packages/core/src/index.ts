@@ -111,7 +111,9 @@ export type {
 export type {
   ContentLibraryVideo,
   GetVideoOptions,
+  GetVideosOptions,
   UseVideosResult,
+  VideoCollection,
   VideoPlaybackSource,
   VideoThumbnail,
   VideoThumbnailSize,

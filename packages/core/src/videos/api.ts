@@ -3,6 +3,8 @@ import {
   getHttpStatus,
   type ContentLibraryVideo,
   type GetVideoOptions,
+  type GetVideosOptions,
+  type VideoCollection,
 } from '@youversion/platform-core'
 
 import { createApiClient } from '../api-client'
@@ -20,25 +22,25 @@ export type CreateVideosApiConfig = {
 }
 
 export type VideosApi = {
-  get: (
-    videoId: string,
-    options?: GetVideoOptions,
-  ) => Promise<VideosApiResult<ContentLibraryVideo>>
+  /** One page. Reuse the filters and language with each next_page_token until null. */
+  list: (options?: GetVideosOptions) => Promise<VideosApiResult<VideoCollection>>
+  get: (videoId: string, options?: GetVideoOptions) => Promise<VideosApiResult<ContentLibraryVideo>>
 }
 
 export function createVideosApi(config: CreateVideosApiConfig): VideosApi {
   const client = new VideosClient(createApiClient(config))
 
   return {
+    list(options) {
+      return catchAsResult(() => client.getVideos(options))
+    },
     get(videoId, options) {
       return catchAsResult(() => client.getVideo(videoId, options))
     },
   }
 }
 
-async function catchAsResult<Value>(
-  run: () => Promise<Value>,
-): Promise<VideosApiResult<Value>> {
+async function catchAsResult<Value>(run: () => Promise<Value>): Promise<VideosApiResult<Value>> {
   try {
     return ok(await run())
   } catch (caught) {

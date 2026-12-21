@@ -290,7 +290,11 @@ function usePassageImages(passageId: string) {
 
 ### Videos and playlists
 
-`useVideos()` returns `{ get }`, and `usePlaylists()` returns `{ list, get }`, for the current provider. Call them under `YouVersionProvider`. Each call returns `{ ok: true, value }` or `{ ok: false, error }`. Error kinds match Images. Call again to retry.
+`useVideos()` and `usePlaylists()` each return `{ list, get }` for the current provider. Call them under `YouVersionProvider`. Each call returns `{ ok: true, value }` or `{ ok: false, error }`. Error kinds match Images. Call again to retry.
+
+`videos.list()` returns one page of licensed videos without a search term or publisher. Pass `GetVideosOptions` to combine `organizationIds`, `playlistIds`, `languageRanges`, and `runtimeRanges` (seconds, such as `['0-300', '900-']`). `acceptLanguage` defaults to English. `pageSize` accepts 1 to 99.
+
+Read full videos from `value.data`. Keep the same filters and language on each call to `videos.list({ ...options, pageToken: value.next_page_token })` until `next_page_token` is `null`. Empty or short pages can have another token, so ignore `total_size` when deciding whether to continue. A 204 returns an empty final page. When filters or language change, discard earlier pages and omit `pageToken` to start over.
 
 `videos.get(id, options?)` requests `GET /v1/videos/{id}`. `id` is an opaque string, such as an id from a search hit. Do not build or decode it. The video has `title`, `description`, `references`, `passage_id`, `passage_ids`, `organization_id`, a thumbnail, playback and preview sources, and `share_url`. `options.thumbnailSize` is `thumb`, `card`, or `full`. `options.acceptLanguage` sets the language. Leave it out to send no language preference, so the service default applies.
 
@@ -407,8 +411,7 @@ function useChapterNotes(versionId: number, passageId: string) {
       })
     } catch (error) {
       // HTTP failures carry a numeric `status` (e.g. 404 on get after delete).
-      const status =
-        error instanceof Error && 'status' in error ? error.status : undefined
+      const status = error instanceof Error && 'status' in error ? error.status : undefined
       if (status === 401 || status === 403) {
         // Prompt for sign-in or re-authorize with note scopes, then retry.
       }

@@ -1,5 +1,3 @@
-// YPE-6577: this hook stays. Call `get` again to retry. Errors use the same kinds as `useImages`.
-
 import { useMemo } from 'react'
 
 import { useYouVersion } from '../use-youversion'
