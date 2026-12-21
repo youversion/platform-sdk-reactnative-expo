@@ -21,7 +21,7 @@
  * unexported highlights path. Revisit when `useHighlights` is exported from the
  * package index and the install becomes app-wide. See YPE-4192.
  *
- * Idempotent and self-installing on import — mirrors ui/lib/dom-local-storage.ts.
+ * Idempotent and self-installing on import.
  * Import (and/or call) this before any platform-core client runs; api.ts does both.
  *
  * Long-term fix is upstream: platform-core should accept an injectable request_id

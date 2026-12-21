@@ -111,9 +111,9 @@ export class BibleReaderNavigation {
   #pendingVersion = 0
   #focusSeq = 0
   #verseFocus: BibleReaderVerseFocus = idleVerseFocus
-  // Highest seq a DOM instance has reported. It stays on this object so a
-  // Reader remount does not replay it, and it stays 0 until that report so a
-  // focus that arrives while the WebView is loading still runs.
+  // Highest seq the reader has reported. It stays on this object so a
+  // remount does not replay it, and it stays 0 until that report so a
+  // focus that arrives before the chapter is ready still runs.
   #appliedFocusSeq = 0
   #focusStream = nextFocusStream++
   #listeners = new Set<() => void>()
