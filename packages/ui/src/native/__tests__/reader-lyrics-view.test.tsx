@@ -10,7 +10,7 @@ import { UNTITLED_SERIF_FONT } from '../../lib/reader-fonts'
 import { getTokens } from '../../theme'
 import { READER_LINE_SPACING } from '../../stores/types/reader-line-spacing'
 import {
-  TransportPauseIcon as PauseIcon,
+  TransportNowPlayingIcon as NowPlayingIcon,
   TransportPlayIcon as PlayIcon,
 } from '../icons/transport-icons'
 import type { ReaderRecording } from '../reader-audio-load'
@@ -119,11 +119,11 @@ describe('ReaderLyricsView — narrator row while alternates load', () => {
 })
 
 describe('ReaderLyricsView — collapsed control', () => {
-  it('shows Pause while playing', () => {
+  it('shows the now-playing bars while playing', () => {
     show({ showsDrawer: false, isPlaying: true })
     const control = screen.getByTestId('readerAudioCollapsedPlayPause')
     expect(control.props.accessibilityLabel).toBe('Pause')
-    expect(control.findAllByType(PauseIcon)).toHaveLength(1)
+    expect(control.findAllByType(NowPlayingIcon)).toHaveLength(1)
     expect(control.findAllByType(PlayIcon)).toHaveLength(0)
   })
 
@@ -141,7 +141,7 @@ describe('ReaderLyricsView — collapsed control', () => {
     const control = screen.getByTestId('readerAudioCollapsedPlayPause')
     expect(control.props.accessibilityLabel).toBe('Play')
     expect(control.findAllByType(PlayIcon)).toHaveLength(1)
-    expect(control.findAllByType(PauseIcon)).toHaveLength(0)
+    expect(control.findAllByType(NowPlayingIcon)).toHaveLength(0)
   })
 })
 

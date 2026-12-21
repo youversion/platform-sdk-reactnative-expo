@@ -23,6 +23,7 @@ import { useSdkTranslation } from '../i18n/use-sdk-translation'
 import type { FontFamily } from '../lib/reader-fonts'
 import { sleepTimerLabel } from '../lib/sleep-timer-label'
 import { minTouchTarget, touchSlop } from '../lib/touch-target'
+import { BIBLE_CARD_AUDIO_PROGRESS_COLOR } from '../theme/bible-card-audio'
 import {
   READER_LYRICS_DRAWER_RADIUS,
   READER_LYRICS_DRAWER_SHADOW,
@@ -35,7 +36,12 @@ import type { TimedVerse } from './bible-audio-clip'
 import { CheckIcon } from './icons/check-icon'
 import { ChevronLeftIcon } from './icons/chevron-left-icon'
 import { ChevronRightIcon } from './icons/chevron-right-icon'
-import { TransportPauseIcon, TransportPlayIcon, TransportSkipIcon } from './icons/transport-icons'
+import {
+  TransportNowPlayingIcon,
+  TransportPauseIcon,
+  TransportPlayIcon,
+  TransportSkipIcon,
+} from './icons/transport-icons'
 import type { ReaderRecording } from './reader-audio-load'
 import { PLAYBACK_RATES, SLEEP_MINUTES } from './reader-lyrics-controller'
 import { ReaderLyricsPassage } from './reader-lyrics-passage'
@@ -395,9 +401,9 @@ function CompactDrawer(
             style={[styles.compactPlayingHit, props.changingChapter && styles.disabled]}
           >
             {isPlaying ? (
-              <TransportPauseIcon color={tokens.foreground} size={20} />
+              <TransportNowPlayingIcon color={BIBLE_CARD_AUDIO_PROGRESS_COLOR} />
             ) : (
-              <TransportPlayIcon color={tokens.foreground} size={20} />
+              <TransportPlayIcon color={BIBLE_CARD_AUDIO_PROGRESS_COLOR} size={20} />
             )}
           </Pressable>
         ) : null}
