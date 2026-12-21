@@ -1,5 +1,5 @@
 import type { Note } from '@youversion/platform-react-native-expo-core'
-import { fireEvent, render, screen } from '@testing-library/react-native'
+import { act, render, screen } from '@testing-library/react-native'
 import type { ReactNode } from 'react'
 import { View } from 'react-native'
 
@@ -105,8 +105,11 @@ describe('BibleNoteComposer saved list', () => {
     const view = renderComposer()
     expect(keepOpenFlags()).toEqual([true, true])
 
-    fireEvent(screen.getByTestId('bible-note-saved-list'), 'scrollBeginDrag')
-    expect(keepOpenFlags()).toEqual([false, false])
+    const firstRow = screen.UNSAFE_getAllByType(SwipeToDelete)[0]
+    act(() => {
+      firstRow?.props.onSwipeStart?.()
+    })
+    expect(keepOpenFlags()).toEqual([true, false])
 
     view.rerender(<BibleNoteComposer {...composerProps({ draft: { ...idleDraft, text: 'Typing' } })} />)
     expect(screen.queryByTestId('bible-note-saved')).toBeNull()
