@@ -42,6 +42,17 @@ describe('useVideos', () => {
     )
   })
 
+  it('browses the provider catalog without a publisher or query', async () => {
+    mockFetch.mockResolvedValue(new Response(null, { status: 204 }))
+    const { result } = renderHook(() => useVideos(), { wrapper: Wrapper })
+
+    expect(await result.current.list()).toEqual({
+      ok: true,
+      value: { data: [], next_page_token: null, total_size: 0 },
+    })
+    expect(String(mockFetch.mock.calls[0]?.[0])).toBe('https://api.example.com/v1/videos')
+  })
+
   it('reads provider config and gets a video', async () => {
     mockFetch.mockResolvedValue(
       new Response(
@@ -63,13 +74,12 @@ describe('useVideos', () => {
       ok: true,
       value: { id: 'clip-1', playback_sources: [], playback_preview_sources: [] },
     })
-    expect(String(mockFetch.mock.calls[0]?.[0])).toBe(
-      'https://api.example.com/v1/videos/clip-1',
-    )
+    expect(String(mockFetch.mock.calls[0]?.[0])).toBe('https://api.example.com/v1/videos/clip-1')
   })
 
   it('returns the hookOverrides stub instead of calling fetch', async () => {
     const stub: UseVideosResult = {
+      list: jest.fn(),
       get: jest.fn(async () => ({
         ok: true as const,
         value: { id: 'stub', playback_sources: [], playback_preview_sources: [] },

@@ -55,6 +55,81 @@ const videoBody = {
 }
 
 describe('createVideosApi', () => {
+  const organizationId = '550e8400-e29b-41d4-a716-446655440000'
+
+  it.each([
+    [{ organizationIds: [organizationId] }, 'organization_ids[]', organizationId],
+    [{ playlistIds: [3669] }, 'playlist_ids[]', '3669'],
+    [{ languageRanges: ['es'] }, 'language_ranges[]', 'es'],
+    [{ runtimeRanges: ['900-'] }, 'runtime_ranges[]', '900-'],
+  ] as const)('lists with only %j', async (options, key, value) => {
+    mockFetch.mockResolvedValue(new Response(null, { status: 204 }))
+
+    expect((await api().list(options)).ok).toBe(true)
+    expect([...lastRequest().url.searchParams]).toEqual([[key, value]])
+  })
+
+  it('accepts continuation after empty and short pages and starts new filters without a cursor', async () => {
+    const videos = api()
+    const options = {
+      organizationIds: [organizationId],
+      playlistIds: [17, 29],
+      languageRanges: ['es', 'en'],
+      runtimeRanges: ['0-300', '900-'],
+      acceptLanguage: 'es, en;q=0.5',
+      pageSize: 10,
+    }
+    mockFetch
+      .mockResolvedValueOnce(jsonResponse({ data: [], next_page_token: 'a+b', total_size: 0 }))
+      .mockResolvedValueOnce(
+        jsonResponse({ data: [videoBody], next_page_token: 'b', total_size: 1 }),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+
+    const first = await videos.list(options)
+    if (!first.ok) throw first.error
+    expect(first.value.next_page_token).toBe('a+b')
+    const second = await videos.list({ ...options, pageToken: first.value.next_page_token })
+    if (!second.ok) throw second.error
+    expect(second.value.data).toMatchObject([{ id: 'video/id', title: 'La historia' }])
+    expect(second.value.next_page_token).toBe('b')
+    const last = await videos.list({ ...options, pageToken: second.value.next_page_token })
+    expect(last).toEqual({ ok: true, value: { data: [], next_page_token: null, total_size: 0 } })
+
+    expect(mockFetch).toHaveBeenCalledTimes(3)
+    for (const [index, [url, init]] of mockFetch.mock.calls.entries()) {
+      const params = new URL(String(url)).searchParams
+      expect(params.getAll('organization_ids[]')).toEqual([organizationId])
+      expect(params.getAll('playlist_ids[]')).toEqual(['17', '29'])
+      expect(params.getAll('language_ranges[]')).toEqual(['es', 'en'])
+      expect(params.getAll('runtime_ranges[]')).toEqual(['0-300', '900-'])
+      expect(params.get('page_size')).toBe('10')
+      expect(params.get('page_token')).toBe([null, 'a+b', 'b'][index])
+      expect(new Headers(init?.headers).get('Accept-Language')).toBe('es, en;q=0.5')
+    }
+
+    await videos.list({ playlistIds: [42] })
+    expect([...lastRequest().url.searchParams]).toEqual([['playlist_ids[]', '42']])
+    expect(new Headers(lastRequest().init.headers).get('Accept-Language')).toBe('en')
+  })
+
+  it('returns Expo errors for invalid filters, denied access and transport failures', async () => {
+    const videos = api()
+    expect(await videos.list({ runtimeRanges: ['invalid'] })).toMatchObject({
+      ok: false,
+      error: { kind: 'invalid-parameter' },
+    })
+    expect(mockFetch).not.toHaveBeenCalled()
+    mockFetch.mockResolvedValueOnce(new Response(null, { status: 403 }))
+    expect(await videos.list()).toMatchObject({ ok: false, error: { kind: 'auth', status: 403 } })
+    mockFetch.mockRejectedValueOnce(new TypeError('Offline'))
+    expect(await videos.list()).toEqual({
+      ok: false,
+      error: { kind: 'transient', message: 'Offline' },
+    })
+  })
+
   it('gets a video by an opaque id and resolves the thumbnail without an app key', async () => {
     mockFetch.mockResolvedValue(jsonResponse(videoBody))
 
@@ -188,7 +263,8 @@ describe('createVideosApi', () => {
     expect(badSize.ok).toBe(false)
     if (!blank.ok) expect(blank.error.kind).toBe('invalid-parameter')
     if (!dot.ok) expect(dot.error.message).toContain('Video ID must not be a URL dot segment')
-    if (!surrogate.ok) expect(surrogate.error.message).toContain('Video ID must contain valid Unicode')
+    if (!surrogate.ok)
+      expect(surrogate.error.message).toContain('Video ID must contain valid Unicode')
     expect(mockFetch).not.toHaveBeenCalled()
   })
 })

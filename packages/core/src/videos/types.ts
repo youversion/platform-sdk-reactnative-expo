@@ -1,6 +1,8 @@
 import type {
   ContentLibraryVideo,
   GetVideoOptions,
+  GetVideosOptions,
+  VideoCollection,
   VideoPlaybackSource,
   VideoThumbnail,
   VideoThumbnailSize,
@@ -11,6 +13,8 @@ import type { Result } from '../result'
 export type {
   ContentLibraryVideo,
   GetVideoOptions,
+  GetVideosOptions,
+  VideoCollection,
   VideoPlaybackSource,
   VideoThumbnail,
   VideoThumbnailSize,

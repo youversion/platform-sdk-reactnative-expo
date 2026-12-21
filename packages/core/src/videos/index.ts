@@ -2,6 +2,8 @@ export { createVideosApi, type CreateVideosApiConfig, type VideosApi } from './a
 export type {
   ContentLibraryVideo,
   GetVideoOptions,
+  GetVideosOptions,
+  VideoCollection,
   VideoPlaybackSource,
   VideoThumbnail,
   VideoThumbnailSize,
