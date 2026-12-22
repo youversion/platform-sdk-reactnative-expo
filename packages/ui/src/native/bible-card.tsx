@@ -236,6 +236,7 @@ function BibleCardBody({
     permittedLanguageTags,
   })
   const FootnoteContent = getImpl('FootnoteContent')
+  const isFootnoteOpen = footnoteData !== null
   const tokens = useTokens()
   const title =
     metadata?.reference == null
@@ -315,7 +316,7 @@ function BibleCardBody({
       )}
       {showFootnoteSheet && (
         <NativeSheet
-          isOpen={!!footnoteData}
+          isOpen={isFootnoteOpen}
           openKey={footnoteOpenKey}
           onClose={onCloseFootnote}
           theme={resolvedTheme}
@@ -497,7 +498,7 @@ export function BibleCard({
     },
   })
 
-  const [openFootnote, setOpenFootnote] = useState<OpenFootnote | null>(null)
+  const [footnote, setFootnote] = useState<OpenFootnote | null>(null)
   // footnote data can stay set across repeated taps, so track each tap as an open event.
   const [footnoteOpenKey, setFootnoteOpenKey] = useState(0)
   // Compare filter values / refusal, not array identity — hosts often pass inline lists.
@@ -528,13 +529,11 @@ export function BibleCard({
   const footnotePassageKey = `${props.reference}|${versionId ?? ''}|${versionRefused ? 1 : 0}|${
     languageFilterKey === undefined ? '0' : `1:${languageFilterKey}`
   }`
-  if (openFootnote !== null && openFootnote.passageKey !== footnotePassageKey) {
-    setOpenFootnote(null)
+  if (footnote !== null && footnote.passageKey !== footnotePassageKey) {
+    setFootnote(null)
   }
   const footnoteData =
-    openFootnote !== null && openFootnote.passageKey === footnotePassageKey
-      ? openFootnote.data
-      : null
+    footnote !== null && footnote.passageKey === footnotePassageKey ? footnote.data : null
   const audioEnabled = audioPlayback !== false && audioPlayback !== undefined
   const audioPassage =
     !audioAllowed || !audioEnabled
@@ -580,7 +579,7 @@ export function BibleCard({
   }
 
   const handleFootnotePress = async (data: FootnoteData) => {
-    setOpenFootnote({ data, passageKey: footnotePassageKey })
+    setFootnote({ data, passageKey: footnotePassageKey })
     setFootnoteOpenKey((key) => key + 1)
   }
 
@@ -617,7 +616,7 @@ export function BibleCard({
           showFootnoteSheet={showFootnoteSheet}
           footnoteData={footnoteData}
           footnoteOpenKey={footnoteOpenKey}
-          onCloseFootnote={() => setOpenFootnote(null)}
+          onCloseFootnote={() => setFootnote(null)}
           audioOptions={audioOptions}
           audioSelection={audioBibleSelection}
           audioPassage={audioPassage}

@@ -95,7 +95,7 @@ export function VerseOfTheDay({
   const versionLookup = useBibleVersionAbbreviation(versionId)
   const scope = highlightScopeFor(passageId, versionId)
   const fontSize = size === 'lg' ? LARGE_FONT_SIZE : DEFAULT_FONT_SIZE
-  const [openFootnote, setOpenFootnote] = useState<OpenFootnote | null>(null)
+  const [footnote, setFootnote] = useState<OpenFootnote | null>(null)
   // footnote data can stay set across repeated taps, so track each tap as an open event.
   const [footnoteOpenKey, setFootnoteOpenKey] = useState(0)
   const FootnoteContent = getImpl('FootnoteContent')
@@ -120,16 +120,15 @@ export function VerseOfTheDay({
   const footnotePassageKey = `${passageId ?? ''}|${versionId}|${versionRefused ? 1 : 0}|${
     languageFilterKey === undefined ? '0' : `1:${languageFilterKey}`
   }`
-  if (openFootnote !== null && openFootnote.passageKey !== footnotePassageKey) {
-    setOpenFootnote(null)
+  if (footnote !== null && footnote.passageKey !== footnotePassageKey) {
+    setFootnote(null)
   }
   const footnoteData =
-    openFootnote !== null && openFootnote.passageKey === footnotePassageKey
-      ? openFootnote.data
-      : null
+    footnote !== null && footnote.passageKey === footnotePassageKey ? footnote.data : null
+  const isFootnoteOpen = footnoteData !== null
   const showFootnoteSheet = Platform.OS !== 'web'
   const handleFootnotePress = (data: FootnoteData) => {
-    setOpenFootnote({ data, passageKey: footnotePassageKey })
+    setFootnote({ data, passageKey: footnotePassageKey })
     setFootnoteOpenKey((key) => key + 1)
   }
 
@@ -237,9 +236,9 @@ export function VerseOfTheDay({
       </HighlightsPaint>
       {showFootnoteSheet ? (
         <NativeSheet
-          isOpen={!!footnoteData}
+          isOpen={isFootnoteOpen}
           openKey={footnoteOpenKey}
-          onClose={() => setOpenFootnote(null)}
+          onClose={() => setFootnote(null)}
           theme={resolvedTheme}
           enableContentPanningGesture={false}
         >

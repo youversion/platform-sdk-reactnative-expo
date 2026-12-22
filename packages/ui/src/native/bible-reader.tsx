@@ -579,6 +579,7 @@ export function BibleReader({
   useImperativeHandle(ref, () => ({ refreshHighlights }), [refreshHighlights])
 
   const [footnoteData, setFootnoteData] = useState<FootnoteData | null>(null)
+  const isFootnoteOpen = footnoteData !== null
   // footnoteData can remain non-null across repeated taps, so track each tap as an open event.
   const [footnoteOpenKey, setFootnoteOpenKey] = useState(0)
   // The version the open note came from: a version change must not flip its direction.
@@ -1392,7 +1393,7 @@ export function BibleReader({
       )}
       {showFootnoteSheet && (
         <NativeSheet
-          isOpen={!!footnoteData}
+          isOpen={isFootnoteOpen}
           openKey={footnoteOpenKey}
           onClose={() => setFootnoteData(null)}
           theme={resolvedTheme}
