@@ -290,6 +290,7 @@ export function useReaderLyrics({
     }
     const generation = controller.currentGeneration()
     const abort = new AbortController()
+    const selectionUsed = selectionRef.current
     let refreshCatalog: readonly AudioBible[] | null = null
     void loadReaderRecordings(audio, {
       source: { appKey, apiHost, installationId },
@@ -297,7 +298,7 @@ export function useReaderLyrics({
       bookId: book,
       chapter: chapterNumber,
       verseNumbers,
-      selection: selectionRef.current,
+      selection: selectionUsed,
       preferredId: controller.preferredRecordingId(),
       preferredStableId: readPreferredAudioBibleStableId(),
       signal: abort.signal,
@@ -335,7 +336,7 @@ export function useReaderLyrics({
           selectionKey: readerSelectionKey(
             { versionId, bookId: book, chapter: chapterNumber, verseNumbers },
             catalog,
-            selectionRef.current,
+            selectionUsed,
           ),
         })
       })

@@ -142,15 +142,15 @@ export class ReaderLyricsController {
   }
 
   select(id: string, live: number | null, playing: boolean): { play: boolean; at: number } | null {
-    if (this.snapshot.recording?.id === id) {
-      return null
-    }
     const replacement = this.snapshot.recordings.find((recording) => recording.id === id)
     if (replacement === undefined) {
       return null
     }
-    const at = this.sameVerseIn(replacement, live)
     this.preferredId = id
+    if (this.snapshot.recording?.id === id) {
+      return null
+    }
+    const at = this.sameVerseIn(replacement, live)
     this.patch({ recording: replacement, idlePosition: at })
     return { play: playing, at }
   }

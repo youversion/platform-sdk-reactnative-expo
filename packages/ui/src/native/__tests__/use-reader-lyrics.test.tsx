@@ -1229,6 +1229,54 @@ describe('useReaderLyrics — narrators', () => {
     expect(result.current.lyrics.isPlaying).toBe(false)
     expect(savedStableId()).toBe('stable-3112')
   })
+
+  it('keeps an explicit pick of the current fallback after the saved narrator returns', async () => {
+    const withoutSaved: AudioBibleSelection = (_passage, catalog) =>
+      catalog.filter((entry) => entry.stable_id !== 'stable-3112')
+    const { result, rerender } = await mount('JHN.1')
+    await press(() => result.current.lyrics.selectNarrator('3112'))
+    expect(savedStableId()).toBe('stable-3112')
+
+    rerender({ selection: withoutSaved })
+    await flush()
+    expect(result.current.lyrics.recording?.id).toBe('3')
+
+    await press(() => result.current.lyrics.selectNarrator('3'))
+    expect(savedStableId()).toBe('stable-3')
+
+    rerender({})
+    await flush()
+    expect(result.current.lyrics.recording?.id).toBe('3')
+    expect(savedStableId()).toBe('stable-3')
+  })
+
+  it('drops a narrator the host excludes while a catalog refresh is loading', async () => {
+    audio.catalog = ['3', '3112']
+    const reverse: AudioBibleSelection = (_passage, catalog) => [...catalog].reverse()
+    const { result, rerender } = await mount('JHN.1', { selection: reverse })
+    expect(result.current.lyrics.recordings.map((entry) => entry.id)).toEqual(['3112', '3'])
+
+    const source = {
+      appKey: 'test-key',
+      apiHost: 'api.youversion.com',
+      installationId: mmkvStorage.getString('yvp.installationId') ?? '',
+    }
+    for (let bibleId = 200; bibleId < 200 + MAX_CACHED_AUDIO_PAGES; bibleId += 1) {
+      await loadCachedAudioBiblePage(source, audio.api.list, bibleId, 99, undefined)
+    }
+    audio.catalog = ['3', '3112', 'untimed']
+    const release = audio.hold('untimed', 'JHN.1')
+
+    rerender({ selection: (_passage, catalog) => [...catalog] })
+    await flush()
+    rerender({
+      selection: (_passage, catalog) => catalog.filter((entry) => entry.id !== 'untimed'),
+    })
+    await flush()
+    release()
+    await flush()
+    expect(result.current.lyrics.recordings.map((entry) => entry.id)).not.toContain('untimed')
+  })
 })
 
 describe('useReaderLyrics — sleep timer', () => {
