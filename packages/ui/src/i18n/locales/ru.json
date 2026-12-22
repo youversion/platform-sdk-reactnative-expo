@@ -124,7 +124,7 @@
   "notesPlaceholder": "Добавить заметку…",
   "notesDiscardTitle": "Отменить заметку?",
   "notesDiscardMessage": "Ваша заметка не сохранена. Отменить изменения?",
-  "notesDiscard": "Отменить",
+  "notesDiscard": "Не сохранять",
   "notesVerseIndicatorAccessibilityLabel": "Заметки {{verse}}",
   "showLess": "Свернуть",
   "addHighlightAriaLabel": "Добавить выделение {{color}}",

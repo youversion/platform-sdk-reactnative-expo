@@ -124,7 +124,7 @@
   "notesPlaceholder": "Thêm ghi chú…",
   "notesDiscardTitle": "Hủy ghi chú?",
   "notesDiscardMessage": "Ghi chú của bạn chưa được lưu. Hủy các thay đổi của bạn?",
-  "notesDiscard": "Hủy",
+  "notesDiscard": "Bỏ",
   "notesVerseIndicatorAccessibilityLabel": "Ghi chú {{verse}}",
   "showLess": "Thu gọn",
   "addHighlightAriaLabel": "Thêm {{color}} đánh dấu ",

@@ -125,5 +125,6 @@
   "notesVerseIndicatorAccessibilityLabel": "Notlar {{verse}}",
   "showLess": "Daha Az",
   "addHighlightAriaLabel": "{{color}} vurgu ekle",
-  "removeHighlightAriaLabel": "{{color}} vurguyu kaldır"
+  "removeHighlightAriaLabel": "{{color}} vurguyu kaldır",
+  "audio.dramatizedNarrator": "{{narrator}} (Canlandırma)"
 }
