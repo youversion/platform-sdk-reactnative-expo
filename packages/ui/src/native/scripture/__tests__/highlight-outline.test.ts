@@ -442,23 +442,27 @@ describe('highlightRegions', () => {
     expect(tiles[1]?.y).toBeGreaterThan(8900)
   })
 
-  it('slices a long highlight into bounded tiles that meet on whole pixels', () => {
-    const [region, ...rest] = highlightRegions([lines(300, () => true)], 4, 4, 5, SCALE)
+  it.each([
+    ['whole points', 3, 1],
+    ['whole pixels at a fractional density', 2.625, 2.625],
+  ])('slices a long highlight into bounded tiles on %s', (_name, scale, grid) => {
+    const [region, ...rest] = highlightRegions([lines(300, () => true)], 4, 4.3, 5, scale)
     expect(rest).toEqual([])
     const tiles = region?.tiles ?? []
     expect(tiles.length).toBeGreaterThan(1)
     tiles.forEach((tile, i) => {
-      const [top, width, height] = [tile.y, tile.width, tile.height].map((v) => v * SCALE)
-      expect((width ?? 0) * (height ?? 0)).toBeLessThanOrEqual(MAX_TILE_PIXELS)
-      expect(height).toBeLessThanOrEqual(MAX_TILE_SIDE)
-      expect(top).toBeCloseTo(Math.round(top ?? 0))
+      expect(tile.width * tile.height * scale * scale).toBeLessThanOrEqual(MAX_TILE_PIXELS)
+      expect(tile.height * scale).toBeLessThanOrEqual(MAX_TILE_SIDE)
+      for (const edge of [tile.x, tile.y, tile.width, tile.height]) {
+        expect(edge * grid).toBeCloseTo(Math.round(edge * grid))
+      }
       const next = tiles[i + 1]
       if (next !== undefined) expect(tile.y + tile.height).toBeCloseTo(next.y)
     })
     // The first line's band starts at -4; the last line's ends at 299 * 30 + 22 + 4.
-    expect(tiles[0]?.y).toBeCloseTo(-4)
+    expect(tiles[0]?.y).toBeLessThanOrEqual(-4)
     const last = tiles.at(-1)
-    expect((last?.y ?? 0) + (last?.height ?? 0)).toBeCloseTo(8996)
+    expect((last?.y ?? 0) + (last?.height ?? 0)).toBeGreaterThanOrEqual(8996)
     // One outline runs through every tile, so a cut neither rounds nor breaks it.
     expect(region?.fills).toHaveLength(1)
     expect(region?.fills[0]?.d.match(/M/g)).toHaveLength(1)

@@ -151,7 +151,8 @@ function fillsOf(
 
 /**
  * Splits the highlights where no line paints, then slices each region into tiles small enough
- * for one Android bitmap. Tile edges sit on whole physical pixels, so slices meet without a seam.
+ * for one Android bitmap. Tiles sit on whole pixels so slices meet without a seam, and on whole
+ * points where the density allows: iOS stretches a mask whose size is a fraction of a point.
  */
 export function highlightRegions(
   blocks: readonly (readonly HighlightLine[])[],
@@ -160,6 +161,8 @@ export function highlightRegions(
   radius: number,
   scale: number,
 ): HighlightRegion[] {
+  const cell = Number.isInteger(scale) ? 1 : 1 / scale
+  const cellPixels = cell * scale
   const allBands = blockBands(blocks, outer).flat()
   const painted = blocks
     .flat()
@@ -170,12 +173,12 @@ export function highlightRegions(
     .sort((a, b) => a.band.min - b.band.min)
   const groups: { top: number; bottom: number; lines: typeof painted }[] = []
   for (const entry of painted) {
-    const top = Math.floor(entry.band.min * scale)
-    const bottom = Math.ceil(entry.band.max * scale)
+    const top = Math.floor(entry.band.min / cell)
+    const bottom = Math.ceil(entry.band.max / cell)
     const group = groups.at(-1)
     // Lines close enough to share an outline stay together, and regions never overlap, or a
     // translucent colour would paint twice.
-    if (group === undefined || top > group.bottom + TOLERANCE * scale) {
+    if (group === undefined || top > group.bottom + TOLERANCE / cell) {
       groups.push({ top, bottom, lines: [entry] })
     } else {
       group.bottom = Math.max(group.bottom, bottom)
@@ -191,19 +194,20 @@ export function highlightRegions(
     )
     if (fills.length === 0) return []
     const runs = lines.flatMap(({ line }) => line.runs)
-    const left = Math.floor((Math.min(...runs.map((run) => run.minX)) - padding) * scale)
-    const right = Math.ceil((Math.max(...runs.map((run) => run.maxX)) + padding) * scale)
-    const step = Math.max(
-      1,
-      Math.min(MAX_TILE_SIDE, Math.floor(MAX_TILE_PIXELS / Math.max(1, right - left))),
+    const left = Math.floor((Math.min(...runs.map((run) => run.minX)) - padding) / cell)
+    const right = Math.ceil((Math.max(...runs.map((run) => run.maxX)) + padding) / cell)
+    const tilePixels = Math.min(
+      MAX_TILE_SIDE,
+      MAX_TILE_PIXELS / Math.max(1, (right - left) * cellPixels),
     )
+    const step = Math.max(1, Math.floor(tilePixels / cellPixels))
     const tiles: Rect[] = []
     for (let y = top; y < bottom; y += step) {
       tiles.push({
-        x: left / scale,
-        y: y / scale,
-        width: (right - left) / scale,
-        height: (Math.min(y + step, bottom) - y) / scale,
+        x: left * cell,
+        y: y * cell,
+        width: (right - left) * cell,
+        height: (Math.min(y + step, bottom) - y) * cell,
       })
     }
     return [{ fills, tiles }]
