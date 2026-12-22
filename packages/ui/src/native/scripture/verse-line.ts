@@ -10,9 +10,9 @@ export function applySmallCaps(text: string): string {
   return text.replace(/\p{Ll}+/gu, (letters) => letters.toUpperCase())
 }
 
-type Needle = { verse: number; text: string }
+type Needle = { verse: number; runs: string[] }
 
-// The first readable run of a verse, in the order the paragraph lays the verses out.
+// Readable runs of a verse, in the order the paragraph lays the verses out.
 // Labels, notes, and raised runs are inline views, so they are not in the line string.
 function verseNeedles(block: Block, smallCaps: boolean): Needle[] {
   const needles: Needle[] = []
@@ -20,12 +20,13 @@ function verseNeedles(block: Block, smallCaps: boolean): Needle[] {
     if (segment.verse === null) {
       continue
     }
-    needles.push({ verse: segment.verse, text: firstReadableText(segment.inlines, smallCaps) })
+    needles.push({ verse: segment.verse, runs: readableRuns(segment.inlines, smallCaps) })
   }
   return needles
 }
 
-function firstReadableText(inlines: readonly Inline[], smallCaps: boolean): string {
+function readableRuns(inlines: readonly Inline[], smallCaps: boolean): string[] {
+  const runs: string[] = []
   for (const inline of inlines) {
     if (inline.kind !== 'text') {
       continue
@@ -39,11 +40,12 @@ function firstReadableText(inlines: readonly Inline[], smallCaps: boolean): stri
       continue
     }
     if (chars.smallCaps || smallCaps) {
-      return applySmallCaps(inline.text)
+      runs.push(applySmallCaps(inline.text))
+      continue
     }
-    return inline.text
+    runs.push(inline.text)
   }
-  return ''
+  return runs
 }
 
 function isWordStart(actual: string, index: number): boolean {
@@ -95,6 +97,24 @@ function findNeedle(
   return { index: trimmedIndex, cursor: trimmedIndex + text.length }
 }
 
+// After a verse starts, walk its later runs so the next verse cannot match a
+// word that still belongs to this one, such as Then after an opening quote.
+function consumeRuns(actual: string, runs: readonly string[], cursor: number): number {
+  let next = cursor
+  for (const run of runs) {
+    const text = run.trimStart()
+    if (text.trim() === '') {
+      continue
+    }
+    const found = findNeedle(actual, run, text, next)
+    if (found === null) {
+      return next
+    }
+    next = found.cursor
+  }
+  return next
+}
+
 // Where each verse's words sit inside the paragraph's line boxes. `null` when the
 // line string does not contain those words, so the caller can keep the paragraph box.
 export function verseLineBoxes(
@@ -107,20 +127,24 @@ export function verseLineBoxes(
   const points: { verse: number; index: number }[] = []
   let cursor = 0
   for (const needle of needles) {
+    const opening = needle.runs[0]
+    if (opening === undefined) {
+      continue
+    }
     // Keep the space before the words when the line still has it, so a short word
     // cannot match the end of a longer word in the verse before it. Drop that
     // space only when layout has already removed it. Keep the space after the
     // words, so a short word cannot match inside a longer word either.
-    const text = needle.text.trimStart()
+    const text = opening.trimStart()
     if (text.trim() === '') {
       continue
     }
-    const found = findNeedle(actual, needle.text, text, cursor)
+    const found = findNeedle(actual, opening, text, cursor)
     if (found === null) {
       break
     }
     points.push({ verse: needle.verse, index: found.index })
-    cursor = found.cursor
+    cursor = consumeRuns(actual, needle.runs.slice(1), found.cursor)
   }
   if (points.length === 0) {
     return null
