@@ -1016,7 +1016,7 @@ describe('BibleReader verse action sheet — verseActions', () => {
     await user.press(screen.getByTestId('bible-verse-action-custom-save'))
 
     await waitFor(() =>
-      expect(error).toHaveBeenCalledWith(expect.stringContaining('"save"'), failure),
+      expect(error).toHaveBeenCalledWith(failure, expect.stringContaining('"save"')),
     )
   })
 

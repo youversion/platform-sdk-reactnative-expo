@@ -153,7 +153,7 @@ describe('useSignOutGuard', () => {
     })
 
     expect(rejectingSignOut).toHaveBeenCalledTimes(1)
-    expect(consoleError).toHaveBeenCalledWith('[YouVersion SDK] Sign out failed', expect.any(Error))
+    expect(consoleError).toHaveBeenCalledWith(expect.any(Error), '[YouVersion SDK] Sign out failed')
 
     consoleError.mockRestore()
   })
@@ -222,8 +222,8 @@ describe('useSignOutGuard', () => {
 
       expect(rejectingSignOut).toHaveBeenCalledTimes(1)
       expect(consoleError).toHaveBeenCalledWith(
-        '[YouVersion SDK] Sign out failed',
         expect.any(Error),
+        '[YouVersion SDK] Sign out failed',
       )
 
       consoleError.mockRestore()

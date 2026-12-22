@@ -11,7 +11,23 @@ describe('sdk log helpers', () => {
 
     logSdkError('Something failed', cause)
 
-    expect(error).toHaveBeenCalledWith('[YouVersion SDK] Something failed', cause)
+    expect(error).toHaveBeenCalledWith(cause, '[YouVersion SDK] Something failed')
+  })
+
+  it('logs a rejected callback without mutating the host error', async () => {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    const hostError = new Error('hostHandler')
+    const originalStack = hostError.stack
+    const originalMessage = hostError.message
+
+    await Promise.reject(hostError).catch((cause: unknown) => {
+      logSdkError('Auth button action failed', cause)
+    })
+
+    expect(error).toHaveBeenCalledWith(hostError, '[YouVersion SDK] Auth button action failed')
+    expect(error.mock.calls[0]?.[0]).toBe(hostError)
+    expect(hostError.stack).toBe(originalStack)
+    expect(hostError.message).toBe(originalMessage)
   })
 
   it('logs a message with no cause', () => {

@@ -57,8 +57,8 @@ describe('reportHighlightWriteError', () => {
     ).not.toThrow()
     expect(onHighlightError).toHaveBeenCalledTimes(1)
     expect(consoleError).toHaveBeenCalledWith(
-      '[YouVersion SDK] onHighlightError failed:',
       expect.any(Error),
+      '[YouVersion SDK] onHighlightError failed:',
     )
 
     consoleError.mockRestore()
@@ -77,8 +77,8 @@ describe('reportHighlightWriteError', () => {
 
     await Promise.resolve()
     expect(consoleError).toHaveBeenCalledWith(
-      '[YouVersion SDK] onHighlightError failed:',
       expect.any(Error),
+      '[YouVersion SDK] onHighlightError failed:',
     )
 
     consoleError.mockRestore()
