@@ -97,6 +97,52 @@ function findNeedle(
   return { index: trimmedIndex, cursor: trimmedIndex + text.length }
 }
 
+function matchRunAt(actual: string, run: string, text: string, cursor: number): number | null {
+  if (actual.startsWith(run, cursor)) {
+    return cursor + run.length
+  }
+  if (text !== run && actual.startsWith(text, cursor)) {
+    return cursor + text.length
+  }
+  return null
+}
+
+// Later runs continue this verse. They can follow a letter directly, as in
+// 神创造, so this search does not require a word start.
+function findContinuation(
+  actual: string,
+  run: string,
+  text: string,
+  cursor: number,
+): number | null {
+  const atCursor = matchRunAt(actual, run, text, cursor)
+  if (atCursor !== null) {
+    return atCursor
+  }
+  let from = cursor
+  while (from < actual.length && actual.charAt(from).trim() === '') {
+    from += 1
+  }
+  if (from !== cursor) {
+    const afterSpace = matchRunAt(actual, run, text, from)
+    if (afterSpace !== null) {
+      return afterSpace
+    }
+  }
+  const exact = actual.indexOf(run, cursor)
+  if (exact >= 0) {
+    return exact + run.length
+  }
+  if (text === run) {
+    return null
+  }
+  const trimmed = actual.indexOf(text, cursor)
+  if (trimmed < 0) {
+    return null
+  }
+  return trimmed + text.length
+}
+
 // After a verse starts, walk its later runs so the next verse cannot match a
 // word that still belongs to this one, such as Then after an opening quote.
 function consumeRuns(actual: string, runs: readonly string[], cursor: number): number {
@@ -106,11 +152,11 @@ function consumeRuns(actual: string, runs: readonly string[], cursor: number): n
     if (text.trim() === '') {
       continue
     }
-    const found = findNeedle(actual, run, text, next)
+    const found = findContinuation(actual, run, text, next)
     if (found === null) {
       return next
     }
-    next = found.cursor
+    next = found
   }
   return next
 }

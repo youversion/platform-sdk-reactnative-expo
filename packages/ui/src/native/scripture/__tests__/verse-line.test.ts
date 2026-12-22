@@ -163,6 +163,25 @@ describe('verseLineBoxes', () => {
     expect(leadingOnNextLine?.get(2)).toEqual({ y: 20, height: 20 })
   })
 
+  it('keeps a later run that follows a divine name on the same verse', () => {
+    const block = blockOf(
+      '<div><div class="p"><span class="yv-v" v="1"></span><span class="yv-vlbl">1</span>' +
+        '起初，<span class="nd">神</span>创造天地。' +
+        '<span class="yv-v" v="2"></span><span class="yv-vlbl">2</span>创造天地。</div></div>',
+    )
+    const boxes = verseLineBoxes(
+      [
+        { text: '起初，神创造天地。', y: 0, height: 20 },
+        { text: '创造天地。', y: 20, height: 20 },
+      ],
+      block,
+      false,
+    )
+
+    expect(boxes?.get(1)).toEqual({ y: 0, height: 20 })
+    expect(boxes?.get(2)).toEqual({ y: 20, height: 20 })
+  })
+
   it('does not match a quoted word in the previous verse when the leading space is kept', () => {
     const block = blockOf(
       '<div><div class="p"><span class="yv-v" v="1"></span><span class="yv-vlbl">1</span>' +
