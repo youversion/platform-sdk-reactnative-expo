@@ -1,4 +1,5 @@
 import { useControllableState } from '@radix-ui/react-use-controllable-state'
+import { getHttpStatus } from '@youversion/platform-core'
 import {
   deriveServerColors,
   useHighlightPermissionFlow,
@@ -508,6 +509,12 @@ export function BibleReader({
   })
   const chapterNotes = chapterNotesState.notes
   const chapterNotesLoading = chapterNotesState.loading
+  // Lost access (401, 403) is an answer: there are no notes to read. Anything else can be retried.
+  const chapterNotesErrorStatus = getHttpStatus(chapterNotesState.error)
+  const chapterNotesFailed =
+    chapterNotesState.error !== null &&
+    chapterNotesErrorStatus !== 401 &&
+    chapterNotesErrorStatus !== 403
   const {
     abbreviation: versionAbbreviation,
     languageId: versionLanguageId,
@@ -1140,7 +1147,8 @@ export function BibleReader({
         return
       }
     }
-    if (chapterNotesLoading) {
+    // A failed refresh does not prove the verse is empty, so the sheet offers a retry.
+    if (chapterNotesLoading || chapterNotesFailed) {
       return
     }
     if ((savedNotes?.length ?? 0) > 0) {
@@ -1152,6 +1160,7 @@ export function BibleReader({
     composerOpen,
     sheetView,
     chapterNotesLoading,
+    chapterNotesFailed,
     focusNoteId,
     savedVerse,
     savedNotes,
@@ -1470,6 +1479,10 @@ export function BibleReader({
           onDeleteFromEdit={sheetView === 'edit' ? handleDeleteFromEdit : undefined}
           savedNotes={savedNotes}
           savedNotesLoading={chapterNotesLoading}
+          savedNotesFailed={chapterNotesFailed}
+          onRetrySavedNotes={() => {
+            void chapterNotesState.refresh()
+          }}
           savedNotesReference={savedNotesReference}
           focusNoteId={focusNoteId}
           onEditSaved={handleEditSaved}

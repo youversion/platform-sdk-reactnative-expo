@@ -97,6 +97,8 @@ type BibleNoteComposerProps = {
   openKey: number
   savedNotes?: readonly SavedNoteItem[]
   savedNotesLoading?: boolean
+  savedNotesFailed?: boolean
+  onRetrySavedNotes?: () => void
   savedNotesReference?: string
   onEditSaved?: (item: SavedNoteItem) => void
   onDeleteSaved?: (item: SavedNoteItem) => Promise<boolean>
@@ -121,6 +123,8 @@ export function BibleNoteComposer({
   openKey,
   savedNotes = NO_SAVED,
   savedNotesLoading = false,
+  savedNotesFailed = false,
+  onRetrySavedNotes,
   savedNotesReference = '',
   onEditSaved,
   onDeleteSaved,
@@ -418,6 +422,8 @@ export function BibleNoteComposer({
                       now={now}
                       theme={theme}
                       loading={savedNotesLoading && savedNotes.length === 0}
+                      failed={savedNotesFailed}
+                      onRetry={onRetrySavedNotes}
                       onEditSaved={onEditSaved}
                       onDeleteSaved={onDeleteSaved}
                       onListLayout={(event) => setListHeight(layoutHeight(event))}
@@ -667,6 +673,8 @@ function SavedNotesSection({
   now,
   theme,
   loading = false,
+  failed = false,
+  onRetry,
   onEditSaved,
   onDeleteSaved,
   onListLayout,
@@ -682,6 +690,8 @@ function SavedNotesSection({
   now: number
   theme: Theme
   loading?: boolean
+  failed?: boolean
+  onRetry?: () => void
   onEditSaved?: (item: SavedNoteItem) => void
   onDeleteSaved?: (item: SavedNoteItem) => Promise<boolean>
   onListLayout: (event: LayoutChangeEvent) => void
@@ -690,14 +700,24 @@ function SavedNotesSection({
   const { t } = useSdkTranslation()
   const tokens = getTokens(theme)
   if (savedNotes.length === 0) {
-    if (!loading) {
-      return null
+    if (loading) {
+      return (
+        <View testID="bible-note-saved-loading" style={styles.saved}>
+          <ActivityIndicator color={tokens.foreground} />
+        </View>
+      )
     }
-    return (
-      <View testID="bible-note-saved-loading" style={styles.saved}>
-        <ActivityIndicator color={tokens.foreground} />
-      </View>
-    )
+    if (failed) {
+      return (
+        <View testID="bible-note-saved-error" style={styles.savedError}>
+          <Text variant="muted">{t('generic.requestErrorBody')}</Text>
+          <Button testID="bible-note-saved-retry" variant="outline" onPress={onRetry}>
+            <Button.Text>{t('retry')}</Button.Text>
+          </Button>
+        </View>
+      )
+    }
+    return null
   }
   return (
     <View testID="bible-note-saved" style={[styles.saved, fullBleed && styles.savedFullBleed]}>
@@ -889,6 +909,10 @@ const styles = StyleSheet.create({
   },
   saved: {
     gap: 4,
+  },
+  savedError: {
+    alignItems: 'center',
+    gap: 16,
   },
   savedFullBleed: {
     marginTop: 4,

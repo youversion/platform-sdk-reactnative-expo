@@ -1479,9 +1479,11 @@ describe('BibleReader edit and delete saved notes', () => {
       await openEditor('colored')
 
       let finishRefresh: ((page: NotePage) => void) | undefined
+      let failRefresh: ((error: Error) => void) | undefined
       listNotes.mockReturnValueOnce(
-        new Promise<NotePage>((resolve) => {
+        new Promise<NotePage>((resolve, reject) => {
           finishRefresh = resolve
+          failRefresh = reject
         }),
       )
       const listedBefore = listNotes.mock.calls.length
@@ -1489,14 +1491,20 @@ describe('BibleReader edit and delete saved notes', () => {
       await pressAlertButton(alert, 'Delete saved note?', 'Delete')
       await waitFor(() => expect(listNotes.mock.calls.length).toBeGreaterThan(listedBefore))
       await waitFor(() => expect(screen.queryByTestId('bible-note-editor')).toBeNull())
-      return (page: NotePage) =>
-        act(async () => {
-          finishRefresh?.(page)
-        })
+      return {
+        finishRefresh: (page: NotePage) =>
+          act(async () => {
+            finishRefresh?.(page)
+          }),
+        failRefresh: (error: Error) =>
+          act(async () => {
+            failRefresh?.(error)
+          }),
+      }
     }
 
     it('stays open while the refresh loads, and shows a note it returns', async () => {
-      const finishRefresh = await deleteWithRefreshHeld()
+      const { finishRefresh } = await deleteWithRefreshHeld()
       expect(screen.getByTestId('bible-note-saved-notes')).toBeTruthy()
       expect(screen.getByTestId('bible-note-saved-loading')).toBeTruthy()
 
@@ -1505,8 +1513,43 @@ describe('BibleReader edit and delete saved notes', () => {
       expect(screen.getByTestId('bible-note-saved-notes')).toBeTruthy()
     })
 
+    it('offers a retry when the refresh fails, and shows a note the retry returns', async () => {
+      const { failRefresh } = await deleteWithRefreshHeld()
+      await failRefresh(new Error('Network request failed'))
+      expect(screen.getByTestId('bible-note-saved-notes')).toBeTruthy()
+      expect(screen.getByTestId('bible-note-saved-error')).toBeTruthy()
+      expect(screen.getByTestId('bible-note-close')).toBeEnabled()
+
+      listNotes.mockResolvedValue({ data: [another], next_page_token: null })
+      await user.press(screen.getByTestId('bible-note-saved-retry'))
+      expect(await screen.findByTestId('saved-note-another')).toBeTruthy()
+      expect(screen.queryByTestId('bible-note-saved-error')).toBeNull()
+    })
+
+    it('closes after a retry that comes back empty', async () => {
+      const { failRefresh } = await deleteWithRefreshHeld()
+      await failRefresh(new Error('Network request failed'))
+
+      listNotes.mockResolvedValue({ data: [], next_page_token: null })
+      await user.press(screen.getByTestId('bible-note-saved-retry'))
+      await waitFor(() => expect(screen.queryByTestId('bible-note-saved-notes')).toBeNull())
+    })
+
+    it('can be closed while the retry is on offer', async () => {
+      const { failRefresh } = await deleteWithRefreshHeld()
+      await failRefresh(new Error('Network request failed'))
+      await user.press(screen.getByTestId('bible-note-close'))
+      await waitFor(() => expect(screen.queryByTestId('bible-note-saved-notes')).toBeNull())
+    })
+
+    it('closes when the refresh loses read access', async () => {
+      const { failRefresh } = await deleteWithRefreshHeld()
+      await failRefresh(Object.assign(new Error('Forbidden'), { status: 403 }))
+      await waitFor(() => expect(screen.queryByTestId('bible-note-saved-notes')).toBeNull())
+    })
+
     it('closes once the refresh comes back empty', async () => {
-      const finishRefresh = await deleteWithRefreshHeld()
+      const { finishRefresh } = await deleteWithRefreshHeld()
       expect(screen.getByTestId('bible-note-saved-notes')).toBeTruthy()
 
       await finishRefresh({ data: [], next_page_token: null })
