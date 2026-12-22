@@ -139,8 +139,6 @@ const BAND_DESCENT = 0.26
 // height falls into the highlight band instead of above it.
 const INDICATOR_RADIUS = 2
 const INDICATOR_PAD_Y = 3
-// iOS counts a wrapped line's trailing spaces in its width (measured); Android is unchecked.
-const TRIM_TRAILING_SPACE = Platform.OS === 'ios'
 const NBSP = '\u00a0'
 // An inline view is a break opportunity on both sides; this keeps a verse label on the
 // line of its first word, and a note marker on the line of its last, as Swift does.
@@ -935,8 +933,18 @@ const BlockView = memo(function BlockView({
   const paddingStart = rule.headIndent + rule.alignInset.start + room
   const paddingEnd = rule.alignInset.end + room
   const windows: LineWindow[] = hasPaint
-    ? lines.map((line) => {
-        const opening = lineWindow(line, space, look.rtl, paddingStart, paddingEnd, pad, rule.size)
+    ? lines.map((line, lineIndex) => {
+        const last = lineIndex === lines.length - 1
+        const opening = lineWindow(
+          line,
+          space,
+          look.rtl,
+          paddingStart,
+          paddingEnd,
+          pad,
+          rule.size,
+          last,
+        )
         // End-aligned text is shrink-wrapped and shifted by the row; line metrics stay
         // local to that text, so slide the window by the text's origin in the block.
         if (originX === 0) {
@@ -946,8 +954,17 @@ const BlockView = memo(function BlockView({
       })
     : []
   const underlineWindows: LineWindow[] = hasSelection
-    ? lines.map((line) => {
-        const opening = underlineWindow(line, space, look.rtl, paddingStart, paddingEnd, rule.size)
+    ? lines.map((line, lineIndex) => {
+        const last = lineIndex === lines.length - 1
+        const opening = underlineWindow(
+          line,
+          space,
+          look.rtl,
+          paddingStart,
+          paddingEnd,
+          rule.size,
+          last,
+        )
         if (originX === 0) {
           return opening
         }
@@ -1011,7 +1028,7 @@ const BlockView = memo(function BlockView({
         />
       )}
       {stripGhosts(underlineWindows, size, look.rtl, paintUnderline)}
-      {measured && TRIM_TRAILING_SPACE && (
+      {measured && (
         // One space in the block's face, to trim trailing spaces off each line.
         <RNText
           allowFontScaling={false}
@@ -1064,8 +1081,9 @@ function underlineWindow(
   paddingStart: number,
   paddingEnd: number,
   size: number,
+  last: boolean,
 ): LineWindow {
-  const span = lineSpan(line, space, rtl, paddingStart, paddingEnd)
+  const span = lineSpan(line, space, rtl, paddingStart, paddingEnd, last)
   const top = underlineTop(line, size)
   return {
     left: span.x,
@@ -1207,7 +1225,11 @@ function glyphBand(line: TextLine, size: number): Band {
 
 type LineSpan = { x: number; width: number }
 
-// The line's text without its trailing spaces, which sit on the left under RTL.
+// The line's text without its trailing spaces. Both platforms count a wrapped line's
+// trailing spaces in its width (measured). Under RTL, iOS puts them on the left of the
+// box. Android puts a wrapped line's spaces on the right, past the line's start
+// (measured). Android's last line counts those spaces in getLineMax, so right alignment
+// moves the left edge and the spaces sit on the left, like iOS.
 // Line x is measured inside the padding, so each side shifts back out to the block.
 function lineSpan(
   line: TextLine,
@@ -1215,10 +1237,15 @@ function lineSpan(
   rtl: boolean,
   paddingStart: number,
   paddingEnd: number,
+  last: boolean,
 ): LineSpan {
-  const trailing = TRIM_TRAILING_SPACE ? (/[ \u00a0]*$/.exec(line.text)?.[0].length ?? 0) : 0
+  const trailing = /[ \u00a0]*$/.exec(line.text)?.[0].length ?? 0
   const trim = Math.min(trailing * space, line.width)
-  const x = rtl ? line.x + trim + paddingEnd : line.x + paddingStart
+  let shift = 0
+  if (rtl && (Platform.OS === 'ios' || last)) {
+    shift = trim
+  }
+  const x = (rtl ? line.x + paddingEnd : line.x + paddingStart) + shift
   return { x, width: line.width - trim }
 }
 
@@ -1245,8 +1272,9 @@ export function lineWindow(
   paddingEnd: number,
   pad: number,
   size: number,
+  last: boolean,
 ): LineWindow {
-  const span = lineSpan(line, space, rtl, paddingStart, paddingEnd)
+  const span = lineSpan(line, space, rtl, paddingStart, paddingEnd, last)
   const band = glyphBand(line, size)
   const left = span.x - pad
   const top = band.top
