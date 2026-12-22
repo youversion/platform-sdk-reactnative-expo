@@ -57,9 +57,7 @@ export function SwipeToDelete({
   const startOffset = useSharedValue(0)
   // Read through a ref so a new callback each render does not rebuild a live gesture.
   const onSwipeStartRef = useRef(onSwipeStart)
-  useEffect(() => {
-    onSwipeStartRef.current = onSwipeStart
-  }, [onSwipeStart])
+  onSwipeStartRef.current = onSwipeStart
   const notifySwipeStart = useCallback(() => onSwipeStartRef.current?.(), [])
   // While open, a tap on the row closes it instead of reaching the row, as in an iOS list.
   const [open, setOpen] = useState(false)

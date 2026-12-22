@@ -36,11 +36,9 @@ export function HighlightQueueDrainHost(): ReactNode {
         }
 
   const authRef = useRef<DrainAuth>({ userId, accessToken, ensureFreshToken, getAccessToken })
-  // Declared before the effects that read it: effects run in order, so the drain
-  // starts against real values rather than the mount-time snapshot.
-  useEffect(() => {
-    authRef.current = { userId, accessToken, ensureFreshToken, getAccessToken }
-  })
+  // Written during render so the drain effects below read this commit's values
+  // rather than the mount-time snapshot.
+  authRef.current = { userId, accessToken, ensureFreshToken, getAccessToken }
 
   const api = useMemo(
     () => createHighlightsApi({ appKey, apiHost, installationId }),

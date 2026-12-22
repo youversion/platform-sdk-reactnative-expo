@@ -305,9 +305,7 @@ export function AuthProvider({ config, appKey, apiHost, children }: AuthProvider
   // changes refreshToken's identity. Keep the latest callbacks in a ref so the
   // mount-only effect can call them without capturing reactive values.
   const authActionsRef = useRef({ setAuthState, refreshToken, clearAuthState })
-  useEffect(() => {
-    authActionsRef.current = { setAuthState, refreshToken, clearAuthState }
-  }, [setAuthState, refreshToken, clearAuthState])
+  authActionsRef.current = { setAuthState, refreshToken, clearAuthState }
 
   useEffect(() => {
     let cancelled = false
