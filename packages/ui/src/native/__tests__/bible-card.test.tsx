@@ -81,7 +81,6 @@ async function pressFootnote(): Promise<void> {
   fireEvent.press(screen.getByTestId(/^scripture-footnote-/))
 }
 
-// Every NativeSheet render, so a close test can see a frame where the old note was still open.
 const isFootnoteSheetOpen: boolean[] = []
 
 function MockFootnoteContent(props: {

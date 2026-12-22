@@ -6,9 +6,6 @@ import { useDeletedNoteIds } from '../use-deleted-note-ids'
 const CHAPTER_1 = 'user|111|JHN|1'
 const CHAPTER_2 = 'user|111|JHN|2'
 
-// Each render's ids that survive the filter. The chapter-change render must
-// already show the shared id. Waiting for a later render would also pass if
-// the reset moved back into an effect.
 const visibleOnRender: string[][] = []
 
 function Probe({ scopeKey, noteIds }: { scopeKey: string; noteIds: readonly string[] }) {

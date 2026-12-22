@@ -57,7 +57,6 @@ const EMPTY_FOOTNOTE: FootnoteData = {
   verseHtml: '',
 }
 
-// The note and the passage it was opened from. A mismatch means closed.
 type OpenFootnote = {
   data: FootnoteData
   passageKey: string
@@ -523,9 +522,7 @@ export function BibleCard({
     context.permittedLanguageTags === undefined
       ? undefined
       : context.permittedLanguageTags.join(',')
-  // Keep the passage on the note and treat a mismatch as closed, on this render.
-  // An effect would leave the previous note up for a frame. `0` and `1` keep an
-  // omitted language list distinct from an empty one.
+  // Close on this render. An effect would show the previous note for a frame.
   const footnotePassageKey = `${props.reference}|${versionId ?? ''}|${versionRefused ? 1 : 0}|${
     languageFilterKey === undefined ? '0' : `1:${languageFilterKey}`
   }`

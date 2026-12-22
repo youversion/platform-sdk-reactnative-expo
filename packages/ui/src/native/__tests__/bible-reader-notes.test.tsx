@@ -1453,8 +1453,6 @@ describe('BibleReader edit and delete saved notes', () => {
     }
     listNotes.mockResolvedValue({ data: [sameIdOnNextChapter], next_page_token: null })
     view.rerender(<BibleReader book="JHN" chapter="2" versionId={VERSION_ID} />)
-    // Notes for the new chapter load after this render, so the wait below
-    // cannot see the reset. use-deleted-note-ids.test.tsx checks that render.
 
     await screen.findByTestId('note-marker-2')
     await user.press(screen.getByTestId('note-marker-2'))

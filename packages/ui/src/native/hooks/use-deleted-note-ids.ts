@@ -2,11 +2,7 @@ import { useState, type Dispatch, type SetStateAction } from 'react'
 
 const NO_DELETED: ReadonlySet<string> = new Set()
 
-/**
- * Ids hidden until the chapter list reloads.
- * A new scope drops them on this render. An effect would keep the previous
- * chapter's ids for one paint, so a note with the same id would stay hidden.
- */
+/** Drop deleted ids on the scope-change render. An effect would hide a same-id note for one paint. */
 export function useDeletedNoteIds(
   scopeKey: string,
 ): readonly [ReadonlySet<string>, Dispatch<SetStateAction<ReadonlySet<string>>>] {
