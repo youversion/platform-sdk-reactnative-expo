@@ -25,11 +25,20 @@ const frame: BlockFrame = {
 
 const plain: SegmentPaint = { style: null, dimmed: false, trailing: 1 }
 const yellow: SegmentPaint = { style: 'yellow', dimmed: false, trailing: 1 }
+const blue: SegmentPaint = { ...yellow, style: 'blue' }
+const dimmedBlue: SegmentPaint = { ...blue, dimmed: true }
 
 describe('probeBoundaries', () => {
   it('measures both ends of each highlight, but not the block ends', () => {
     expect(probeBoundaries([plain, yellow, plain, yellow])).toEqual([1, 2, 3])
     expect(probeBoundaries([yellow])).toEqual([])
+  })
+
+  it('measures only where the colour or the dimming changes', () => {
+    const uniform = Array.from({ length: 20 }, () => yellow)
+    expect(probeBoundaries(uniform)).toEqual([])
+    expect(probeBoundaries([plain, ...uniform, plain])).toEqual([1, 21])
+    expect(probeBoundaries([yellow, yellow, blue, blue, dimmedBlue])).toEqual([2, 4])
   })
 })
 
@@ -107,9 +116,18 @@ describe('blockHighlightLines', () => {
       [1, [textLine('One', 0, 12)]],
       [2, [textLine('One two', 0, 28)]],
     ])
-    const result = blockHighlightLines(lines, probes, [yellow, yellow, yellow], frame)
+    const result = blockHighlightLines(lines, probes, [yellow, blue, yellow], frame)
     expect(result?.[0]?.runs.filter((run) => run.whitespace).map((run) => run.minX)).toEqual([
       12, 28,
+    ])
+  })
+
+  it('runs neighbours of one colour together, spaces included, without a probe', () => {
+    const lines = [textLine('One two ', 0, 32), textLine('three', 0, 20, 30)]
+    const result = blockHighlightLines(lines, new Map(), [yellow, yellow, yellow], frame)
+    expect(result?.map((line) => line.runs.map((run) => [run.minX, run.maxX]))).toEqual([
+      [[0, 28]],
+      [[0, 20]],
     ])
   })
 

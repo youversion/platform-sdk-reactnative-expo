@@ -74,25 +74,42 @@ export function lineSpan(
   return { x, width: line.width - trim }
 }
 
+type PaintGroup = SegmentPaint & { start: number; end: number }
+
+/** Highlighted segments `start..end-1`, with neighbours of one colour and dimming as one group. */
+function paintGroups(segments: readonly SegmentPaint[]): PaintGroup[] {
+  const groups: PaintGroup[] = []
+  segments.forEach((segment, i) => {
+    if (segment.style === null) return
+    const last = groups.at(-1)
+    if (last?.end === i && last.style === segment.style && last.dimmed === segment.dimmed) {
+      last.end = i + 1
+      last.trailing = segment.trailing
+    } else {
+      groups.push({ ...segment, start: i, end: i + 1 })
+    }
+  })
+  return groups
+}
+
 /**
  * Segment boundaries whose x the paragraph cannot report: the start and end of every
- * highlighted segment, except the block's own ends. Boundary `b` is the end of segment
+ * group of like-painted segments, except the block's own ends. Boundary `b` is the end of segment
  * `b - 1`, measured by laying out segments `0..b-1` alone.
  */
 export function probeBoundaries(segments: readonly SegmentPaint[]): number[] {
   const wanted = new Set<number>()
-  segments.forEach((segment, i) => {
-    if (segment.style === null) return
-    if (i > 0) wanted.add(i)
-    if (i + 1 < segments.length) wanted.add(i + 1)
-  })
+  for (const { start, end } of paintGroups(segments)) {
+    if (start > 0) wanted.add(start)
+    if (end < segments.length) wanted.add(end)
+  }
   return [...wanted].sort((a, b) => a - b)
 }
 
 type Mark = { line: number; at: number }
 
 /**
- * The block's lines with each highlighted segment as a run. `probes` holds the lines of
+ * The block's lines with each group of like-painted segments as a run. `probes` holds the lines of
  * each prefix layout from `probeBoundaries`; `null` until every one has reported.
  */
 export function blockHighlightLines(
@@ -127,19 +144,17 @@ export function blockHighlightLines(
   }
 
   const runs: HighlightRun[][] = lines.map(() => [])
-  for (let i = 0; i < segments.length; i += 1) {
-    const segment = segments[i]
-    if (segment === undefined || segment.style === null) continue
-    const before = boundary(i)
-    const after = boundary(i + 1)
+  for (const group of paintGroups(segments)) {
+    const before = boundary(group.start)
+    const after = boundary(group.end)
     if (before === null || after === null) return null
-    const gap = (segments[i - 1]?.trailing ?? 0) * frame.space
+    const gap = (segments[group.start - 1]?.trailing ?? 0) * frame.space
     const start: Mark = before.more
-      ? { line: before.line, at: before.at + (i === 0 ? 0 : gap) }
+      ? { line: before.line, at: before.at + (group.start === 0 ? 0 : gap) }
       : { line: Math.min(before.line + 1, lastLine), at: contentStart(before.line + 1) }
-    const space = segment.trailing * frame.space
+    const space = group.trailing * frame.space
     // The padding stops where the next verse's number starts (YPE-6661).
-    const room = after.more && (segments[i + 1]?.style ?? null) === null ? space : Infinity
+    const room = after.more && (segments[group.end]?.style ?? null) === null ? space : Infinity
     for (let line = start.line; line <= after.line; line += 1) {
       const from = line === start.line ? start.at : contentStart(line)
       const to = line === after.line ? after.at : contentEnd(line)
@@ -148,7 +163,7 @@ export function blockHighlightLines(
         runs[line],
         from,
         to,
-        segment,
+        group,
         frame.rtl,
         from <= contentStart(line) + 0.5,
         false,
@@ -158,9 +173,9 @@ export function blockHighlightLines(
       )
     }
     // The space before the next verse, painted only if a highlight follows it.
-    if (after.more && segment.trailing > 0) {
+    if (after.more && group.trailing > 0) {
       const to = after.at + space
-      pushRun(runs[after.line], after.at, to, segment, frame.rtl, false, true, toX, after.line)
+      pushRun(runs[after.line], after.at, to, group, frame.rtl, false, true, toX, after.line)
     }
   }
 
