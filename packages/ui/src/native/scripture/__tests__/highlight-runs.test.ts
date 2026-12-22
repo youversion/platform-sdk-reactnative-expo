@@ -1,3 +1,4 @@
+import { highlightFills } from '../highlight-outline'
 import {
   blockHighlightLines,
   lineSpan,
@@ -119,6 +120,24 @@ describe('blockHighlightLines', () => {
     expect(result?.[0]?.runs[0]).toEqual(
       expect.objectContaining({ minX: 40, maxX: 72, trailingFlush: false }),
     )
+  })
+
+  // The highlighted word ends 60 from the line's start; the paint pads 4 unless text follows sooner.
+  it.each([
+    ['no space', 0, 60],
+    ['a narrow space', 3, 63],
+    ['a wide space', 5, 64],
+  ])('stops the paint before the next number after %s', (_name, space, edge) => {
+    const probes = new Map([[1, [textLine('created', 0, 60)]]])
+    const pathXs = (rtl: boolean): number[] => {
+      const lines = [textLine('created 2 the', 0, 200)]
+      const segments = [{ ...yellow, trailing: space === 0 ? 0 : 1 }, plain]
+      const result = blockHighlightLines(lines, probes, segments, { ...frame, space, rtl })
+      const [fill] = highlightFills([result ?? []], 0, 4, 0)
+      return [...(fill?.d ?? '').matchAll(/L(-?[\d.]+) /g)].map((match) => Number(match[1]))
+    }
+    expect(Math.max(...pathXs(false))).toBe(edge)
+    expect(Math.min(...pathXs(true))).toBe(200 - edge)
   })
 
   it('waits for every probe', () => {

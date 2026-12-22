@@ -11,6 +11,9 @@ export type HighlightRun = {
   maxX: number
   leadingFlush?: boolean
   trailingFlush?: boolean
+  /** Space before unhighlighted text on that side, which the padding must not cross. */
+  leadingRoom?: number
+  trailingRoom?: number
   whitespace?: boolean
   dimmed?: boolean
 }
@@ -30,6 +33,8 @@ export type HighlightSpan = {
   trailingShared: boolean
   leadingFlush: boolean
   trailingFlush: boolean
+  leadingRoom: number
+  trailingRoom: number
   dimmed: Range[]
 }
 
@@ -59,6 +64,8 @@ export function span(
     trailingShared: false,
     leadingFlush: false,
     trailingFlush: false,
+    leadingRoom: Infinity,
+    trailingRoom: Infinity,
     dimmed: [],
     ...extra,
   }
@@ -386,7 +393,10 @@ function mergedSpans(
   for (const run of resolvingWhitespace(runs)) {
     const last = merged.at(-1)
     if (last !== undefined && last.style === run.style && run.minX <= last.span.maxX + TOLERANCE) {
-      last.span.maxX = Math.max(last.span.maxX, run.maxX)
+      if (run.maxX >= last.span.maxX) {
+        last.span.maxX = run.maxX
+        last.span.trailingRoom = run.trailingRoom ?? Infinity
+      }
       last.span.trailingFlush = last.span.trailingFlush || (run.trailingFlush ?? false)
       if (run.dimmed === true)
         last.span.dimmed = adding({ min: run.minX, max: run.maxX }, last.span.dimmed)
@@ -397,6 +407,8 @@ function mergedSpans(
       span: span(run.minX, run.maxX, band, {
         leadingFlush: run.leadingFlush ?? false,
         trailingFlush: run.trailingFlush ?? false,
+        leadingRoom: run.leadingRoom ?? Infinity,
+        trailingRoom: run.trailingRoom ?? Infinity,
         dimmed: run.dimmed === true ? [{ min: run.minX, max: run.maxX }] : [],
       }),
     })
@@ -466,8 +478,8 @@ function adding(range: Range, ranges: readonly Range[]): Range[] {
 
 function paddedEdges(s: HighlightSpan, padding: number) {
   return {
-    minX: s.leadingShared ? s.minX : s.minX - padding,
-    maxX: s.trailingShared ? s.maxX : s.maxX + padding,
+    minX: s.leadingShared ? s.minX : s.minX - Math.min(padding, s.leadingRoom),
+    maxX: s.trailingShared ? s.maxX : s.maxX + Math.min(padding, s.trailingRoom),
   }
 }
 

@@ -137,6 +137,9 @@ export function blockHighlightLines(
     const start: Mark = before.more
       ? { line: before.line, at: before.at + (i === 0 ? 0 : gap) }
       : { line: Math.min(before.line + 1, lastLine), at: contentStart(before.line + 1) }
+    const space = segment.trailing * frame.space
+    // The padding stops where the next verse's number starts (YPE-6661).
+    const room = after.more && (segments[i + 1]?.style ?? null) === null ? space : Infinity
     for (let line = start.line; line <= after.line; line += 1) {
       const from = line === start.line ? start.at : contentStart(line)
       const to = line === after.line ? after.at : contentEnd(line)
@@ -151,11 +154,12 @@ export function blockHighlightLines(
         false,
         toX,
         line,
+        line === after.line ? room : Infinity,
       )
     }
     // The space before the next verse, painted only if a highlight follows it.
     if (after.more && segment.trailing > 0) {
-      const to = after.at + segment.trailing * frame.space
+      const to = after.at + space
       pushRun(runs[after.line], after.at, to, segment, frame.rtl, false, true, toX, after.line)
     }
   }
@@ -173,6 +177,7 @@ function pushRun(
   whitespace: boolean,
   toX: (line: number, at: number) => number,
   line: number,
+  room = Infinity,
 ): void {
   if (into === undefined || segment.style === null) return
   const a = toX(line, from)
@@ -183,6 +188,8 @@ function pushRun(
     maxX: Math.max(a, b),
     leadingFlush: atLineStart && !rtl,
     trailingFlush: atLineStart && rtl,
+    leadingRoom: rtl ? room : Infinity,
+    trailingRoom: rtl ? Infinity : room,
     whitespace,
     dimmed: segment.dimmed,
   })
