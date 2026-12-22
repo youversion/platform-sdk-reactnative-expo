@@ -124,7 +124,7 @@ export function highlightFills(
     const groups = chains(spans, padding).map(flushAligned)
     const outlines = groups.map((chain) => pathData(corners(chain, padding), radius))
     const joins = bridges(groups, padding, radius).map((points) => pathData(points, 0))
-    return { style, d: [...outlines, ...joins].join(''), ...dimmedArea(groups, padding) }
+    return { style, d: [...outlines, ...joins].join(''), ...dimmedArea(groups, padding, radius) }
   })
 }
 
@@ -283,17 +283,21 @@ function bridges(groups: readonly HighlightSpan[][], padding: number, radius: nu
   })
 }
 
-function dimmedArea(groups: readonly HighlightSpan[][], padding: number) {
+// An inside corner's curve lies beside the narrower line, up to `radius` past its edge, so each
+// line's outer ends reach that far; the outline itself trims the rest.
+function dimmedArea(groups: readonly HighlightSpan[][], padding: number, radius: number) {
   const dimmed: Rect[] = []
   const undimmed: Rect[] = []
   for (const s of groups.flat()) {
     const edge = paddedEdges(s, padding)
+    const left = edge.minX - radius
+    const right = edge.maxX + radius
     const y = s.band.min
     const height = s.band.max - s.band.min
-    let cursor = edge.minX
+    let cursor = left
     for (const range of s.dimmed) {
-      const start = range.min <= s.minX + TOLERANCE ? edge.minX : range.min
-      const end = range.max >= s.maxX - TOLERANCE ? edge.maxX : range.max
+      const start = range.min <= s.minX + TOLERANCE ? left : range.min
+      const end = range.max >= s.maxX - TOLERANCE ? right : range.max
       if (start > cursor) undimmed.push({ x: cursor, y, width: start - cursor, height })
       dimmed.push({
         x: start - DIMMED_BLEED,
@@ -303,7 +307,7 @@ function dimmedArea(groups: readonly HighlightSpan[][], padding: number) {
       })
       cursor = end
     }
-    if (cursor < edge.maxX) undimmed.push({ x: cursor, y, width: edge.maxX - cursor, height })
+    if (cursor < right) undimmed.push({ x: cursor, y, width: right - cursor, height })
   }
   return { dimmed, undimmed: dimmed.length === 0 ? [] : undimmed }
 }

@@ -395,6 +395,30 @@ describe('highlightFills', () => {
     expect(dimmed({ x: 75, y: 30 })).toBe(false)
   })
 
+  it('covers the curve of an inside corner, dimmed or not', () => {
+    // At 20pt: padding 4, radius 5. Both steps' curves reach past the narrower line's edge at 54.
+    const [fill] = highlightFills(
+      [
+        [
+          line(0, [yellow(0, 100, { dimmed: true })]),
+          line(28, [yellow(0, 50, { dimmed: true })]),
+          line(56, [yellow(0, 50)]),
+          line(84, [yellow(0, 100)]),
+        ],
+      ],
+      4,
+      4,
+      5,
+    )
+    // The bands meet at 24 and 80; each curve's middle is 5 * (1 - 1 / sqrt(2)) from both edges.
+    const reach = 1.4
+    const dimmedCurve = { x: 54 + reach, y: 24 + reach }
+    const focusedCurve = { x: 54 + reach, y: 80 - reach }
+    expect(inRects(fill?.dimmed ?? [], dimmedCurve)).toBe(true)
+    expect(inRects(fill?.undimmed ?? [], dimmedCurve)).toBe(false)
+    expect(inRects(fill?.undimmed ?? [], focusedCurve)).toBe(true)
+  })
+
   it('has no dimmed area when nothing is dimmed', () => {
     const [fill] = highlightFills([[line(0, [yellow(0, 50)])]], 4, 2, 4)
     expect(fill?.dimmed).toEqual([])
