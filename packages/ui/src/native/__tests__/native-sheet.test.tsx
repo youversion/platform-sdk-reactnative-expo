@@ -762,25 +762,37 @@ describe('NativeSheet', () => {
       })
     })
 
-    it.each(cases)('themes the sheet chrome for the $theme theme', ({ theme }) => {
-      render(
+    it.each(cases)('keeps the $theme shadow until dismissal finishes', ({ theme }) => {
+      setDeferCloseCompletion(true)
+      const sheet = (isOpen: boolean) => (
         <SheetProvider>
           <View>
-            <NativeSheet isOpen={true} onClose={() => {}} theme={theme}>
+            <NativeSheet isOpen={isOpen} onClose={() => {}} theme={theme}>
               <Text testID="sheet-content">Sheet content</Text>
             </NativeSheet>
           </View>
-        </SheetProvider>,
+        </SheetProvider>
       )
+      const { getByTestId, rerender } = render(sheet(false))
+      const content = getByTestId('sheet-content', { includeHiddenElements: true })
+      const surface = { backgroundColor: SHEET_SURFACE[theme] }
+      const shadowed = { ...surface, boxShadow: SHEET_TOP_SHADOW[theme] }
+      expect(latestBottomSheetProps.backgroundStyle).toStrictEqual(surface)
 
-      expect(latestBottomSheetProps.backgroundStyle).toEqual({
-        backgroundColor: SHEET_SURFACE[theme],
-        boxShadow: SHEET_TOP_SHADOW[theme],
-      })
+      rerender(sheet(true))
+      expect(getByTestId('sheet-content')).toBe(content)
+      expect(latestBottomSheetProps.backgroundStyle).toEqual(shadowed)
       expect(latestBottomSheetProps.handleIndicatorStyle).toEqual([
         { backgroundColor: SHEET_HANDLE.light },
         { backgroundColor: SHEET_HANDLE[theme] },
       ])
+
+      rerender(sheet(false))
+      expect(latestBottomSheetProps.backgroundStyle).toEqual(shadowed)
+
+      act(() => completePendingClose())
+      expect(latestBottomSheetProps.backgroundStyle).toStrictEqual(surface)
+      expect(getByTestId('sheet-content', { includeHiddenElements: true })).toBe(content)
     })
 
     it.each(cases)('themes the header text for the $theme theme', ({ theme, text }) => {
