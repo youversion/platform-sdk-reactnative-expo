@@ -5,6 +5,9 @@ import {
   corners,
   flushAligned,
   highlightFills,
+  highlightRegions,
+  MAX_TILE_PIXELS,
+  MAX_TILE_SIDE,
   pathData,
   rectsPath,
   roundedCorners,
@@ -423,5 +426,52 @@ describe('highlightFills', () => {
     const [fill] = highlightFills([[line(0, [yellow(0, 50)])]], 4, 2, 4)
     expect(fill?.dimmed).toEqual([])
     expect(fill?.undimmed).toEqual([])
+  })
+})
+
+describe('highlightRegions', () => {
+  const SCALE = 3
+  const lines = (count: number, painted: (index: number) => boolean): HighlightLine[] =>
+    Array.from({ length: count }, (_, i) => line(i * 30, painted(i) ? [yellow(0, 340)] : [], 22))
+
+  it('draws distant highlights apart, with nothing over the blank space between', () => {
+    const regions = highlightRegions([lines(300, (i) => i === 0 || i === 299)], 4, 4, 5, SCALE)
+    const tiles = regions.flatMap((region) => region.tiles)
+    expect(tiles).toHaveLength(2)
+    expect(tiles.every((tile) => tile.height <= 32)).toBe(true)
+    expect(tiles[1]?.y).toBeGreaterThan(8900)
+  })
+
+  it('slices a long highlight into bounded tiles that meet on whole pixels', () => {
+    const [region, ...rest] = highlightRegions([lines(300, () => true)], 4, 4, 5, SCALE)
+    expect(rest).toEqual([])
+    const tiles = region?.tiles ?? []
+    expect(tiles.length).toBeGreaterThan(1)
+    tiles.forEach((tile, i) => {
+      const [top, width, height] = [tile.y, tile.width, tile.height].map((v) => v * SCALE)
+      expect((width ?? 0) * (height ?? 0)).toBeLessThanOrEqual(MAX_TILE_PIXELS)
+      expect(height).toBeLessThanOrEqual(MAX_TILE_SIDE)
+      expect(top).toBeCloseTo(Math.round(top ?? 0))
+      const next = tiles[i + 1]
+      if (next !== undefined) expect(tile.y + tile.height).toBeCloseTo(next.y)
+    })
+    // The first line's band starts at -4; the last line's ends at 299 * 30 + 22 + 4.
+    expect(tiles[0]?.y).toBeCloseTo(-4)
+    const last = tiles.at(-1)
+    expect((last?.y ?? 0) + (last?.height ?? 0)).toBeCloseTo(8996)
+    // One outline runs through every tile, so a cut neither rounds nor breaks it.
+    expect(region?.fills).toHaveLength(1)
+    expect(region?.fills[0]?.d.match(/M/g)).toHaveLength(1)
+  })
+
+  it('keeps joined paragraphs in one region, however wide their margin', () => {
+    const blocks = [[line(0, [yellow(0, 80)])], [line(100, [yellow(0, 90)])]]
+    const [region, ...rest] = highlightRegions(blocks, 4, 4, 5, SCALE)
+    expect(rest).toEqual([])
+    expect(region?.tiles).toEqual([expect.objectContaining({ y: -4, height: 128 })])
+  })
+
+  it('has no regions without a highlight', () => {
+    expect(highlightRegions([lines(3, () => false)], 4, 4, 5, SCALE)).toEqual([])
   })
 })

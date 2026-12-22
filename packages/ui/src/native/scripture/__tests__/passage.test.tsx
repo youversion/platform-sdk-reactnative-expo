@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import { Children, isValidElement, type ReactElement } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
-import { Path } from 'react-native-svg'
+import Svg, { Mask, Path } from 'react-native-svg'
 import type { ReactTestInstance } from 'react-test-renderer'
 
 import { LocaleProvider } from '../../../i18n/locale-context'
@@ -860,6 +860,37 @@ describe('highlight outline', () => {
     expect(paths()[0]?.props.d.match(/M/g)).toHaveLength(1)
     // Rounded corners.
     expect(paths()[0]?.props.d).toContain('A')
+  })
+
+  it('draws a long dimmed highlight as adjoining tiles, each with its own mask', () => {
+    const { blocks } = parsePassage(
+      '<div><div class="p"><span class="yv-v" v="1"></span>Long verse</div></div>',
+    )
+    render(
+      <LocaleProvider locale="en">
+        <Passage
+          blocks={blocks}
+          look={LOOK}
+          selected={new Set()}
+          paint={new Map([[1, YELLOW]])}
+          focus={new Set([2])}
+          onNotePress={() => undefined}
+        />
+      </LocaleProvider>,
+    )
+    const lines = Array.from({ length: 300 }, (_, i) => ({ ...line('words', 300), y: i * 33 }))
+    layOut('Long verse', lines, 0)
+    const tiles = screen.UNSAFE_queryAllByType(Svg)
+    expect(tiles.length).toBeGreaterThan(1)
+    tiles.slice(1).forEach((tile, i) => {
+      const above = tiles[i]
+      expect(StyleSheet.flatten(tile.props.style).top).toBeCloseTo(
+        StyleSheet.flatten(above?.props.style).top + above?.props.height,
+      )
+    })
+    const masks = screen.UNSAFE_queryAllByType(Mask).map((mask) => mask.props.id)
+    expect(new Set(masks).size).toBe(tiles.length)
+    expect(paths().map((path) => path.props.mask)).toEqual(masks.map((mask) => `url(#${mask})`))
   })
 
   it('waits for a probe before drawing a verse that starts mid-paragraph', () => {

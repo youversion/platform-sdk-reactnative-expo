@@ -47,7 +47,14 @@ export type HighlightFill = {
   undimmed: Rect[]
 }
 
+/** Fills that touch no other region's, and the tiles that together show them. */
+export type HighlightRegion = { fills: HighlightFill[]; tiles: Rect[] }
+
 const TOLERANCE = 0.5
+// react-native-svg backs an Android view with one ARGB bitmap: 16 MiB here, against the
+// ~100 MiB Android refuses to draw. The side stays within common GPU texture limits.
+export const MAX_TILE_PIXELS = 2048 * 2048
+export const MAX_TILE_SIDE = 4096
 const DIMMED_BLEED = 1
 
 export function span(
@@ -122,11 +129,18 @@ export function highlightFills(
   padding: number,
   radius: number,
 ): HighlightFill[] {
-  const lines = blocks.flat()
-  const allBands = blockBands(blocks, outer).flat()
+  return fillsOf(blocks.flat(), blockBands(blocks, outer).flat(), padding, radius)
+}
+
+function fillsOf(
+  lines: readonly HighlightLine[],
+  lineBands: readonly Range[],
+  padding: number,
+  radius: number,
+): HighlightFill[] {
   return spansByStyle(
     lines.map((line) => line.runs),
-    allBands,
+    lineBands,
   ).map(({ style, lines: spans }) => {
     const groups = chains(spans, padding).map(flushAligned)
     const outlines = groups.map((chain) => pathData(corners(chain, padding), radius))
@@ -135,36 +149,65 @@ export function highlightFills(
   })
 }
 
-/** A whole-point box that holds every fill `highlightFills` draws for these lines; null when none. */
-export function highlightBounds(
+/**
+ * Splits the highlights where no line paints, then slices each region into tiles small enough
+ * for one Android bitmap. Tile edges sit on whole physical pixels, so slices meet without a seam.
+ */
+export function highlightRegions(
   blocks: readonly (readonly HighlightLine[])[],
   outer: number,
   padding: number,
-): Rect | null {
-  let minX = Infinity
-  let maxX = -Infinity
-  let minY = Infinity
-  let maxY = -Infinity
-  for (const lines of blocks) {
-    for (const line of lines) {
-      minY = Math.min(minY, line.top)
-      maxY = Math.max(maxY, line.bottom)
-      for (const run of line.runs) {
-        minX = Math.min(minX, run.minX)
-        maxX = Math.max(maxX, run.maxX)
-      }
+  radius: number,
+  scale: number,
+): HighlightRegion[] {
+  const allBands = blockBands(blocks, outer).flat()
+  const painted = blocks
+    .flat()
+    .flatMap((line, i) => {
+      const band = allBands[i]
+      return band === undefined || line.runs.length === 0 ? [] : [{ line, band }]
+    })
+    .sort((a, b) => a.band.min - b.band.min)
+  const groups: { top: number; bottom: number; lines: typeof painted }[] = []
+  for (const entry of painted) {
+    const top = Math.floor(entry.band.min * scale)
+    const bottom = Math.ceil(entry.band.max * scale)
+    const group = groups.at(-1)
+    // Lines close enough to share an outline stay together, and regions never overlap, or a
+    // translucent colour would paint twice.
+    if (group === undefined || top > group.bottom + TOLERANCE * scale) {
+      groups.push({ top, bottom, lines: [entry] })
+    } else {
+      group.bottom = Math.max(group.bottom, bottom)
+      group.lines.push(entry)
     }
   }
-  if (minX > maxX || minY > maxY) return null
-  // Joined bands meet between their lines; the rest reach `outer` past them.
-  const x = Math.floor(minX - padding - DIMMED_BLEED)
-  const y = Math.floor(minY - outer - DIMMED_BLEED)
-  return {
-    x,
-    y,
-    width: Math.ceil(maxX + padding + DIMMED_BLEED) - x,
-    height: Math.ceil(maxY + outer + DIMMED_BLEED) - y,
-  }
+  return groups.flatMap(({ top, bottom, lines }) => {
+    const fills = fillsOf(
+      lines.map(({ line }) => line),
+      lines.map(({ band }) => band),
+      padding,
+      radius,
+    )
+    if (fills.length === 0) return []
+    const runs = lines.flatMap(({ line }) => line.runs)
+    const left = Math.floor((Math.min(...runs.map((run) => run.minX)) - padding) * scale)
+    const right = Math.ceil((Math.max(...runs.map((run) => run.maxX)) + padding) * scale)
+    const step = Math.max(
+      1,
+      Math.min(MAX_TILE_SIDE, Math.floor(MAX_TILE_PIXELS / Math.max(1, right - left))),
+    )
+    const tiles: Rect[] = []
+    for (let y = top; y < bottom; y += step) {
+      tiles.push({
+        x: left / scale,
+        y: y / scale,
+        width: (right - left) / scale,
+        height: (Math.min(y + step, bottom) - y) / scale,
+      })
+    }
+    return [{ fills, tiles }]
+  })
 }
 
 /** Merges each line's runs into spans and groups them by colour, one entry per line. */

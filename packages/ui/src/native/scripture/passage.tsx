@@ -13,6 +13,7 @@ import {
   type RefObject,
 } from 'react'
 import {
+  PixelRatio,
   Platform,
   Pressable,
   Text as RNText,
@@ -33,7 +34,7 @@ import { palette } from '../../theme/palette'
 import { READER_LINE_SPACING } from '../../stores/types/reader-line-spacing'
 import { directionMark } from './direction-mark'
 import type { HighlightPaint } from './highlight-colors'
-import { highlightBounds, highlightFills, rectsPath, type HighlightLine } from './highlight-outline'
+import { highlightRegions, rectsPath, type HighlightLine } from './highlight-outline'
 import {
   BAND_ASCENT,
   BAND_DESCENT,
@@ -254,41 +255,49 @@ function HighlightCanvas({
   // Half the space between glyph bands, which the outer lines extend by (Swift's lineSpacing / 2).
   const outer = Math.max(0, (look.lineMultiple - BAND_ASCENT - BAND_DESCENT) * fontSize) / 2
   const padding = HIGHLIGHT_OUTLINE_PAD * fontSize
-  const fills = useMemo(
-    () => highlightFills(blocks, outer, padding, HIGHLIGHT_RADIUS * fontSize),
-    [blocks, outer, padding, fontSize],
+  const scale = PixelRatio.get()
+  const regions = useMemo(
+    () => highlightRegions(blocks, outer, padding, HIGHLIGHT_RADIUS * fontSize, scale),
+    [blocks, outer, padding, fontSize, scale],
   )
-  const bounds = useMemo(() => highlightBounds(blocks, outer, padding), [blocks, outer, padding])
-  if (fills.length === 0 || bounds === null) return null
-  const { x, y, width, height } = bounds
-  return (
-    <Svg
-      pointerEvents="none"
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      width={width}
-      height={height}
-      viewBox={`${x} ${y} ${width} ${height}`}
-      style={{ position: 'absolute', top: y, ...leftEdge(x, look.rtl) }}
-    >
-      {fills.map((fill, i) => {
-        if (fill.dimmed.length === 0) {
-          return <Path key={i} d={fill.d} fill={fill.style} />
-        }
-        const mask = `${id}-dim-${i}`
-        return (
-          <Fragment key={i}>
-            <Defs>
-              <Mask id={mask} maskUnits="userSpaceOnUse" x={x} y={y} width={width} height={height}>
-                <Path d={rectsPath(fill.dimmed)} fill={DIM_MASK_INK} fillOpacity={DIM_ALPHA} />
-                <Path d={rectsPath(fill.undimmed)} fill={DIM_MASK_INK} />
-              </Mask>
-            </Defs>
-            <Path d={fill.d} fill={fill.style} mask={`url(#${mask})`} />
-          </Fragment>
-        )
-      })}
-    </Svg>
+  return regions.flatMap(({ fills, tiles }, region) =>
+    tiles.map(({ x, y, width, height }, tile) => (
+      <Svg
+        key={`${region}-${tile}`}
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        width={width}
+        height={height}
+        viewBox={`${x} ${y} ${width} ${height}`}
+        style={{ position: 'absolute', top: y, ...leftEdge(x, look.rtl) }}
+      >
+        {fills.map((fill, i) => {
+          if (fill.dimmed.length === 0) {
+            return <Path key={i} d={fill.d} fill={fill.style} />
+          }
+          const mask = `${id}-dim-${region}-${tile}-${i}`
+          return (
+            <Fragment key={i}>
+              <Defs>
+                <Mask
+                  id={mask}
+                  maskUnits="userSpaceOnUse"
+                  x={x}
+                  y={y}
+                  width={width}
+                  height={height}
+                >
+                  <Path d={rectsPath(fill.dimmed)} fill={DIM_MASK_INK} fillOpacity={DIM_ALPHA} />
+                  <Path d={rectsPath(fill.undimmed)} fill={DIM_MASK_INK} />
+                </Mask>
+              </Defs>
+              <Path d={fill.d} fill={fill.style} mask={`url(#${mask})`} />
+            </Fragment>
+          )
+        })}
+      </Svg>
+    )),
   )
 }
 
