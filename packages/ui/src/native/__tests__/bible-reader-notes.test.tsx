@@ -1461,6 +1461,64 @@ describe('BibleReader edit and delete saved notes', () => {
     expect(deleteNote).toHaveBeenCalledWith('token', 'colored', colored.passage, colored.color)
   })
 
+  it('keeps changed text as a new note for the same passage after Delete', async () => {
+    signedInWithNotes()
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
+    render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
+    await openEditor('cross')
+
+    fireEvent.changeText(editorView().getByTestId('bible-note-text'), 'Keep this')
+    await user.press(editorView().getByTestId('bible-note-delete'))
+    expect(alert).toHaveBeenCalledWith(
+      'Delete saved note?',
+      'This note will be permanently deleted. Your unsaved note text will be kept.',
+      expect.any(Array),
+      expect.anything(),
+    )
+    listNotes.mockResolvedValue({ data: [colored], next_page_token: null })
+    await pressAlertButton(alert, 'Delete saved note?', 'Delete')
+
+    const composer = within(await screen.findByTestId('bible-note-composer'))
+    expect(screen.queryByTestId('bible-note-editor')).toBeNull()
+    expect(composer.getByTestId('bible-note-reference')).toHaveTextContent(/^(JHN|John) 1:2-2:3$/)
+    expect(composer.getByTestId('bible-note-text').props.value).toBe('Keep this')
+    expect(createNote).not.toHaveBeenCalled()
+
+    // Clearing the text stays in Create, not back to the saved list.
+    fireEvent.changeText(composer.getByTestId('bible-note-text'), '')
+    expect(screen.queryByTestId('bible-note-saved-notes')).toBeNull()
+    fireEvent.changeText(composer.getByTestId('bible-note-text'), 'Keep this')
+
+    await user.press(composer.getByTestId('bible-note-save'))
+    await waitFor(() => expect(createNote).toHaveBeenCalledTimes(1))
+    expect(createNote).toHaveBeenCalledWith(
+      'token',
+      expect.objectContaining({
+        content: 'Keep this',
+        status: 'public',
+        passage: crossChapter.passage,
+      }),
+    )
+    expect(updateNote).not.toHaveBeenCalled()
+    await waitFor(() => expect(screen.queryByTestId('bible-note-composer')).toBeNull())
+  })
+
+  it('uses the permanent message when the text did not change', async () => {
+    signedInWithNotes()
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
+    render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
+    await openEditor('colored')
+
+    await user.press(editorView().getByTestId('bible-note-visibility'))
+    await user.press(editorView().getByTestId('bible-note-delete'))
+    expect(alert).toHaveBeenCalledWith(
+      'Delete saved note?',
+      'This note will be permanently deleted.',
+      expect.any(Array),
+      expect.anything(),
+    )
+  })
+
   describe('deleting the last cached note from Edit', () => {
     const another: Note = {
       id: 'another',

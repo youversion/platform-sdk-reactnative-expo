@@ -54,6 +54,7 @@ import {
 import { buildVerseActionSwatches, type VerseActionSwatch } from '../lib/verse-action-swatches'
 import { DEFAULT_VERSE_ACTIONS, mergeVerseRanges, resolveVerseActions } from '../lib/verse-actions'
 import type { NoteDraft } from '../lib/note-draft'
+import { noteEditHasUnsavedText } from '../lib/note-edit'
 import {
   BibleNoteComposer,
   type NoteSheetView,
@@ -1201,15 +1202,26 @@ export function BibleReader({
     if (session === null) {
       return
     }
-    const deletedId = session.note.id
+    const { note, fields, passage: title } = session
     const sheetAtDelete = noteSheetGeneration.current
     void editor.deleteFromEdit().then((deleted) => {
       if (!deleted) {
         return
       }
-      setDeletedNoteIds((current) => new Set(current).add(deletedId))
+      setDeletedNoteIds((current) => new Set(current).add(note.id))
       // Close or another verse replaced this sheet while the delete was in flight.
       if (noteSheetGeneration.current !== sheetAtDelete) {
+        return
+      }
+      if (note.passage != null && noteEditHasUnsavedText(note, fields)) {
+        notes.keepDeletedNote({
+          title,
+          versionId: note.passage.version_id,
+          passageId: note.passage.passage_id,
+          ...fields,
+        })
+        setSavedVerse(null)
+        setFocusNoteId(null)
         return
       }
       if (savedVerse === null) {

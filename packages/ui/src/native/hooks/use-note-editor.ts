@@ -16,6 +16,7 @@ import {
   noteEditChanges,
   noteEditFields,
   noteEditHasChanges,
+  noteEditHasUnsavedText,
   type NoteEditFields,
 } from '../../lib/note-edit'
 import type { NoteVisibility } from '../../lib/note-draft'
@@ -362,7 +363,9 @@ export function useNoteEditor(options: {
         }
         Alert.alert(
           t('notesDeleteTitle'),
-          t('notesDeletePermanentMessage'),
+          noteEditHasUnsavedText(note, current.fields)
+            ? t('notesDeleteMessage')
+            : t('notesDeletePermanentMessage'),
           [
             {
               text: t('cancel'),
