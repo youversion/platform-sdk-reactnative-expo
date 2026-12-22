@@ -11,8 +11,17 @@ import BottomSheet, {
   BottomSheetView,
   type BottomSheetBackdropProps,
 } from '@gorhom/bottom-sheet'
-import { Portal, PortalHost } from '@rn-primitives/portal'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { PortalHost } from '@rn-primitives/portal'
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import {
   Platform,
   Pressable,
@@ -43,6 +52,42 @@ type SheetState = {
 const useSheetStore = create<SheetState>(() => ({
   activeSheetId: null,
 }))
+
+// @rn-primitives/portal publishes children in useEffect, so the host paints the
+// previous sheet for one frame. Footnotes close on the passage-change render,
+// and that late publish is what still shows the old note. Publish before paint.
+const useSheetPortalStore = create<{ nodes: Record<string, ReactNode> }>(() => ({
+  nodes: {},
+}))
+
+function SheetPortal({ name, children }: { name: string; children: ReactNode }) {
+  useLayoutEffect(() => {
+    useSheetPortalStore.setState((state) => ({
+      nodes: { ...state.nodes, [name]: children },
+    }))
+  }, [name, children])
+  useLayoutEffect(() => {
+    return () => {
+      useSheetPortalStore.setState((state) => {
+        const nodes = { ...state.nodes }
+        delete nodes[name]
+        return { nodes }
+      })
+    }
+  }, [name])
+  return null
+}
+
+function SheetPortalHost() {
+  const nodes = useSheetPortalStore((state) => state.nodes)
+  return (
+    <>
+      {Object.entries(nodes).map(([name, node]) => (
+        <Fragment key={name}>{node}</Fragment>
+      ))}
+    </>
+  )
+}
 
 export type NativeSheetProps = {
   isOpen: boolean
@@ -129,7 +174,7 @@ function NativeSheetImpl({
   const activeSheetId = useSheetStore((s) => s.activeSheetId)
   const isActive = activeSheetId === sheetId
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (Platform.OS === 'web') return
     useSheetStore.setState((state) => {
       if (isOpen) return { activeSheetId: sheetId }
@@ -140,7 +185,7 @@ function NativeSheetImpl({
 
   // A locked sheet keeps isOpen through displacement. When the covering sheet
   // clears the host, reclaim it so the locked sheet can snap back open.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (Platform.OS === 'web') return
     if (isOpen && activeSheetId === null) {
       useSheetStore.setState({ activeSheetId: sheetId })
@@ -159,7 +204,7 @@ function NativeSheetImpl({
   if (Platform.OS === 'web') return null
 
   return (
-    <Portal name={`native-sheet-${sheetId}`} hostName={HOST_NAME}>
+    <SheetPortal name={`native-sheet-${sheetId}`}>
       <SheetHost
         isActive={isActive}
         isOpen={isOpen}
@@ -182,7 +227,7 @@ function NativeSheetImpl({
       >
         {children}
       </SheetHost>
-    </Portal>
+    </SheetPortal>
   )
 }
 
@@ -281,7 +326,7 @@ function SheetHost({
   const outerPointerEvents: 'none' | 'box-none' | 'auto' =
     Platform.OS === 'android' ? (isActive ? (modal ? 'auto' : 'box-none') : 'none') : 'box-none'
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     // A second footnote tap may keep isActive=true, so use openKey to snap open
     // again even when the boolean state did not change.
     const openKeyChanged = openKey !== lastOpenKeyRef.current
@@ -448,6 +493,7 @@ export function NativeSheetProvider({ children }: { children: ReactNode }): Reac
     <>
       {children}
       <PortalHost name={HOST_NAME} />
+      <SheetPortalHost />
     </>
   )
 }
