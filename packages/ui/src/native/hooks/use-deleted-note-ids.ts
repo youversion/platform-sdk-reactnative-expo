@@ -2,7 +2,7 @@ import { useState, type Dispatch, type SetStateAction } from 'react'
 
 const NO_DELETED: ReadonlySet<string> = new Set()
 
-/** Drop deleted ids on the scope-change render. An effect would hide a same-id note for one paint. */
+/** Deleted note ids for the current scope. A new scope clears them. */
 export function useDeletedNoteIds(
   scopeKey: string,
 ): readonly [ReadonlySet<string>, Dispatch<SetStateAction<ReadonlySet<string>>>] {
