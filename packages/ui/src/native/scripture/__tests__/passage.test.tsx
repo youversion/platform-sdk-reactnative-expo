@@ -102,11 +102,11 @@ function textLine(text: string, x: number, width: number): TextLine {
 
 // Both platforms count a wrapped line's trailing spaces in line.width (measured), so
 // the window drops them on either. Under RTL, iOS reports them on the left of the box
-// and Android on the right.
+// and Android on the right. Android's last line reports them on the left, like iOS.
 describe.each([
-  ['ios', 28],
-  ['android', 24],
-] as const)('lineWindow on %s', (os, rtlLeft) => {
+  ['ios', 28, 28],
+  ['android', 24, 28],
+] as const)('lineWindow on %s', (os, wrappedRtlLeft, lastRtlLeft) => {
   beforeEach(() => {
     jest.replaceProperty(Platform, 'OS', os)
   })
@@ -116,19 +116,27 @@ describe.each([
   })
 
   it('ends at the last word of a wrapped LTR line', () => {
-    const opening = lineWindow(textLine('of the  ', 0, 48), 4, false, 10, 6, 2, 20)
+    const opening = lineWindow(textLine('of the  ', 0, 48), 4, false, 10, 6, 2, 20, false)
     expect(opening.left).toBe(8)
     expect(opening.width).toBe(44)
   })
 
   it('ends at the last word of a wrapped RTL line', () => {
-    const opening = lineWindow(textLine('of the ', 20, 44), 4, true, 10, 6, 2, 20)
-    expect(opening.left).toBe(rtlLeft)
+    const opening = lineWindow(textLine('of the ', 20, 44), 4, true, 10, 6, 2, 20, false)
+    expect(opening.left).toBe(wrappedRtlLeft)
+    expect(opening.left + opening.width).toBe(wrappedRtlLeft + 44)
+    expect(opening.width).toBe(44)
+  })
+
+  it('keeps both edges of a final RTL line ending in a space', () => {
+    const opening = lineWindow(textLine('of the ', 20, 44), 4, true, 10, 6, 2, 20, true)
+    expect(opening.left).toBe(lastRtlLeft)
+    expect(opening.left + opening.width).toBe(lastRtlLeft + 44)
     expect(opening.width).toBe(44)
   })
 
   it('keeps the full width of a line without trailing spaces', () => {
-    const opening = lineWindow(textLine('service:', 0, 40), 4, false, 10, 6, 2, 20)
+    const opening = lineWindow(textLine('service:', 0, 40), 4, false, 10, 6, 2, 20, true)
     expect(opening.width).toBe(44)
   })
 })
