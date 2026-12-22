@@ -58,18 +58,26 @@ export function verseLineBoxes(
   const points: { verse: number; index: number }[] = []
   let cursor = 0
   for (const needle of needles) {
-    // Drop the space before the words. Keep the space after them, so a short word
-    // cannot match inside a longer word in the verse before it.
+    // Keep the space before the words when the line still has it, so a short word
+    // cannot match the end of a longer word in the verse before it. Drop that
+    // space only when layout has already removed it. Keep the space after the
+    // words, so a short word cannot match inside a longer word either.
     const text = needle.text.trimStart()
     if (text.trim() === '') {
       continue
     }
-    const index = actual.indexOf(text, cursor)
+    let matched = needle.text
+    let index = actual.indexOf(matched, cursor)
+    if (index < 0 && matched !== text) {
+      matched = text
+      index = actual.indexOf(matched, cursor)
+    }
     if (index < 0) {
       break
     }
-    points.push({ verse: needle.verse, index })
-    cursor = index + text.length
+    const lead = matched.length - text.length
+    points.push({ verse: needle.verse, index: index + lead })
+    cursor = index + matched.length
   }
   if (points.length === 0) {
     return null
@@ -82,7 +90,15 @@ export function verseLineBoxes(
       continue
     }
     const next = points[i + 1]
-    const end = next === undefined ? actual.length : next.index
+    let end = actual.length
+    if (next !== undefined) {
+      end = next.index
+      // The space before the next verse is not this verse's words. Leaving it
+      // in the range pulls this box onto the next line when that space wraps.
+      while (end > point.index && actual.charAt(end - 1).trim() === '') {
+        end -= 1
+      }
+    }
     const box = boxCovering(lines, point.index, end)
     if (box === null) {
       continue

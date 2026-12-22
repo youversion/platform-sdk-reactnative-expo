@@ -111,6 +111,38 @@ describe('verseLineBoxes', () => {
     expect(boxes?.get(2)).toEqual({ y: 20, height: 20 })
   })
 
+  it('keeps a leading space so a short word does not match the end of an earlier word', () => {
+    const block = blockOf(
+      '<div><div class="p"><span class="yv-v" v="1"></span><span class="yv-vlbl">1</span>' +
+        'And <span class="wj">she answered. Follow me and you will see.</span>' +
+        '<span class="yv-v" v="2"></span><span class="yv-vlbl">2</span>' +
+        '<span class="add"> he </span>left.</div></div>',
+    )
+    const boxes = verseLineBoxes(
+      [
+        { text: 'And she answered. Follow me and you will see. ', y: 0, height: 20 },
+        { text: 'he left.', y: 20, height: 20 },
+      ],
+      block,
+      false,
+    )
+
+    expect(boxes?.get(1)).toEqual({ y: 0, height: 20 })
+    expect(boxes?.get(2)).toEqual({ y: 20, height: 20 })
+
+    const leadingOnNextLine = verseLineBoxes(
+      [
+        { text: 'And she answered. Follow me and you will see.', y: 0, height: 20 },
+        { text: ' he left.', y: 20, height: 20 },
+      ],
+      block,
+      false,
+    )
+
+    expect(leadingOnNextLine?.get(1)).toEqual({ y: 0, height: 20 })
+    expect(leadingOnNextLine?.get(2)).toEqual({ y: 20, height: 20 })
+  })
+
   it('keeps a trailing space so a short word does not match inside an earlier word', () => {
     const block = blockOf(
       '<div><div class="p"><span class="yv-v" v="1"></span><span class="yv-vlbl">1</span>' +
