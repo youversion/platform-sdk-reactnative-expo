@@ -275,6 +275,57 @@ describe('shared ghosts', () => {
   })
 })
 
+describe('Android space probe', () => {
+  const html =
+    `<div><div class="p"><span class="yv-v" v="8"></span><span class="yv-vlbl">8</span>` +
+    `${WORDS}</div></div>`
+
+  beforeEach(() => {
+    jest.replaceProperty(Platform, 'OS', 'android')
+  })
+
+  afterEach(() => {
+    jest.restoreAllMocks()
+  })
+
+  it('trims a selected underline from the measured space width', () => {
+    const { blocks } = parsePassage(html)
+    render(
+      <LocaleProvider locale="en">
+        <Passage
+          blocks={blocks}
+          look={LOOK}
+          selected={new Set([8])}
+          paint={new Map()}
+          focus={null}
+          onVersePress={() => undefined}
+          onNotePress={() => undefined}
+        />
+      </LocaleProvider>,
+    )
+
+    fireWrappedLines([
+      { text: '8 In the beginning ', y: 0 },
+      { text: 'God created the heavens and the earth', y: 32 },
+    ])
+
+    const probe = screen.root.findAll(
+      (node) => node.props.onTextLayout !== undefined && node.props.children === '\u00a0',
+    )[0]
+    if (probe === undefined) throw new Error('expected the Android space probe')
+    fireEvent(probe, 'textLayout', {
+      nativeEvent: { lines: [{ ...LINE, text: '\u00a0', width: 4 }] },
+    })
+
+    const strips = screen.root.findAll((node) => {
+      const style = StyleSheet.flatten(node.props.style)
+      return style?.height === 1 && style.overflow === 'hidden' && style.position === 'absolute'
+    })
+    const widths = [...new Set(strips.map((strip) => StyleSheet.flatten(strip.props.style).width))]
+    expect(widths).toEqual([196, 200])
+  })
+})
+
 const LOOK: PassageLook = {
   fontSize: 20,
   lineMultiple: 1.64,
