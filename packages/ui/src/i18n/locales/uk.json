@@ -124,7 +124,7 @@
   "notesPlaceholder": "Додати нотатку…",
   "notesDiscardTitle": "Скасувати нотатку?",
   "notesDiscardMessage": "Вашу нотатку не збережено. Скасувати зміни?",
-  "notesDiscard": "Скасувати",
+  "notesDiscard": "Відхилити",
   "notesVerseIndicatorAccessibilityLabel": "Нотатки {{verse}}",
   "showLess": "Менше",
   "addHighlightAriaLabel": "Додати позначення {{color}}",
