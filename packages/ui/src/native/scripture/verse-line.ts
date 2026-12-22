@@ -46,6 +46,55 @@ function firstReadableText(inlines: readonly Inline[], smallCaps: boolean): stri
   return ''
 }
 
+function isWordStart(actual: string, index: number): boolean {
+  if (index <= 0) {
+    return true
+  }
+  return !/[\p{L}\p{N}]/u.test(actual.charAt(index - 1))
+}
+
+// A trimmed search can land inside an earlier word, so keep looking until the
+// match starts a word.
+function indexOfWordStart(actual: string, text: string, cursor: number): number {
+  let from = cursor
+  while (from <= actual.length) {
+    const index = actual.indexOf(text, from)
+    if (index < 0) {
+      return -1
+    }
+    if (isWordStart(actual, index)) {
+      return index
+    }
+    from = index + 1
+  }
+  return -1
+}
+
+// Prefer the space before the words when the line still has it. If layout dropped
+// that space, a later " Then" must not win over the verse's opening "Then".
+function findNeedle(
+  actual: string,
+  needle: string,
+  text: string,
+  cursor: number,
+): { index: number; cursor: number } | null {
+  const trimmedIndex = indexOfWordStart(actual, text, cursor)
+  let boundedIndex = -1
+  if (needle !== text) {
+    boundedIndex = actual.indexOf(needle, cursor)
+  }
+  if (boundedIndex >= 0) {
+    const boundedWord = boundedIndex + (needle.length - text.length)
+    if (trimmedIndex < 0 || boundedWord <= trimmedIndex) {
+      return { index: boundedWord, cursor: boundedIndex + needle.length }
+    }
+  }
+  if (trimmedIndex < 0) {
+    return null
+  }
+  return { index: trimmedIndex, cursor: trimmedIndex + text.length }
+}
+
 // Where each verse's words sit inside the paragraph's line boxes. `null` when the
 // line string does not contain those words, so the caller can keep the paragraph box.
 export function verseLineBoxes(
@@ -66,18 +115,12 @@ export function verseLineBoxes(
     if (text.trim() === '') {
       continue
     }
-    let matched = needle.text
-    let index = actual.indexOf(matched, cursor)
-    if (index < 0 && matched !== text) {
-      matched = text
-      index = actual.indexOf(matched, cursor)
-    }
-    if (index < 0) {
+    const found = findNeedle(actual, needle.text, text, cursor)
+    if (found === null) {
       break
     }
-    const lead = matched.length - text.length
-    points.push({ verse: needle.verse, index: index + lead })
-    cursor = index + matched.length
+    points.push({ verse: needle.verse, index: found.index })
+    cursor = found.cursor
   }
   if (points.length === 0) {
     return null

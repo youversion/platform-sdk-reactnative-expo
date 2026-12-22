@@ -111,6 +111,26 @@ describe('verseLineBoxes', () => {
     expect(boxes?.get(2)).toEqual({ y: 20, height: 20 })
   })
 
+  it('uses the opening words when a later repeat still has the leading space', () => {
+    const block = blockOf(
+      '<div><div class="p"><span class="yv-v" v="1"></span><span class="yv-vlbl">1</span>' +
+        'And he said, <span class="wj">Follow me and you will see.</span>' +
+        '<span class="yv-v" v="2"></span><span class="yv-vlbl">2</span>' +
+        '<span class="add"> Then</span> he said, Then he left.</div></div>',
+    )
+    const boxes = verseLineBoxes(
+      [
+        { text: 'And he said, Follow me and you will see.', y: 0, height: 20 },
+        { text: 'Then he said, Then he left.', y: 20, height: 20 },
+      ],
+      block,
+      false,
+    )
+
+    expect(boxes?.get(1)).toEqual({ y: 0, height: 20 })
+    expect(boxes?.get(2)).toEqual({ y: 20, height: 20 })
+  })
+
   it('keeps a leading space so a short word does not match the end of an earlier word', () => {
     const block = blockOf(
       '<div><div class="p"><span class="yv-v" v="1"></span><span class="yv-vlbl">1</span>' +
