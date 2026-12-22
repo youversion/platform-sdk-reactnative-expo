@@ -42,3 +42,19 @@ export function stableIdForRecordingId(
   }
   return match.stable_id
 }
+
+/**
+ * Session pick wins while its route is still listed. Otherwise use the saved
+ * `stable_id`'s current route. A session-only pick with an empty `stable_id`
+ * stays ahead of an older saved choice without writing that route id.
+ */
+export function preferredRouteId(
+  catalog: readonly AudioBible[],
+  sessionId: string | null,
+  savedStableId: string | null,
+): string | null {
+  if (sessionId !== null && catalog.some((recording) => recording.id === sessionId)) {
+    return sessionId
+  }
+  return recordingIdForStableId(catalog, savedStableId)
+}

@@ -11,7 +11,11 @@ import { AppState } from 'react-native'
 import { READER_AUDIO_BIBLE_STABLE_ID_PERSIST_KEY } from '../../lib/constants'
 import { FakeAudioTransport } from '../../test-utils/fake-audio-transport'
 import { youVersionProviderWrapper } from '../../test-utils/youversion-provider-wrapper'
-import { clearBibleAudioCatalogCache } from '../bible-audio-catalog-cache'
+import {
+  clearBibleAudioCatalogCache,
+  loadCachedAudioBiblePage,
+  MAX_CACHED_AUDIO_PAGES,
+} from '../bible-audio-catalog-cache'
 import { BibleAudioPlayback } from '../bible-audio-playback'
 import {
   getSharedBibleAudioPlayback,
@@ -1150,6 +1154,80 @@ describe('useReaderLyrics — narrators', () => {
     await press(() => result.current.lyrics.selectNarrator('3112'))
     expect(result.current.lyrics.recording?.id).toBe('3112')
     expect(savedStableId()).toBeUndefined()
+  })
+
+  it('keeps a later session-only pick ahead of an older saved narrator', async () => {
+    audio.stableIds.set('3112', '')
+    const { result } = await mount('JHN.1')
+    await press(() => result.current.lyrics.selectNarrator('untimed'))
+    expect(savedStableId()).toBe('stable-untimed')
+    await press(() => result.current.lyrics.selectNarrator('3112'))
+    expect(result.current.lyrics.recording?.id).toBe('3112')
+    expect(savedStableId()).toBe('stable-untimed')
+    await press(() => result.current.lyrics.nextChapter())
+    expect(result.current.lyrics.recording?.id).toBe('3112')
+    expect(savedStableId()).toBe('stable-untimed')
+  })
+
+  it('restores a saved narrator on a live host refresh after the catalog route changes', async () => {
+    const withoutSaved: AudioBibleSelection = (_passage, catalog) =>
+      catalog.filter((entry) => entry.stable_id !== 'stable-3112')
+    const { result, rerender } = await mount('JHN.1')
+    await press(() => result.current.lyrics.selectNarrator('3112'))
+    expect(savedStableId()).toBe('stable-3112')
+
+    rerender({ selection: withoutSaved })
+    await flush()
+    expect(result.current.lyrics.recording?.id).toBe('3')
+    expect(savedStableId()).toBe('stable-3112')
+
+    const source = {
+      appKey: 'test-key',
+      apiHost: 'api.youversion.com',
+      installationId: mmkvStorage.getString('yvp.installationId') ?? '',
+    }
+    for (let bibleId = 200; bibleId < 200 + MAX_CACHED_AUDIO_PAGES; bibleId += 1) {
+      await loadCachedAudioBiblePage(source, audio.api.list, bibleId, 99, undefined)
+    }
+    audio.routeIds.set('3112', 'fresh-route')
+
+    rerender({})
+    await flush()
+    expect(result.current.lyrics.recordings.map((entry) => entry.id)).toContain('fresh-route')
+    expect(result.current.lyrics.recording?.id).toBe('fresh-route')
+    expect(savedStableId()).toBe('stable-3112')
+
+    await press(() => result.current.lyrics.selectNarrator('untimed'))
+    expect(savedStableId()).toBe('stable-untimed')
+    await press(() => result.current.lyrics.selectNarrator('fresh-route'))
+    expect(result.current.lyrics.recording?.id).toBe('fresh-route')
+    expect(result.current.lyrics.recording?.clip.url).toBe(
+      'https://audio.test/fresh-route/JHN.1.mp3',
+    )
+    expect(savedStableId()).toBe('stable-3112')
+  })
+
+  it('pauses the fallback when the host allows the saved narrator again', async () => {
+    const withoutSaved: AudioBibleSelection = (_passage, catalog) =>
+      catalog.filter((entry) => entry.stable_id !== 'stable-3112')
+    const { result, rerender } = await mount('JHN.1')
+    await press(() => result.current.lyrics.selectNarrator('3112'))
+    await press(() => result.current.lyrics.openLyrics())
+    expect(result.current.lyrics.isPlaying).toBe(true)
+
+    rerender({ selection: withoutSaved })
+    await flush()
+    expect(result.current.lyrics.recording?.id).toBe('3')
+    expect(result.current.lyrics.isPlaying).toBe(false)
+
+    await press(() => result.current.lyrics.togglePlay())
+    expect(result.current.lyrics.isPlaying).toBe(true)
+
+    rerender({})
+    await flush()
+    expect(result.current.lyrics.recording?.id).toBe('3112')
+    expect(result.current.lyrics.isPlaying).toBe(false)
+    expect(savedStableId()).toBe('stable-3112')
   })
 })
 

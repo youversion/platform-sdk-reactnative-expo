@@ -12,8 +12,8 @@ import { getSharedBibleAudioPlayback } from './bible-audio-session'
 import type { AudioBibleSelection } from './bible-audio-types'
 import { loadReaderRecordings, readerSelectionKey, type ReaderRecording } from './reader-audio-load'
 import {
+  preferredRouteId,
   readPreferredAudioBibleStableId,
-  recordingIdForStableId,
   stableIdForRecordingId,
   writePreferredAudioBibleStableId,
 } from './reader-audio-preference'
@@ -212,10 +212,7 @@ export function useReaderLyrics({
         preferredStableId: readPreferredAudioBibleStableId(),
         signal: abort.signal,
         onCatalog: (catalog) => {
-          const restoredId = recordingIdForStableId(catalog, readPreferredAudioBibleStableId())
-          if (restoredId !== null) {
-            controller.restorePreferredRecordingId(restoredId)
-          }
+          restoreSessionOrSavedPreference(controller, catalog)
           setApplied({ loadKey, catalog, selectionKey: readerSelectionKey(request, catalog, selection) })
         },
       },
@@ -293,6 +290,7 @@ export function useReaderLyrics({
     }
     const generation = controller.currentGeneration()
     const abort = new AbortController()
+    let refreshCatalog: readonly AudioBible[] | null = null
     void loadReaderRecordings(audio, {
       source: { appKey, apiHost, installationId },
       versionId,
@@ -300,16 +298,25 @@ export function useReaderLyrics({
       chapter: chapterNumber,
       verseNumbers,
       selection: selectionRef.current,
-      preferredId: controller.getSnapshot().recording?.id ?? controller.preferredRecordingId(),
+      preferredId: controller.preferredRecordingId(),
       preferredStableId: readPreferredAudioBibleStableId(),
       signal: abort.signal,
+      onCatalog: (catalog) => {
+        restoreSessionOrSavedPreference(controller, catalog)
+        refreshCatalog = catalog
+      },
     })
       .then((recordings) => {
         if (abort.signal.aborted || recordings === null) {
           return
         }
+        const catalog = refreshCatalog ?? applied.catalog
         const playback = sharedPlayback()
-        const storedId = recordingIdForStableId(applied.catalog, readPreferredAudioBibleStableId())
+        const storedId = preferredRouteId(
+          catalog,
+          controller.preferredRecordingId(),
+          readPreferredAudioBibleStableId(),
+        )
         const stop = controller.applySelection(
           generation,
           recordings,
@@ -322,7 +329,15 @@ export function useReaderLyrics({
         if (stop) {
           playback?.stopOwner(ownerId)
         }
-        setApplied({ ...applied, selectionKey: liveSelectionKey })
+        setApplied({
+          loadKey: applied.loadKey,
+          catalog,
+          selectionKey: readerSelectionKey(
+            { versionId, bookId: book, chapter: chapterNumber, verseNumbers },
+            catalog,
+            selectionRef.current,
+          ),
+        })
       })
       .catch(() => {})
     return () => {
@@ -497,6 +512,20 @@ export function useReaderLyrics({
         playFrom(result.at)
       }
     },
+  }
+}
+
+function restoreSessionOrSavedPreference(
+  controller: ReaderLyricsController,
+  catalog: readonly AudioBible[],
+): void {
+  const restoredId = preferredRouteId(
+    catalog,
+    controller.preferredRecordingId(),
+    readPreferredAudioBibleStableId(),
+  )
+  if (restoredId !== null) {
+    controller.restorePreferredRecordingId(restoredId)
   }
 }
 

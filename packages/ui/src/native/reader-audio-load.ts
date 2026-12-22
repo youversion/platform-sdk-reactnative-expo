@@ -8,7 +8,7 @@ import {
   type AudioBiblesClipApi,
 } from './bible-audio-source'
 import type { AudioBiblePassage, AudioBibleSelection, BibleAudioClip } from './bible-audio-types'
-import { recordingIdForStableId } from './reader-audio-preference'
+import { preferredRouteId } from './reader-audio-preference'
 
 export type ReaderRecording = {
   id: string
@@ -77,8 +77,12 @@ export async function loadReaderRecordings(
   }
   request.onCatalog?.(catalog)
   const selected = selectRecordings(passage, catalog, request.selection)
-  const restoredId = recordingIdForStableId(catalog, request.preferredStableId ?? null)
-  const fetchOrder = preferredFirst(selected, restoredId ?? request.preferredId ?? null)
+  const preferredId = preferredRouteId(
+    selected,
+    request.preferredId ?? null,
+    request.preferredStableId ?? null,
+  )
+  const fetchOrder = preferredFirst(selected, preferredId)
   const found = new Map<string, ReaderRecording>()
   let announced = false
   for (const [index, entry] of fetchOrder.entries()) {
