@@ -180,6 +180,7 @@ export class ReaderLyricsController {
     generation: number,
     recordings: readonly ReaderRecording[],
     live: number | null,
+    preferredId: string | null = null,
   ): boolean | null {
     if (generation !== this.generation) {
       return null
@@ -189,6 +190,25 @@ export class ReaderLyricsController {
     const current = this.snapshot.recording
     if (recordings.length === 0) {
       this.clearRecordings()
+      return current !== null
+    }
+    const preferred =
+      preferredId === null
+        ? undefined
+        : recordings.find((recording) => recording.id === preferredId)
+    if (preferred !== undefined) {
+      this.preferredId = preferred.id
+      if (current !== null && current.id === preferred.id) {
+        this.patch({ recordings, narratorsPending: false, available: true })
+        return false
+      }
+      this.patch({
+        recordings,
+        narratorsPending: false,
+        recording: preferred,
+        available: true,
+        idlePosition: current === null ? null : this.sameVerseIn(preferred, live),
+      })
       return current !== null
     }
     if (current !== null && recordings.some((recording) => recording.id === current.id)) {
@@ -234,6 +254,11 @@ export class ReaderLyricsController {
 
   preferredRecordingId(): string | null {
     return this.preferredId
+  }
+
+  /** Uses a restored route id for later loads. Does not write the saved preference. */
+  restorePreferredRecordingId(id: string): void {
+    this.preferredId = id
   }
 
   prepareChapter(key: string, shouldPlay: boolean): void {

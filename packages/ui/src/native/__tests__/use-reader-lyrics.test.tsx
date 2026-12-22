@@ -1,12 +1,14 @@
 import { act, renderHook } from '@testing-library/react-native'
-import type {
-  AudioBible,
-  AudioBibleChapter,
-  UseAudioBiblesResult,
+import {
+  mmkvStorage,
+  type AudioBible,
+  type AudioBibleChapter,
+  type UseAudioBiblesResult,
 } from '@youversion/platform-react-native-expo-core'
 import { useState } from 'react'
 import { AppState } from 'react-native'
 
+import { READER_AUDIO_BIBLE_STABLE_ID_PERSIST_KEY } from '../../lib/constants'
 import { FakeAudioTransport } from '../../test-utils/fake-audio-transport'
 import { youVersionProviderWrapper } from '../../test-utils/youversion-provider-wrapper'
 import { clearBibleAudioCatalogCache } from '../bible-audio-catalog-cache'
@@ -112,10 +114,14 @@ const CHAPTERS = new Map<string, ChapterAudio>(
   ),
 )
 
-function catalogEntry(id: string, versionId: number): AudioBible {
+function catalogEntry(
+  id: string,
+  versionId: number,
+  stableId: string = versionId === 222 ? `other-${id}` : `stable-${id}`,
+): AudioBible {
   return {
     id,
-    stable_id: `stable-${id}`,
+    stable_id: stableId,
     title: id === '3' ? "The Listener's Bible" : id,
     dramatized: false,
     has_timings: id !== 'untimed',
@@ -139,6 +145,22 @@ class FakeAudioBibles {
   catalogFails = false
   holds = new Map<string, Promise<void>>()
   chapterCalls: string[] = []
+  /** Maps a logical recording to the route id this catalog listing currently returns. */
+  routeIds = new Map<string, string>()
+  stableIds = new Map<string, string>()
+
+  routeId(logicalId: string): string {
+    return this.routeIds.get(logicalId) ?? logicalId
+  }
+
+  logicalId(routeId: string): string {
+    for (const [logical, current] of this.routeIds) {
+      if (current === routeId) {
+        return logical
+      }
+    }
+    return routeId
+  }
 
   hold(recordingId: string, passage: string): () => void {
     const gate = deferred()
@@ -158,7 +180,14 @@ class FakeAudioBibles {
         : {
             ok: true as const,
             value: {
-              data: this.catalog.map((id) => catalogEntry(id, Number(params?.bible_id))),
+              data: this.catalog.map((id) =>
+                catalogEntry(
+                  this.routeId(id),
+                  Number(params?.bible_id),
+                  this.stableIds.get(id) ??
+                    (Number(params?.bible_id) === 222 ? `other-${id}` : `stable-${id}`),
+                ),
+              ),
               next_page_token: null,
               total_size: this.catalog.length,
             },
@@ -169,10 +198,11 @@ class FakeAudioBibles {
     getBook: this.unused,
     getChapters: this.unused,
     getChapter: async (id, bookId, chapterId) => {
+      const logicalId = this.logicalId(id)
       const passage = `${bookId}.${chapterId}`
       this.chapterCalls.push(`${id}:${passage}`)
-      await this.holds.get(`${id}:${passage}`)
-      const audio = CHAPTERS.get(`${id}:${passage}`)
+      await this.holds.get(`${logicalId}:${passage}`)
+      const audio = CHAPTERS.get(`${logicalId}:${passage}`)
       if (audio === undefined) {
         return { ok: true as const, value: null }
       }
@@ -281,10 +311,15 @@ beforeEach(() => {
   jest.useRealTimers()
   resetBibleAudioSessionForTests()
   clearBibleAudioCatalogCache()
+  mmkvStorage.clearAll()
   transport = new FakeAudioTransport()
   setSharedBibleAudioPlayback(new BibleAudioPlayback(transport))
   audio = new FakeAudioBibles()
 })
+
+function savedStableId(): string | undefined {
+  return mmkvStorage.getString(READER_AUDIO_BIBLE_STABLE_ID_PERSIST_KEY)
+}
 
 describe('useReaderLyrics — entry, collapse, and back', () => {
   it('opens Lyrics from Reader Play and starts the chapter at offset 0', async () => {
@@ -971,9 +1006,14 @@ describe('useReaderLyrics — narrators', () => {
     const { result, rerender } = await mount('JHN.1')
     await press(() => result.current.lyrics.selectNarrator('3112'))
     expect(result.current.lyrics.recording?.id).toBe('3112')
+    expect(savedStableId()).toBe('stable-3112')
     rerender({ versionId: 222 })
     await flush()
     expect(result.current.lyrics.recording?.id).toBe('3')
+    expect(savedStableId()).toBe('stable-3112')
+    rerender({ versionId: 111 })
+    await flush()
+    expect(result.current.lyrics.recording?.id).toBe('3112')
   })
 
   it.each([true, false])(
@@ -1029,6 +1069,87 @@ describe('useReaderLyrics — narrators', () => {
     ])
     expect(result.current.lyrics.narratorsPending).toBe(false)
     expect(result.current.lyrics.recording?.id).toBe('3')
+  })
+
+  it('does not save a preference on initial load or automatic selection', async () => {
+    const { result } = await mount('JHN.1')
+    expect(result.current.lyrics.recording?.id).toBe('3')
+    expect(savedStableId()).toBeUndefined()
+    await press(() => result.current.lyrics.openLyrics())
+    expect(savedStableId()).toBeUndefined()
+  })
+
+  it('saves only the chosen recording stable_id and restores it after relaunch', async () => {
+    const first = await mount('JHN.1')
+    await press(() => first.result.current.lyrics.selectNarrator('missing'))
+    expect(savedStableId()).toBeUndefined()
+    await press(() => first.result.current.lyrics.selectNarrator('3112'))
+    expect(savedStableId()).toBe('stable-3112')
+    expect(savedStableId()).not.toBe('3112')
+    first.unmount()
+
+    const restored = await mount('JHN.1')
+    expect(restored.result.current.lyrics.recording?.id).toBe('3112')
+    expect(restored.result.current.lyrics.recordings.map((entry) => entry.id)).toEqual([
+      '3',
+      '3112',
+      'untimed',
+    ])
+    expect(savedStableId()).toBe('stable-3112')
+  })
+
+  it('restores a saved narrator after its catalog route id changes', async () => {
+    const first = await mount('JHN.1')
+    await press(() => first.result.current.lyrics.selectNarrator('3112'))
+    first.unmount()
+
+    audio.routeIds.set('3112', 'fresh-route')
+    clearBibleAudioCatalogCache()
+    const restored = await mount('JHN.1')
+    expect(restored.result.current.lyrics.recording?.id).toBe('fresh-route')
+    expect(restored.result.current.lyrics.recording?.clip.url).toBe(
+      'https://audio.test/fresh-route/JHN.1.mp3',
+    )
+    expect(savedStableId()).toBe('stable-3112')
+  })
+
+  it('falls back when the host filters out the saved narrator and keeps the choice', async () => {
+    const first = await mount('JHN.1')
+    await press(() => first.result.current.lyrics.selectNarrator('3112'))
+    first.unmount()
+
+    const filtered = await mount('JHN.1', {
+      selection: (_passage, catalog) => catalog.filter((entry) => entry.stable_id !== 'stable-3112'),
+    })
+    expect(filtered.result.current.lyrics.recording?.id).toBe('3')
+    expect(filtered.result.current.lyrics.recordings.map((entry) => entry.id)).not.toContain('3112')
+    expect(savedStableId()).toBe('stable-3112')
+    filtered.unmount()
+
+    const restored = await mount('JHN.1')
+    expect(restored.result.current.lyrics.recording?.id).toBe('3112')
+  })
+
+  it('falls back without overwriting the saved narrator and uses it again when eligible', async () => {
+    const { result } = await mount('JHN.1')
+    await press(() => result.current.lyrics.selectNarrator('3112'))
+    expect(savedStableId()).toBe('stable-3112')
+    await press(() => result.current.lyrics.nextChapter())
+    expect(result.current.lyrics.recording?.id).toBe('3112')
+    await press(() => result.current.lyrics.nextChapter())
+    expect(result.current.lyrics.recording?.id).toBe('3')
+    expect(savedStableId()).toBe('stable-3112')
+    await press(() => result.current.lyrics.previousChapter())
+    expect(result.current.lyrics.recording?.id).toBe('3112')
+    expect(savedStableId()).toBe('stable-3112')
+  })
+
+  it('does not save a route id when the chosen recording has no stable_id', async () => {
+    audio.stableIds.set('3112', '')
+    const { result } = await mount('JHN.1')
+    await press(() => result.current.lyrics.selectNarrator('3112'))
+    expect(result.current.lyrics.recording?.id).toBe('3112')
+    expect(savedStableId()).toBeUndefined()
   })
 })
 

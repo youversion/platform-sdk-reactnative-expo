@@ -11,6 +11,12 @@ import type { BibleAudioPlayback } from './bible-audio-playback'
 import { getSharedBibleAudioPlayback } from './bible-audio-session'
 import type { AudioBibleSelection } from './bible-audio-types'
 import { loadReaderRecordings, readerSelectionKey, type ReaderRecording } from './reader-audio-load'
+import {
+  readPreferredAudioBibleStableId,
+  recordingIdForStableId,
+  stableIdForRecordingId,
+  writePreferredAudioBibleStableId,
+} from './reader-audio-preference'
 import { ReaderLyricsController } from './reader-lyrics-controller'
 
 export type ReaderChapterStep = {
@@ -203,8 +209,13 @@ export function useReaderLyrics({
         source: { appKey, apiHost, installationId },
         selection,
         preferredId: controller.preferredRecordingId(),
+        preferredStableId: readPreferredAudioBibleStableId(),
         signal: abort.signal,
         onCatalog: (catalog) => {
+          const restoredId = recordingIdForStableId(catalog, readPreferredAudioBibleStableId())
+          if (restoredId !== null) {
+            controller.restorePreferredRecordingId(restoredId)
+          }
           setApplied({ loadKey, catalog, selectionKey: readerSelectionKey(request, catalog, selection) })
         },
       },
@@ -290,6 +301,7 @@ export function useReaderLyrics({
       verseNumbers,
       selection: selectionRef.current,
       preferredId: controller.getSnapshot().recording?.id ?? controller.preferredRecordingId(),
+      preferredStableId: readPreferredAudioBibleStableId(),
       signal: abort.signal,
     })
       .then((recordings) => {
@@ -297,7 +309,13 @@ export function useReaderLyrics({
           return
         }
         const playback = sharedPlayback()
-        const stop = controller.applySelection(generation, recordings, playback?.getOwnerPosition(ownerId) ?? null)
+        const storedId = recordingIdForStableId(applied.catalog, readPreferredAudioBibleStableId())
+        const stop = controller.applySelection(
+          generation,
+          recordings,
+          playback?.getOwnerPosition(ownerId) ?? null,
+          storedId,
+        )
         if (stop === null) {
           return
         }
@@ -459,6 +477,13 @@ export function useReaderLyrics({
       controller.setSleep(minutes, Date.now())
     },
     selectNarrator(id: string): void {
+      const playable = controller.getSnapshot().recordings.some((recording) => recording.id === id)
+      if (playable && applied !== null) {
+        const stableId = stableIdForRecordingId(applied.catalog, id)
+        if (stableId !== null) {
+          writePreferredAudioBibleStableId(stableId)
+        }
+      }
       const result = controller.select(id, ownerPosition(), ownerPlaying())
       if (result === null) {
         return
