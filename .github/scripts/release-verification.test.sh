@@ -30,8 +30,9 @@ extract_step() {
   ' "$WORKFLOW"
 }
 extract_step "Find the release PR head" > "$TMP/resolve.sh"
+extract_step "Post an error status on the PR head" > "$TMP/unresolved.sh"
 extract_step "Run the device suite on the release PR head" > "$TMP/verify.sh"
-for f in resolve verify; do
+for f in resolve unresolved verify; do
   [ -s "$TMP/$f.sh" ] || { echo "extract_step found no run block for the $f step; was it renamed or reindented in release-verification.yml?"; exit 1; }
 done
 
@@ -65,10 +66,27 @@ flaky() {
 case "$*" in
   *"/pulls?state=open&base=main&head="*)
     flaky pr-lookup
-    filter "$@" < "$MOCK_DIR/pulls.json" ;;
+    count=$(( $(cat "$MOCK_DIR/pr-lookups" 2>/dev/null || echo 0) + 1 ))
+    echo "$count" > "$MOCK_DIR/pr-lookups"
+    if [ -n "${MOCK_FAIL_PR_LOOKUP_AT:-}" ] && [ "$count" = "$MOCK_FAIL_PR_LOOKUP_AT" ]; then
+      echo '{"message": "Server Error"}'
+      exit 1
+    fi
+    if [ -n "${MOCK_HEAD_AT_LOOKUP:-}" ] && [ "$count" -ge "${MOCK_HEAD_AT_LOOKUP%%:*}" ]; then
+      printf '[{"number": 252, "head": {"sha": "%s", "repo": {"full_name": "youversion/expo"}}}]\n' \
+        "${MOCK_HEAD_AT_LOOKUP#*:}" | filter "$@"
+    else
+      filter "$@" < "$MOCK_DIR/pulls.json"
+    fi ;;
   *"/pulls/"*"/commits"*)
+    flaky commits-lookup
     filter "$@" < "$MOCK_DIR/commits.json" ;;
+  *"/collaborators/"*"/permission"*)
+    [ "$GH_TOKEN" = dispatch-token ] || { echo "permission checked with $GH_TOKEN" >&2; exit 1; }
+    flaky permission
+    filter "$@" <<< "{\"permission\": \"${MOCK_PERMISSION:-write}\"}" ;;
   *"/commits/"*"/statuses"*)
+    flaky status-read
     # Newest first, as the API lists them. Another run's "<state> <description>": MOCK_FOREIGN_STATUS
     # wrote it after this run's writes, MOCK_PRIOR_STATUS before them.
     cat "$MOCK_DIR/status-records" 2>/dev/null |
@@ -215,18 +233,19 @@ else
   fail "resolve can read the run behind a pending status" \
     "without actions: read the liveness lookup always fails and reopening restarts a live suite"
 fi
-if grep -qx '      group: release-verification' <<< "$(job_block verify)" \
-  && grep -qxF '      cancel-in-progress: ${{ github.run_attempt == 1 }}' <<< "$(job_block verify)"; then
-  pass "a newer release head cancels the verification of an older one, and a re-run waits instead"
+# shellcheck disable=SC2016
+if grep -qxF '      group: release-verification-${{ needs.resolve.outputs.sha }}' <<< "$(job_block verify)" \
+  && grep -qx '      cancel-in-progress: false' <<< "$(job_block verify)"; then
+  pass "verify scopes concurrency per SHA without cancelling so a stale run cannot displace the current head"
 else
-  fail "a newer release head cancels the verification of an older one, and a re-run waits instead" \
-    "a re-run keeps its old SHA and would cancel the run for the current head"
+  fail "verify scopes concurrency per SHA without cancelling so a stale run cannot displace the current head" \
+    "a delayed first attempt or re-run for an older SHA could cancel or displace the current head's run"
 fi
 if grep -qxF "    if: needs.resolve.outputs.sha != ''" <<< "$(job_block verify)"; then
-  pass "only a run that found a release head joins the cancelling group"
+  pass "only a run that found a release head joins the concurrency group"
 else
-  fail "only a run that found a release head joins the cancelling group" \
-    "verify lost its sha guard; a not-a-release run would cancel the running suite"
+  fail "only a run that found a release head joins the concurrency group" \
+    "verify lost its sha guard"
 fi
 if grep -qx '      pull-requests: read' <<< "$(job_block verify)"; then
   pass "verify can look up the current release head"
@@ -234,10 +253,13 @@ else
   fail "verify can look up the current release head" "without pull-requests: read every verification stops at the head check"
 fi
 if grep -qF "needs.resolve.result == 'failure'" <<< "$(job_block unresolved)" \
+  && ! grep -qF "event == 'pull_request'" <<< "$(job_block unresolved)" \
+  && grep -qx '      pull-requests: read' <<< "$(job_block unresolved)" \
   && grep -qF 'state=error' <<< "$(job_block unresolved)"; then
-  pass "a failed resolve reports an error on the PR head"
+  pass "a failed resolve reports an error on both pull_request and Release push paths"
 else
-  fail "a failed resolve reports an error on the PR head" "a required check would wait with nothing pointing at the run"
+  fail "a failed resolve reports an error on both pull_request and Release push paths" \
+    "unresolved is missing push coverage or pull-requests: read"
 fi
 types=$(sed -n 's/^    types: \[\(.*\)\]$/\1/p' "$TRIGGER")
 missing_types=""
@@ -259,7 +281,7 @@ release_pr() {
 }
 
 run_resolve_case() {
-  local name="$1" event="$2" trigger_sha="$3" pulls="$4" parent="$5" expected_sha="$6" expected_statuses="$7"
+  local name="$1" event="$2" trigger_sha="$3" pulls="$4" parent="$5" expected_sha="$6" expected_statuses="$7" expected_exit="${8:-0}"
   dir="$TMP/resolve-$passes-$failures"
   mkdir -p "$dir"
   touch "$dir/statuses" "$dir/output" "$dir/status-records"
@@ -273,7 +295,7 @@ run_resolve_case() {
   local code=$? got statuses
   got=$(sed -n 's/^sha=//p' "$dir/output")
   statuses=$(cut -d' ' -f1 "$dir/statuses" | paste -sd, -)
-  if [ "$code" = 0 ] && [ "$got" = "$expected_sha" ] && [ "$statuses" = "$expected_statuses" ]; then
+  if [ "$code" = "$expected_exit" ] && [ "$got" = "$expected_sha" ] && [ "$statuses" = "$expected_statuses" ]; then
     pass "$name"
   else
     fail "$name" "exit $code, sha '$got', statuses '$statuses'; $(tr '\n' ' ' < "$dir/out")"
@@ -286,7 +308,7 @@ run_resolve_case "leaves the suite alone when Release did not touch the release 
   push "$MAIN_SHA" "$(release_pr "$SHA")" 1111111111111111111111111111111111111111 "" ""
 run_resolve_case "does nothing after Release when no release PR is open" \
   push "$MAIN_SHA" '[]' "$MAIN_SHA" "" ""
-run_resolve_case "verifies a fix pushed straight to the release PR" \
+run_resolve_case "verifies the release PR head on a pull_request event" \
   pull_request "$SHA" "$(release_pr "$SHA")" "$MAIN_SHA" "$SHA" ""
 run_resolve_case "marks any other PR head as not a release, so the status can be required" \
   pull_request 2222222222222222222222222222222222222222 "$(release_pr "$SHA")" "$MAIN_SHA" "" success
@@ -307,6 +329,8 @@ MOCK_FLAKY=pr-lookup run_resolve_case "rides out a transient gh error while find
   push "$MAIN_SHA" "$(release_pr "$SHA")" "$MAIN_SHA" "$SHA" ""
 MOCK_FLAKY=pr-lookup run_resolve_case "a transient gh error never marks the release head not a release" \
   pull_request "$SHA" "$(release_pr "$SHA")" "$MAIN_SHA" "$SHA" ""
+MOCK_BROKEN=pr-lookup run_resolve_case "a permanent pr-lookup failure fails resolve without marking the release head not a release" \
+  pull_request "$SHA" "$(release_pr "$SHA")" "$MAIN_SHA" "" "" 1
 NOT_RELEASE="success Not a Version Packages PR; nothing to verify."
 # The release PR event again, with the head's latest status from an earlier run.
 reopened() {
@@ -332,11 +356,47 @@ ATTEMPT=2 reopened "success The iOS and Android device suites passed." "a re-run
 reopened "error Stopped before finishing; see the run log." "a reopened release PR reruns a suite that errored" "$SHA"
 reopened "$NOT_RELEASE" "verifies a release head that another PR marked not a release" "$SHA"
 
+# ── Unresolved: reporting a failed resolve on either trigger path ─────────
+
+run_unresolved_case() {
+  local name="$1" event="$2" trigger_sha="$3" pulls="$4" parent="$5" expected_statuses="$6" expected_sha="$7"
+  shift 7
+  dir="$TMP/unresolved-$passes-$failures"
+  mkdir -p "$dir"
+  touch "$dir/statuses" "$dir/status-shas" "$dir/status-records"
+  printf '%s\n' "$pulls" > "$dir/pulls.json"
+  printf '[{"sha": "%s", "parents": [{"sha": "%s"}]}]\n' "$SHA" "$parent" > "$dir/commits.json"
+  env PATH="$TMP/bin:$PATH" MOCK_DIR="$dir" GH_TOKEN=repo-token \
+    EVENT="$event" TRIGGER_SHA="$trigger_sha" REPOSITORY=youversion/expo RUN_URL="$RUN_URL" "$@" \
+    bash "$TMP/unresolved.sh" > "$dir/out" 2>&1
+  local code=$? statuses status_sha
+  statuses=$(cut -d' ' -f1 "$dir/statuses" | paste -sd, -)
+  status_sha=$(paste -sd, "$dir/status-shas")
+  if [ "$code" != 0 ] && [ "$statuses" = "$expected_statuses" ] && [ "$status_sha" = "$expected_sha" ]; then
+    pass "$name"
+  else
+    fail "$name" "exit $code, statuses '$statuses', shas '$status_sha'; $(tr '\n' ' ' < "$dir/out")"
+  fi
+}
+
+run_unresolved_case "unresolved reports an error on the triggering PR head" \
+  pull_request 2222222222222222222222222222222222222222 "$(release_pr "$SHA")" "$MAIN_SHA" \
+  error 2222222222222222222222222222222222222222
+run_unresolved_case "unresolved reports an error on the release PR head when Release rebuilt it" \
+  push "$MAIN_SHA" "$(release_pr "$SHA")" "$MAIN_SHA" error "$SHA"
+run_unresolved_case "unresolved leaves an untouched release PR alone on a Release push" \
+  push "$MAIN_SHA" "$(release_pr "$SHA")" 1111111111111111111111111111111111111111 "" ""
+run_unresolved_case "unresolved writes nothing on a Release push when no release PR is open" \
+  push "$MAIN_SHA" '[]' "$MAIN_SHA" "" ""
+run_unresolved_case "unresolved writes nothing on a Release push when the PR lookup keeps failing" \
+  push "$MAIN_SHA" "$(release_pr "$SHA")" "$MAIN_SHA" "" "" MOCK_BROKEN=pr-lookup
+
 # ── Verify: the device suites on that head ────────────────────────────────
 
 # The verify step's environment, apart from what names the case dir.
 VERIFY_ENV=(SHA="$SHA" GH_TOKEN=repo-token DISPATCH_TOKEN=dispatch-token GITHUB_REPOSITORY=youversion/expo
   GITHUB_RUN_ID=42 GITHUB_RUN_ATTEMPT=1 RUN_URL="$RUN_URL"
+  TRIGGER_EVENT=push TRIGGER_ACTOR=octocat
   AUTOMATION_REPO=youversion/automation WORKFLOW_FILE=browserstack-manual.yml)
 
 new_verify_dir() {
@@ -350,8 +410,8 @@ run_case() {
   local name="$1" expected_exit="$2" expected_statuses="$3" expected_platforms="$4"
   shift 4
   new_verify_dir "case-$passes-$failures"
-  env PATH="$TMP/bin:$PATH" MOCK_DIR="$dir" POLL_MINUTES=60 GITHUB_STEP_SUMMARY="$dir/summary" "$@" \
-    "${VERIFY_ENV[@]}" bash "$TMP/verify.sh" > "$dir/out" 2>&1
+  env PATH="$TMP/bin:$PATH" MOCK_DIR="$dir" POLL_MINUTES=60 GITHUB_STEP_SUMMARY="$dir/summary" \
+    "${VERIFY_ENV[@]}" "$@" bash "$TMP/verify.sh" > "$dir/out" 2>&1
   local code=$?
   local statuses platforms
   statuses=$(cut -d' ' -f1 "$dir/statuses" | paste -sd, -)
@@ -411,19 +471,51 @@ run_case "a stopped run never writes over a newer run's status" 1 pending ios \
   MOCK_BROKEN=poll MOCK_FOREIGN_STATUS="$PENDING"
 run_case "a failed final success write still ends in an error, not the pending" 1 \
   pending,pending,error ios,android MOCK_REJECTED_STATE=success
-# "Re-run failed jobs" on a superseded run skips resolve and hands verify the old SHA.
-name="a re-run whose SHA is no longer the release head tests and reports nothing"
-new_verify_dir stale
-release_pr 3333333333333333333333333333333333333333 > "$dir/pulls.json"
-env PATH="$TMP/bin:$PATH" MOCK_DIR="$dir" POLL_MINUTES=60 GITHUB_STEP_SUMMARY="$dir/summary" \
-  "${VERIFY_ENV[@]}" bash "$TMP/verify.sh" > "$dir/out" 2>&1
-code=$?
-if [ "$code" = 0 ] && [ ! -s "$dir/statuses" ] && [ ! -s "$dir/dispatches" ]; then
-  pass "$name"
+run_case "a failed pending write still reports an error when no status was recorded yet" 1 \
+  error "" MOCK_REJECTED_STATE=pending
+run_case "a stop still reports an error when reading prior statuses fails" 1 \
+  pending,error ios MOCK_NEVER_DONE=ios POLL_MINUTES=1 MOCK_BROKEN=status-read
+# Both a delayed first attempt (reversed ordering) and "Re-run failed jobs" on a superseded run
+# arrive at verify with an obsolete SHA; neither should report or dispatch.
+for stale_attempt in 1 2; do
+  name="attempt $stale_attempt whose SHA is no longer the release head tests and reports nothing"
+  new_verify_dir "stale-$stale_attempt"
+  release_pr 3333333333333333333333333333333333333333 > "$dir/pulls.json"
+  env PATH="$TMP/bin:$PATH" MOCK_DIR="$dir" POLL_MINUTES=60 GITHUB_STEP_SUMMARY="$dir/summary" \
+    "${VERIFY_ENV[@]}" GITHUB_RUN_ATTEMPT="$stale_attempt" bash "$TMP/verify.sh" > "$dir/out" 2>&1
+  code=$?
+  if [ "$code" = 0 ] && [ ! -s "$dir/statuses" ] && [ ! -s "$dir/dispatches" ]; then
+    pass "$name"
+  else
+    fail "$name" "exit $code, statuses '$(paste -sd, "$dir/statuses")', dispatched '$(paste -sd, "$dir/dispatches")'"
+  fi
+done
+run_case "a head check that keeps failing reports an error and dispatches nothing" 1 \
+  error "" MOCK_BROKEN=pr-lookup
+run_case "an active run cancels its remote suite once it confirms its SHA is obsolete" 0 \
+  pending ios MOCK_HEAD_AT_LOOKUP="2:3333333333333333333333333333333333333333"
+if [ "$(cat "$dir/cancels" 2>/dev/null)" = 1 ]; then
+  pass "the obsolete active run cancelled its remote automation run"
 else
-  fail "$name" "exit $code, statuses '$(paste -sd, "$dir/statuses")', dispatched '$(paste -sd, "$dir/dispatches")'"
+  fail "the obsolete active run cancelled its remote automation run" "cancelled: '$(cat "$dir/cancels" 2>/dev/null)'"
 fi
-run_case "a head check that keeps failing stops before any status or dispatch" 1 "" "" MOCK_BROKEN=pr-lookup
+run_case "a transient head-check error during polling does not cancel the active remote suite" 0 \
+  pending,pending,success ios,android MOCK_FAIL_PR_LOOKUP_AT=2
+if [ ! -s "$dir/cancels" ]; then
+  pass "no remote run was cancelled when a mid-poll head check failed"
+else
+  fail "no remote run was cancelled when a mid-poll head check failed" "cancelled: '$(cat "$dir/cancels" 2>/dev/null)'"
+fi
+run_case "an obsolete run does not dispatch a retry after its remote run is cancelled" 0 \
+  pending ios MOCK_CONCLUSIONS_ios="cancelled success" MOCK_HEAD_AT_LOOKUP="3:3333333333333333333333333333333333333333"
+run_case "allows a pull_request dispatch when the actor has write on the automation repo" 0 \
+  pending,pending,success ios,android TRIGGER_EVENT=pull_request MOCK_PERMISSION=write
+run_case "blocks a pull_request dispatch when the actor lacks write on the automation repo" 1 \
+  error "" TRIGGER_EVENT=pull_request MOCK_PERMISSION=read
+run_case "fails closed on a pull_request dispatch when the collaborator lookup fails" 1 \
+  error "" TRIGGER_EVENT=pull_request MOCK_BROKEN=permission
+run_case "skips the collaborator check on the Release push path" 0 \
+  pending,pending,success ios,android TRIGGER_EVENT=push MOCK_PERMISSION=none
 
 # A cancel or job timeout sends SIGINT to the step's shell, SIGTERM 7.5s later, and kills the
 # tree 2.5s after that, so the trap has to run while the step is mid-poll, not after its sleep.
