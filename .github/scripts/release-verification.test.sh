@@ -72,6 +72,10 @@ case "$*" in
       echo '{"message": "Server Error"}'
       exit 1
     fi
+    if [ -n "${MOCK_FAIL_PR_LOOKUP_FROM:-}" ] && [ "$count" -ge "$MOCK_FAIL_PR_LOOKUP_FROM" ]; then
+      echo '{"message": "Server Error"}'
+      exit 1
+    fi
     if [ -n "${MOCK_HEAD_AT_LOOKUP:-}" ] && [ "$count" -ge "${MOCK_HEAD_AT_LOOKUP%%:*}" ]; then
       printf '[{"number": 252, "head": {"sha": "%s", "repo": {"full_name": "youversion/expo"}}}]\n' \
         "${MOCK_HEAD_AT_LOOKUP#*:}" | filter "$@"
@@ -367,7 +371,8 @@ run_unresolved_case() {
   printf '%s\n' "$pulls" > "$dir/pulls.json"
   printf '[{"sha": "%s", "parents": [{"sha": "%s"}]}]\n' "$SHA" "$parent" > "$dir/commits.json"
   env PATH="$TMP/bin:$PATH" MOCK_DIR="$dir" GH_TOKEN=repo-token \
-    EVENT="$event" TRIGGER_SHA="$trigger_sha" REPOSITORY=youversion/expo RUN_URL="$RUN_URL" "$@" \
+    EVENT="$event" TRIGGER_SHA="$trigger_sha" REPOSITORY=youversion/expo RUN_URL="$RUN_URL" \
+    HEAD_REPO="${HEAD_REPO:-youversion/expo}" HEAD_BRANCH="${HEAD_BRANCH:-feature}" "$@" \
     bash "$TMP/unresolved.sh" > "$dir/out" 2>&1
   local code=$? statuses status_sha
   statuses=$(cut -d' ' -f1 "$dir/statuses" | paste -sd, -)
@@ -382,6 +387,14 @@ run_unresolved_case() {
 run_unresolved_case "unresolved reports an error on the triggering PR head" \
   pull_request 2222222222222222222222222222222222222222 "$(release_pr "$SHA")" "$MAIN_SHA" \
   error 2222222222222222222222222222222222222222
+run_unresolved_case "unresolved never overwrites the release PR status for another PR sharing its head" \
+  pull_request "$SHA" "$(release_pr "$SHA")" "$MAIN_SHA" "" "" HEAD_REPO=someone/expo HEAD_BRANCH=changeset-release/main
+run_unresolved_case "unresolved fails closed for another PR when the release PR lookup keeps failing" \
+  pull_request 2222222222222222222222222222222222222222 "$(release_pr "$SHA")" "$MAIN_SHA" "" "" \
+  HEAD_REPO=someone/expo HEAD_BRANCH=feature MOCK_BROKEN=pr-lookup
+run_unresolved_case "unresolved still reports an error on the release PR itself even when pr-lookup fails" \
+  pull_request "$SHA" "$(release_pr "$SHA")" "$MAIN_SHA" error "$SHA" \
+  HEAD_REPO=youversion/expo HEAD_BRANCH=changeset-release/main MOCK_BROKEN=pr-lookup
 run_unresolved_case "unresolved reports an error on the release PR head when Release rebuilt it" \
   push "$MAIN_SHA" "$(release_pr "$SHA")" "$MAIN_SHA" error "$SHA"
 run_unresolved_case "unresolved leaves an untouched release PR alone on a Release push" \
@@ -396,7 +409,7 @@ run_unresolved_case "unresolved writes nothing on a Release push when the PR loo
 # The verify step's environment, apart from what names the case dir.
 VERIFY_ENV=(SHA="$SHA" GH_TOKEN=repo-token DISPATCH_TOKEN=dispatch-token GITHUB_REPOSITORY=youversion/expo
   GITHUB_RUN_ID=42 GITHUB_RUN_ATTEMPT=1 RUN_URL="$RUN_URL"
-  TRIGGER_EVENT=push TRIGGER_ACTOR=octocat
+  TRIGGER_ACTOR=octocat
   AUTOMATION_REPO=youversion/automation WORKFLOW_FILE=browserstack-manual.yml)
 
 new_verify_dir() {
@@ -508,14 +521,16 @@ else
 fi
 run_case "an obsolete run does not dispatch a retry after its remote run is cancelled" 0 \
   pending ios MOCK_CONCLUSIONS_ios="cancelled success" MOCK_HEAD_AT_LOOKUP="3:3333333333333333333333333333333333333333"
-run_case "allows a pull_request dispatch when the actor has write on the automation repo" 0 \
-  pending,pending,success ios,android TRIGGER_EVENT=pull_request MOCK_PERMISSION=write
-run_case "blocks a pull_request dispatch when the actor lacks write on the automation repo" 1 \
-  error "" TRIGGER_EVENT=pull_request MOCK_PERMISSION=read
-run_case "fails closed on a pull_request dispatch when the collaborator lookup fails" 1 \
-  error "" TRIGGER_EVENT=pull_request MOCK_BROKEN=permission
-run_case "skips the collaborator check on the Release push path" 0 \
-  pending,pending,success ios,android TRIGGER_EVENT=push MOCK_PERMISSION=none
+run_case "stops with an error instead of dispatching Android when the pre-dispatch head check keeps failing" 1 \
+  pending,error ios MOCK_FAIL_PR_LOOKUP_FROM=2
+run_case "allows dispatch when the triggering actor has write on the automation repo" 0 \
+  pending,pending,success ios,android MOCK_PERMISSION=write
+run_case "blocks dispatch when the triggering actor lacks write on the automation repo" 1 \
+  error "" MOCK_PERMISSION=read
+run_case "fails closed when the collaborator lookup fails" 1 \
+  error "" MOCK_BROKEN=permission
+run_case "blocks dispatch when the triggering actor is empty or malformed" 1 \
+  error "" TRIGGER_ACTOR="../admin"
 
 # A cancel or job timeout sends SIGINT to the step's shell, SIGTERM 7.5s later, and kills the
 # tree 2.5s after that, so the trap has to run while the step is mid-poll, not after its sleep.

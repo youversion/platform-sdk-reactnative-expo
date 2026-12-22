@@ -130,6 +130,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           EVENT: ${{ github.event.workflow_run.event }}
           TRIGGER_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
           REPOSITORY: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
@@ -144,6 +146,15 @@ jobs:
           }
           case "$EVENT" in
             pull_request)
+              if [ "$HEAD_REPO" != "$REPOSITORY" ] || [ "$HEAD_BRANCH" != changeset-release/main ]; then
+                RELEASE_SHA=$(retry gh api \
+                  "repos/$REPOSITORY/pulls?state=open&base=main&head=${REPOSITORY%%/*}:changeset-release/main" \
+                  --jq "map(select(.head.repo.full_name == \"$REPOSITORY\")) | .[0].head.sha // empty")
+                if [ "$TRIGGER_SHA" = "$RELEASE_SHA" ]; then
+                  echo "$HEAD_REPO:$HEAD_BRANCH shares the release head; leaving it to the release PR."
+                  exit 1
+                fi
+              fi
               SHA=$TRIGGER_SHA
               ;;
             push)
@@ -194,7 +205,6 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DISPATCH_TOKEN: ${{ secrets.AUTOMATION_DISPATCH_TOKEN }}
           SHA: ${{ needs.resolve.outputs.sha }}
-          TRIGGER_EVENT: ${{ github.event.workflow_run.event }}
           TRIGGER_ACTOR: ${{ github.triggering_actor }}
           AUTOMATION_REPO: youversion/platform-sdk-reactnative-expo_automation
           WORKFLOW_FILE: browserstack-manual.yml
@@ -256,21 +266,31 @@ jobs:
               exit 0
             fi
           }
+          confirm_head() {
+            local current
+            if ! current=$(retry release_head); then
+              finish error "Could not confirm the release PR head; re-run this check."
+              exit 1
+            fi
+            if [ "$current" != "$SHA" ]; then
+              echo "$SHA is no longer the release PR head; stopping."
+              trap - EXIT
+              exit 0
+            fi
+          }
           trap stopped EXIT
           trap 'exit 1' INT TERM
-          # On the Release push path the code is already on main; PR triggers must come from an
-          # automation collaborator (or be re-run by one) before using AUTOMATION_DISPATCH_TOKEN.
-          if [ "$TRIGGER_EVENT" != push ]; then
-            case "$TRIGGER_ACTOR" in
-              ''|*/*|*'?'*|*'#'*|*' '*) PERMISSION=none ;;
-              *) PERMISSION=$(automation api "repos/$AUTOMATION_REPO/collaborators/$TRIGGER_ACTOR/permission" \
-                   --jq .permission) || PERMISSION=none ;;
-            esac
-            case "$PERMISSION" in
-              admin|maintain|write) ;;
-              *) finish error "An automation collaborator must push or re-run this check."; exit 1 ;;
-            esac
-          fi
+          # Gate every dispatch (including push-path re-runs, where changeset-release/main is
+          # unprotected) on the triggering actor holding write access on the automation repo.
+          case "$TRIGGER_ACTOR" in
+            ''|*/*|*'?'*|*'#'*|*' '*) PERMISSION=none ;;
+            *) PERMISSION=$(automation api "repos/$AUTOMATION_REPO/collaborators/$TRIGGER_ACTOR/permission" \
+                 --jq .permission) || PERMISSION=none ;;
+          esac
+          case "$PERMISSION" in
+            admin|maintain|write) ;;
+            *) finish error "An automation collaborator must push or re-run this check."; exit 1 ;;
+          esac
           PAYLOAD=$(mktemp)
           echo "## Release verification for \`${SHA:0:7}\`" >> "$GITHUB_STEP_SUMMARY"
 
@@ -278,7 +298,7 @@ jobs:
           # group, which cancels an older pending run when a newer one queues.
           for PLATFORM in ios android; do
             for TRY in 1 2; do
-              if [ "$PLATFORM" != ios ] || [ "$TRY" != 1 ]; then stop_if_obsolete; fi
+              if [ "$PLATFORM" != ios ] || [ "$TRY" != 1 ]; then confirm_head; fi
               BUILD_NAME="Release verification ${SHA:0:7} $PLATFORM $GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT.$TRY"
               jq -n --arg sdk_ref "$SHA" --arg platform "$PLATFORM" --arg build_name "$BUILD_NAME" \
                 '{ref: "main", inputs: {sdk_ref: $sdk_ref, platform: $platform,
