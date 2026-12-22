@@ -4,6 +4,7 @@ import type {
   BibleReaderVerseAction,
   BibleReaderVerseRange,
 } from '../types/verse-hook-types'
+import { logSdkWarn } from './sdk-log'
 
 export const DEFAULT_VERSE_ACTIONS: readonly BibleReaderVerseAction[] = [
   'highlight',
@@ -39,7 +40,7 @@ export function resolveVerseActions(
   for (const action of actions) {
     const id = isBuiltIn(action) ? action : action.id
     if (seen.has(id)) {
-      if (__DEV__) console.warn(`BibleReader verseActions: duplicate id "${id}" ignored.`)
+      if (__DEV__) logSdkWarn(`BibleReader verseActions: duplicate id "${id}" ignored.`)
       continue
     }
     seen.add(id)

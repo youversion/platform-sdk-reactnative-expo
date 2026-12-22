@@ -8,6 +8,7 @@ import { ThemeContext, useTheme, useTokens } from '../hooks'
 import { useBibleVersionAbbreviation } from '../hooks/use-bible-version-abbreviation'
 import { useSdkTranslation } from '../i18n/use-sdk-translation'
 import { DEFAULT_BIBLE_VERSION_ID } from '../lib/constants'
+import { logSdkError, logSdkWarn } from '../lib/sdk-log'
 import { isVersionIdDecidablyUnusable } from '../lib/version-usability'
 import { getTokens } from '../theme'
 import { sansFace } from '../theme/fonts'
@@ -122,7 +123,7 @@ export function VerseOfTheDay({
       // The share request can fail while the verse is already on screen, so a press retries.
       const source = shareSource ?? (await loadShareSource())
       if (source == null) {
-        console.warn('VerseOfTheDay share unavailable: passage text could not be loaded')
+        logSdkWarn('VerseOfTheDay share unavailable: passage text could not be loaded')
         return
       }
       if (consumerOnShare != null && Platform.OS !== 'web') {
@@ -135,7 +136,7 @@ export function VerseOfTheDay({
       }
       await Share.share({ message: source.text })
     } catch (error) {
-      console.error('VerseOfTheDay share failed:', error)
+      logSdkError('VerseOfTheDay share failed:', error)
     }
   }
 

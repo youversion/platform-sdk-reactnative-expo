@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 
 import { useYVAuthOptional } from '../auth'
+import { logSdkWarn } from '../sdk-log'
 import { useYouVersion } from '../use-youversion'
 import { NOT_SIGNED_IN_MESSAGE } from './constants'
 import {
@@ -73,8 +74,8 @@ function warnMissingAuthConfig(): void {
     return
   }
   hasWarnedMissingAuthConfig = true
-  console.warn(
-    '[YouVersion SDK] useHighlightPermissionFlow needs `auth` configured on YouVersionProvider. ' +
+  logSdkWarn(
+    'useHighlightPermissionFlow needs `auth` configured on YouVersionProvider. ' +
       'Without it there is no user to sign in and no permission to grant, so highlight writes ' +
       'behave exactly as signed out.',
   )

@@ -253,7 +253,7 @@ describe('YouVersionAuthButton press behavior', () => {
 
     await user.press(screen.getByRole('button', { name: 'Sign in with YouVersion' }))
 
-    expect(errorSpy).toHaveBeenCalledWith(boom)
+    expect(errorSpy).toHaveBeenCalledWith('[YouVersion SDK] Auth button action failed', boom)
   })
 
   it('asks before signing out when authenticated (mode=auto)', async () => {

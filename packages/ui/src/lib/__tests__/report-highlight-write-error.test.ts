@@ -56,7 +56,10 @@ describe('reportHighlightWriteError', () => {
       reportHighlightWriteError({ status: 'queued', verses: [1, 2] }, onHighlightError),
     ).not.toThrow()
     expect(onHighlightError).toHaveBeenCalledTimes(1)
-    expect(consoleError).toHaveBeenCalledWith('onHighlightError failed:', expect.any(Error))
+    expect(consoleError).toHaveBeenCalledWith(
+      '[YouVersion SDK] onHighlightError failed:',
+      expect.any(Error),
+    )
 
     consoleError.mockRestore()
   })
@@ -73,7 +76,10 @@ describe('reportHighlightWriteError', () => {
     expect(onHighlightError).toHaveBeenCalledTimes(1)
 
     await Promise.resolve()
-    expect(consoleError).toHaveBeenCalledWith('onHighlightError failed:', expect.any(Error))
+    expect(consoleError).toHaveBeenCalledWith(
+      '[YouVersion SDK] onHighlightError failed:',
+      expect.any(Error),
+    )
 
     consoleError.mockRestore()
   })

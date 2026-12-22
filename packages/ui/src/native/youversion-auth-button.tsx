@@ -7,6 +7,7 @@ import { ThemeContext, useTokens } from '../hooks'
 import { useSdkTranslation } from '../i18n/use-sdk-translation'
 import { sansFace } from '../theme/fonts'
 import { BibleAppLogo } from './bible-app-logo'
+import { logSdkError } from '../lib/sdk-log'
 import { useSignOutGuard } from './use-sign-out-guard'
 
 export type YouVersionAuthButtonProps = {
@@ -99,7 +100,7 @@ export function YouVersionAuthButton({
         await signIn()
       }
     } catch (error) {
-      console.error(error)
+      logSdkError('Auth button action failed', error)
     }
   }
 

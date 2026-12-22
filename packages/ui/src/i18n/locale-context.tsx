@@ -12,6 +12,7 @@ import { useLocales } from 'expo-localization'
 
 import { detectDeviceLocale, resolveSdkLocale } from './detect-device-locale'
 import { createSdkI18n } from './create-sdk-i18n'
+import { logSdkError } from '../lib/sdk-log'
 
 type LocaleContextValue = {
   lng: string
@@ -40,7 +41,7 @@ export function LocaleProvider({ locale, children }: LocaleProviderProps): React
     const version = ++lngVersionRef.current
     i18n.changeLanguage(lng).catch((err) => {
       if (lngVersionRef.current === version) {
-        console.error('[SDK i18n] changeLanguage failed:', err)
+        logSdkError('changeLanguage failed:', err)
       }
     })
   }, [lng, i18n])

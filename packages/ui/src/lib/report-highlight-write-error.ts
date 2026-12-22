@@ -1,5 +1,7 @@
 import type { HighlightWriteOutcome } from '@youversion/platform-react-native-expo-core'
 
+import { logSdkError } from './sdk-log'
+
 /**
  * Consumer-facing slice of a highlight write outcome. Fired only for offline or
  * queued writes — not auth, invalid, ok, or noop.
@@ -14,10 +16,10 @@ function invokeHighlightErrorHandler(
 ): void {
   try {
     void Promise.resolve(onHighlightError(error)).catch((err) => {
-      console.error('onHighlightError failed:', err)
+      logSdkError('onHighlightError failed:', err)
     })
   } catch (err) {
-    console.error('onHighlightError failed:', err)
+    logSdkError('onHighlightError failed:', err)
   }
 }
 

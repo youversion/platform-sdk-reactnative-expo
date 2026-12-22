@@ -1,6 +1,6 @@
 /**
- * Local Result seam for S1 (YPE-3706). Keep callers importing from here so the
- * ADR outcome (better-result / neverthrow / Effect) swaps a single module.
+ * Success-or-failure value used by the SDK API helpers. Import Result, ok,
+ * and err from this module. ok wraps a value; err wraps an error.
  */
 export type Result<Value, Error> = { ok: true; value: Value } | { ok: false; error: Error }
 
