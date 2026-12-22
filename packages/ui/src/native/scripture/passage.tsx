@@ -927,67 +927,68 @@ const BlockView = memo(function BlockView({
 
   // Nested text takes no padding, so the backdrop paints highlights from shifted
   // copies whose union reaches the end room past each end without reflowing. The
-  // centred copy is last so it wins where two colours meet. A line whose sample is
-  // not its band top keeps its own clipped copy so the window still shows the
-  // translated sample, not the natural pixels at that y.
+  // centred copy is last so it wins where two colours meet. One ghost per block;
+  // a line whose sample is not its band top keeps its own clipped copy so the
+  // window still shows the translated sample, not the natural pixels at that y.
   const room = highlightEndRoom(look.fontSize)
   const pad = highlightEndRoom(rule.size)
-  let windows: LineWindow[] = []
-  if (hasPaint) {
-    windows = lines.map((line) => {
-      const opening = lineWindow(
-        line,
-        space,
-        look.rtl,
-        rule.headIndent + rule.alignInset.start + room,
-        rule.alignInset.end + room,
-        pad,
-        rule.size,
-      )
-      // End-aligned text is shrink-wrapped and shifted by the row; line metrics stay
-      // local to that text, so slide the window by the text's origin in the block.
-      if (originX === 0) {
-        return opening
-      }
-      return { ...opening, left: opening.left + originX }
-    })
-  }
-  const shareBackdrop =
-    windows.length > 0 && windows.every((opening) => opening.sample === opening.top)
-  const backdropLayers = (focus === null ? FILL_LAYERS.slice(0, 1) : FILL_LAYERS).map((layer) => (
-    <View
-      key={layer}
-      needsOffscreenAlphaCompositing={layer === 'dimFill'}
-      style={{
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        opacity: layer === 'dimFill' ? DIM_ALPHA : 1,
-      }}
-    >
-      {[-1, 1, 0].map((side) => (
-        <View
-          key={side}
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 0,
-            transform: [{ translateX: side * pad }],
-          }}
-        >
-          {paragraph(layer)}
-        </View>
-      ))}
-    </View>
-  ))
+  const paddingStart = rule.headIndent + rule.alignInset.start + room
+  const paddingEnd = rule.alignInset.end + room
+  const windows: LineWindow[] = hasPaint
+    ? lines.map((line) => {
+        const opening = lineWindow(line, space, look.rtl, paddingStart, paddingEnd, pad, rule.size)
+        // End-aligned text is shrink-wrapped and shifted by the row; line metrics stay
+        // local to that text, so slide the window by the text's origin in the block.
+        if (originX === 0) {
+          return opening
+        }
+        return { ...opening, left: opening.left + originX }
+      })
+    : []
+  const underlineWindows: LineWindow[] = hasSelection
+    ? lines.map((line) => {
+        const opening = underlineWindow(line, space, look.rtl, paddingStart, paddingEnd, rule.size)
+        if (originX === 0) {
+          return opening
+        }
+        return { ...opening, left: opening.left + originX }
+      })
+    : []
+  const paintUnderline = (): ReactNode => paragraph('underline')
+  const paintBackdrop = (): ReactNode =>
+    (focus === null ? FILL_LAYERS.slice(0, 1) : FILL_LAYERS).map((layer) => (
+      <View
+        key={layer}
+        needsOffscreenAlphaCompositing={layer === 'dimFill'}
+        style={{
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          opacity: layer === 'dimFill' ? DIM_ALPHA : 1,
+        }}
+      >
+        {[-1, 1, 0].map((side) => (
+          <View
+            key={side}
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              right: 0,
+              transform: [{ translateX: side * pad }],
+            }}
+          >
+            {paragraph(layer)}
+          </View>
+        ))}
+      </View>
+    ))
 
   const text = paragraph('text')
   // A text underline breaks around descenders on iOS, so the ghost paints selected
-  // verses as a fill and each line clips it to a strip under its baseline.
-  const underline = hasSelection ? paragraph('underline') : null
+  // verses as a fill and the block clips it to a strip under each baseline.
   return (
     <View
       ref={measureNotes ? blockRef : undefined}
@@ -997,70 +998,7 @@ const BlockView = memo(function BlockView({
         marginBottom: blockMarginBottom(rule, fontSize),
       }}
     >
-      {shareBackdrop && (
-        <View
-          pointerEvents="none"
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            width: size.width,
-            height: size.height,
-            overflow: 'hidden',
-          }}
-        >
-          {backdropLayers}
-        </View>
-      )}
-      {shareBackdrop &&
-        coverRects(size, windows, 1 / PixelRatio.get()).map((rect, coverIndex) => (
-          <View
-            key={coverIndex}
-            pointerEvents="none"
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-            style={{
-              position: 'absolute',
-              ...leftEdge(rect.x, look.rtl),
-              top: rect.y,
-              width: rect.width,
-              height: rect.height,
-              backgroundColor: look.background,
-            }}
-          />
-        ))}
-      {hasPaint &&
-        !shareBackdrop &&
-        windows.map((opening, lineIndex) => (
-          <View
-            key={lineIndex}
-            pointerEvents="none"
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-            style={{
-              position: 'absolute',
-              top: opening.top,
-              ...leftEdge(opening.left, look.rtl),
-              width: opening.width,
-              height: opening.height,
-              overflow: 'hidden',
-            }}
-          >
-            <View
-              style={{
-                position: 'absolute',
-                top: -opening.sample,
-                ...leftEdge(-opening.left, look.rtl),
-                width: size.width,
-                height: size.height,
-              }}
-            >
-              {backdropLayers}
-            </View>
-          </View>
-        ))}
+      {clipGhosts(windows, size, look.rtl, look.background, paintBackdrop)}
       {text}
       {measureNotes && (
         <FootnoteButtons
@@ -1072,46 +1010,7 @@ const BlockView = memo(function BlockView({
           onNotePress={onNotePress}
         />
       )}
-      {hasSelection &&
-        lines.map((line, lineIndex) => {
-          const top = underlineTop(line, rule.size)
-          const sample = sampleTop(line, top, UNDERLINE_THICKNESS)
-          const span = lineSpan(
-            line,
-            space,
-            look.rtl,
-            rule.headIndent + rule.alignInset.start + highlightEndRoom(look.fontSize),
-            rule.alignInset.end + highlightEndRoom(look.fontSize),
-          )
-          const left = span.x + originX
-          return (
-            <View
-              key={lineIndex}
-              pointerEvents="none"
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-              style={{
-                position: 'absolute',
-                top,
-                ...leftEdge(left, look.rtl),
-                width: span.width,
-                height: UNDERLINE_THICKNESS,
-                overflow: 'hidden',
-              }}
-            >
-              <View
-                style={{
-                  position: 'absolute',
-                  top: -sample,
-                  ...leftEdge(-left, look.rtl),
-                  width: size.width,
-                }}
-              >
-                {underline}
-              </View>
-            </View>
-          )
-        })}
+      {stripGhosts(underlineWindows, size, look.rtl, paintUnderline)}
       {measured && TRIM_TRAILING_SPACE && (
         // One space in the block's face, to trim trailing spaces off each line.
         <RNText
@@ -1156,6 +1055,131 @@ function baselineOf(line: TextLine): number {
 
 function underlineTop(line: TextLine, size: number): number {
   return baselineOf(line) + UNDERLINE_OFFSET * size
+}
+
+function underlineWindow(
+  line: TextLine,
+  space: number,
+  rtl: boolean,
+  paddingStart: number,
+  paddingEnd: number,
+  size: number,
+): LineWindow {
+  const span = lineSpan(line, space, rtl, paddingStart, paddingEnd)
+  const top = underlineTop(line, size)
+  return {
+    left: span.x,
+    top,
+    width: span.width,
+    height: UNDERLINE_THICKNESS,
+    sample: sampleTop(line, top, UNDERLINE_THICKNESS),
+  }
+}
+
+const GHOST_CHROME = {
+  pointerEvents: 'none',
+  accessibilityElementsHidden: true,
+  importantForAccessibility: 'no-hide-descendants',
+} as const
+
+// Highlight sits under the words. One ghost fills the block; covers hide everything
+// except windows whose sample is their top. Lines that must read a different y keep
+// a clipped copy so the window still shows the translated sample.
+function clipGhosts(
+  windows: readonly LineWindow[],
+  size: { width: number; height: number },
+  rtl: boolean,
+  coverColor: string,
+  ghost: () => ReactNode,
+): ReactNode {
+  if (windows.length === 0) {
+    return null
+  }
+  const shared: LineWindow[] = []
+  const shifted: LineWindow[] = []
+  windows.forEach((opening) => {
+    if (opening.sample === opening.top) {
+      shared.push(opening)
+    } else {
+      shifted.push(opening)
+    }
+  })
+  const seam = 1 / PixelRatio.get()
+  return (
+    <>
+      {shared.length > 0 && (
+        <>
+          <View
+            {...GHOST_CHROME}
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              width: size.width,
+              height: size.height,
+              overflow: 'hidden',
+            }}
+          >
+            {ghost()}
+          </View>
+          {coverRects(size, shared, seam).map((rect, coverIndex) => (
+            <View
+              key={coverIndex}
+              {...GHOST_CHROME}
+              style={{
+                position: 'absolute',
+                ...leftEdge(rect.x, rtl),
+                top: rect.y,
+                width: rect.width,
+                height: rect.height,
+                backgroundColor: coverColor,
+              }}
+            />
+          ))}
+        </>
+      )}
+      {stripGhosts(shifted, size, rtl, ghost)}
+    </>
+  )
+}
+
+// Underline sits over the words. Clip each strip with overflow so page-colored
+// covers cannot hide the paragraph.
+function stripGhosts(
+  windows: readonly LineWindow[],
+  size: { width: number; height: number },
+  rtl: boolean,
+  ghost: () => ReactNode,
+): ReactNode {
+  if (windows.length === 0) {
+    return null
+  }
+  return windows.map((opening, key) => (
+    <View
+      key={key}
+      {...GHOST_CHROME}
+      style={{
+        position: 'absolute',
+        top: opening.top,
+        ...leftEdge(opening.left, rtl),
+        width: opening.width,
+        height: opening.height,
+        overflow: 'hidden',
+      }}
+    >
+      <View
+        style={{
+          position: 'absolute',
+          top: -opening.sample,
+          ...leftEdge(-opening.left, rtl),
+          width: size.width,
+          height: size.height,
+        }}
+      >
+        {ghost()}
+      </View>
+    </View>
+  ))
 }
 
 // Where a window at `top` reads the ghost's fill. A band or underline strip that spills

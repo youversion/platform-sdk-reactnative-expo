@@ -93,6 +93,130 @@ describe('sampleTop', () => {
   })
 })
 
+const LINE = {
+  x: 0,
+  width: 200,
+  height: 30,
+  descender: 8,
+  capHeight: 12,
+  ascender: 21,
+  xHeight: 8,
+}
+
+const WORDS = 'In the beginning God created the heavens and the earth'
+
+function fireWrappedLines(
+  lines: { text: string; y: number; height?: number }[],
+): ReactTestInstance {
+  const [real] = screen.root.findAll((node) => node.props.onTextLayout !== undefined)
+  if (real === undefined) throw new Error('expected the measured paragraph')
+  fireEvent(real, 'textLayout', {
+    nativeEvent: {
+      lines: lines.map((line) => ({
+        ...LINE,
+        ...line,
+        height: line.height ?? LINE.height,
+      })),
+    },
+  })
+  const frame = { nativeEvent: { layout: { x: 0, y: 0, width: 240, height: 80 } } }
+  fireEvent(real, 'layout', frame)
+  for (const node of screen.root.findAll((candidate) => candidate.props.onLayout !== undefined)) {
+    fireEvent(node, 'layout', frame)
+  }
+  return real
+}
+
+function hiddenCopies(sentence: string): number {
+  return screen.getAllByText(sentence, { includeHiddenElements: true }).length
+}
+
+describe('shared ghosts', () => {
+  const html =
+    `<div><div class="p"><span class="yv-v" v="8"></span><span class="yv-vlbl">8</span>` +
+    `${WORDS}</div></div>`
+
+  function renderGhosts(options: { rtl?: boolean; fontSize?: number; paint?: boolean } = {}): void {
+    const { blocks } = parsePassage(html)
+    render(
+      <LocaleProvider locale="en">
+        <Passage
+          blocks={blocks}
+          look={{ ...LOOK, rtl: options.rtl ?? false, fontSize: options.fontSize ?? LOOK.fontSize }}
+          selected={new Set([8])}
+          paint={
+            options.paint === false
+              ? new Map()
+              : new Map([[8, { background: '#ffff00', text: null }]])
+          }
+          focus={null}
+          onVersePress={() => undefined}
+          onNotePress={() => undefined}
+        />
+      </LocaleProvider>,
+    )
+  }
+
+  it('mounts one clipped underline strip per line for a wrapped selected verse', () => {
+    renderGhosts({ paint: false })
+    fireWrappedLines([
+      { text: '8 In the beginning ', y: 0 },
+      { text: 'God created the heavens and the earth', y: 32 },
+    ])
+
+    // Real text plus one clipped underline strip per measured line.
+    expect(hiddenCopies(WORDS)).toBe(3)
+  })
+
+  it('does not paint page-colored covers over the selected words', () => {
+    renderGhosts({ paint: false })
+    fireWrappedLines([
+      { text: '8 In the beginning ', y: 0 },
+      { text: 'God created the heavens and the earth', y: 32 },
+    ])
+
+    const covers = screen.root.findAll((node) => {
+      const style = StyleSheet.flatten(node.props.style)
+      return style?.backgroundColor === LOOK.background && (style.height ?? 0) > 1
+    })
+    expect(covers).toHaveLength(0)
+  })
+
+  it('keeps underline strips under RTL and a large font', () => {
+    renderGhosts({ rtl: true, fontSize: 48, paint: false })
+    fireWrappedLines([
+      { text: '8 In the beginning ', y: 0, height: 60 },
+      { text: 'God created the heavens and the earth', y: 64, height: 60 },
+    ])
+
+    expect(hiddenCopies(WORDS)).toBe(3)
+  })
+
+  it('shifts highlight fill three times on the shared ghost, not once per line', () => {
+    renderGhosts()
+    fireWrappedLines([
+      { text: '8 In the beginning ', y: 0 },
+      { text: 'God created the heavens and the earth', y: 32 },
+    ])
+
+    // Real text, three shifted fill copies, two underline strips.
+    expect(hiddenCopies(WORDS)).toBe(6)
+  })
+
+  it('clips only a line whose highlight sample is not its band top', () => {
+    renderGhosts()
+    fireWrappedLines([
+      { text: '8 In the beginning ', y: 0, height: 30 },
+      { text: 'God created the heavens and the earth', y: 32, height: 30 },
+      { text: 'and the earth was without form', y: 64, height: 10 },
+    ])
+
+    // Real text, shared fill (×3), one clipped fill (×3), three underline strips.
+    // Per-line fills for three lines would mount three more fill copies.
+    expect(hiddenCopies(WORDS)).toBe(10)
+  })
+})
+
 const LOOK: PassageLook = {
   fontSize: 20,
   lineMultiple: 1.64,
