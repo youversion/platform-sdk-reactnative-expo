@@ -17,6 +17,7 @@ import { NativeSheet } from './native-sheet'
 import { HighlightsPaint } from './highlights-paint'
 import { highlightScopeFor } from './highlight-scope'
 import { ShareIcon, VotdIcon } from './icons'
+import { usePassageFootnote } from './hooks/use-passage-footnote'
 import { directionMark } from './scripture/direction-mark'
 import { PassageEmbed } from './scripture/passage-embed'
 import { passageRefFor, useVersionCopyright } from './scripture/use-passage'
@@ -49,11 +50,6 @@ const EMPTY_FOOTNOTE: FootnoteData = {
   verseNum: '',
   notes: [],
   verseHtml: '',
-}
-
-type OpenFootnote = {
-  data: FootnoteData
-  passageKey: string
 }
 
 async function shareInBrowser(text: string): Promise<void> {
@@ -94,9 +90,6 @@ export function VerseOfTheDay({
   const versionLookup = useBibleVersionAbbreviation(versionId)
   const scope = highlightScopeFor(passageId, versionId)
   const fontSize = size === 'lg' ? LARGE_FONT_SIZE : DEFAULT_FONT_SIZE
-  const [footnote, setFootnote] = useState<OpenFootnote | null>(null)
-  // footnote data can stay set across repeated taps, so track each tap as an open event.
-  const [footnoteOpenKey, setFootnoteOpenKey] = useState(0)
   const FootnoteContent = getImpl('FootnoteContent')
   const versionRefused = isVersionIdDecidablyUnusable(versionId, {
     permittedVersionIds,
@@ -110,24 +103,14 @@ export function VerseOfTheDay({
   })
   const copyrightText = versionCopyright.copyright
   const versionError = versionLookupEnabled ? versionCopyright.error : null
-  // Omitted and [] must differ: [] refuses every language, omitted does not.
-  const languageFilterKey =
-    permittedLanguageTags === undefined ? undefined : permittedLanguageTags.join(',')
-  // Close on this render. An effect would show the previous note for a frame.
-  const footnotePassageKey = `${passageId ?? ''}|${versionId}|${versionRefused ? 1 : 0}|${
-    languageFilterKey === undefined ? '0' : `1:${languageFilterKey}`
-  }`
-  if (footnote !== null && footnote.passageKey !== footnotePassageKey) {
-    setFootnote(null)
-  }
-  const footnoteData =
-    footnote !== null && footnote.passageKey === footnotePassageKey ? footnote.data : null
-  const isFootnoteOpen = footnoteData !== null
+  const { footnoteData, isFootnoteOpen, footnoteOpenKey, openFootnote, closeFootnote } =
+    usePassageFootnote({
+      passageId,
+      versionId,
+      versionRefused,
+      permittedLanguageTags,
+    })
   const showFootnoteSheet = Platform.OS !== 'web'
-  const handleFootnotePress = (data: FootnoteData) => {
-    setFootnote({ data, passageKey: footnotePassageKey })
-    setFootnoteOpenKey((key) => key + 1)
-  }
 
   const handleShare = async () => {
     try {
@@ -197,7 +180,7 @@ export function VerseOfTheDay({
                 font={size === 'lg' ? 'serif' : 'sans'}
                 headings={false}
                 direction={scriptureDirection}
-                onFootnotePress={showFootnoteSheet ? handleFootnotePress : undefined}
+                onFootnotePress={showFootnoteSheet ? openFootnote : undefined}
                 onRetry={versionCopyright.retry}
                 footer={
                   copyrightText === null
@@ -235,7 +218,7 @@ export function VerseOfTheDay({
         <NativeSheet
           isOpen={isFootnoteOpen}
           openKey={footnoteOpenKey}
-          onClose={() => setFootnote(null)}
+          onClose={closeFootnote}
           theme={resolvedTheme}
           enableContentPanningGesture={false}
         >
