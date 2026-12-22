@@ -55,11 +55,7 @@ import { buildVerseActionSwatches, type VerseActionSwatch } from '../lib/verse-a
 import { DEFAULT_VERSE_ACTIONS, mergeVerseRanges, resolveVerseActions } from '../lib/verse-actions'
 import type { NoteDraft } from '../lib/note-draft'
 import { noteEditHasUnsavedText } from '../lib/note-edit'
-import {
-  BibleNoteComposer,
-  type NoteSheetView,
-  type SavedNoteItem,
-} from './bible-note-composer'
+import { BibleNoteComposer, type NoteSheetView, type SavedNoteItem } from './bible-note-composer'
 import { useNoteDraft } from './hooks/use-note-draft'
 import { useNoteEditor } from './hooks/use-note-editor'
 import { useChapterNotes } from './hooks/use-chapter-notes'
@@ -558,7 +554,9 @@ export function BibleReader({
     }
   }
 
-  const [chapterVerses, setChapterVerses] = useState<ChapterVerseText | ChapterTextFailure | null>(null)
+  const [chapterVerses, setChapterVerses] = useState<ChapterVerseText | ChapterTextFailure | null>(
+    null,
+  )
   const onChapterVerses = useCallback((next: ChapterVerseText | ChapterTextFailure | null) => {
     setChapterVerses(next)
   }, [])
@@ -802,8 +800,7 @@ export function BibleReader({
     },
   })
   const composerOpen =
-    notes.draft !== null &&
-    (notes.composing || savedVerse !== null || notes.signInPromptOpen)
+    notes.draft !== null && (notes.composing || savedVerse !== null || notes.signInPromptOpen)
   // Changes when this composer opens, closes, or follows another verse.
   const noteSheetTarget = composerOpen ? `open:${savedVerse ?? 'draft'}` : 'closed'
   const noteSheetGeneration = useRef(0)
@@ -1581,7 +1578,8 @@ export function BibleReader({
 }
 
 const styles = StyleSheet.create({
-  readerHost: { flex: 1 },
+  // Keep the toolbar's zIndex above the chapter without lifting it above portaled sheets.
+  readerHost: { flex: 1, isolation: 'isolate' },
   lyricsHost: { flex: 1, overflow: 'visible' },
   readerNativeHost: { flex: 1 },
   lyricsNativeHost: { flex: 1, overflow: 'hidden' },
