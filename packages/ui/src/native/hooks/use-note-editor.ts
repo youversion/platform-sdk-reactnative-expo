@@ -377,6 +377,11 @@ export function useNoteEditor(options: {
               style: 'destructive',
               onPress: () => {
                 chose = true
+                // The account or chapter changed while the alert was up.
+                if (!isLive(sessionRef, current.id)) {
+                  finish(false)
+                  return
+                }
                 void runDelete(note).then(finish)
               },
             },

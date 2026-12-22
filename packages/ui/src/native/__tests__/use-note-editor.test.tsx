@@ -132,6 +132,26 @@ describe('useNoteEditor', () => {
     expect(result.current.session).toBeNull()
   })
 
+  it('does not delete when the account changed while the confirmation was open', async () => {
+    signIn('user-1')
+    const { result, rerender } = renderEditor()
+    act(() => {
+      expect(result.current.start(saved, 'John 1:1')).toBe(true)
+    })
+    let deleted: Promise<boolean> | undefined
+    act(() => {
+      deleted = result.current.deleteFromEdit()
+    })
+
+    signIn('user-2')
+    rerender({ scope: JHN1 })
+    pressAlertButton('Delete saved note?', 'Delete')
+
+    await expect(deleted).resolves.toBe(false)
+    expect(deleteNote).not.toHaveBeenCalled()
+    await waitFor(() => expect(result.current.deletingId).toBeNull())
+  })
+
   it('drops the edit when the chapter changes', () => {
     signIn()
     const { result, rerender } = renderEditor()
