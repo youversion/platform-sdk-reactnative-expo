@@ -32,14 +32,30 @@ describe('probeBoundaries', () => {
   })
 })
 
-describe('lineSpan', () => {
-  it('drops trailing spaces on the side each platform reports them', () => {
-    const line = textLine('of the ', 20, 44)
-    expect(lineSpan(line, { ...frame, rtl: true })).toEqual({ x: 24, width: 40 })
-    expect(lineSpan(line, { ...frame, rtl: true, spacesLeftInRtl: false })).toEqual({
-      x: 20,
-      width: 40,
-    })
+// Android's last RTL line reports its trailing spaces on the left, like iOS.
+describe.each([
+  ['ios', true, 24, 24],
+  ['android', false, 20, 24],
+] as const)('lineSpan on %s', (_os, spacesLeftInRtl, wrappedRtlX, lastRtlX) => {
+  const ltr = { ...frame, spacesLeftInRtl }
+  const rtl = { ...ltr, rtl: true }
+
+  it('ends at the last word of a wrapped LTR line', () => {
+    expect(lineSpan(textLine('of the  ', 0, 48), ltr, false)).toEqual({ x: 0, width: 40 })
+  })
+
+  it('ends at the last word of a wrapped RTL line', () => {
+    const span = lineSpan(textLine('of the ', 20, 44), rtl, false)
+    expect(span).toEqual({ x: wrappedRtlX, width: 40 })
+  })
+
+  it('keeps both edges of a final RTL line ending in a space', () => {
+    const span = lineSpan(textLine('of the ', 20, 44), rtl, true)
+    expect(span).toEqual({ x: lastRtlX, width: 40 })
+  })
+
+  it('keeps the full width of a line without trailing spaces', () => {
+    expect(lineSpan(textLine('service:', 0, 40), ltr, true)).toEqual({ x: 0, width: 40 })
   })
 })
 

@@ -32,8 +32,16 @@ import {
 } from '../../test-utils/install-test-impls'
 import { restoreViewMeasure, stubViewMeasure } from '../../test-utils/stub-view-measure'
 import { youVersionProviderWrapper } from '../../test-utils/youversion-provider-wrapper'
+import {
+  mockWindowDimensions,
+  resetMockWindowDimensions,
+} from '../../../jest.window-dimensions-mock'
 import { BibleReader } from '../bible-reader'
-import { versionLabelWidth } from '../bible-reader-toolbar'
+import {
+  BibleReaderToolbar,
+  searchMovesToMoreMenu,
+  versionLabelWidth,
+} from '../bible-reader-toolbar'
 import { YouVersionProvider } from '../youversion-provider'
 
 type LatestDomProps = {
@@ -1509,5 +1517,106 @@ describe('versionLabelWidth', () => {
 
   it('stops at 80 on wide rows', () => {
     expect(versionLabelWidth(1024)).toBe(80)
+  })
+
+  it('gives the freed Search width back to the version label', () => {
+    expect(versionLabelWidth(375, true, true)).toBe(44)
+    expect(versionLabelWidth(375, true, false)).toBeGreaterThan(versionLabelWidth(375, true, true))
+  })
+})
+
+describe('searchMovesToMoreMenu', () => {
+  it('moves Search only when audio is showing and the chapter capsule would drop below its floor', () => {
+    expect(searchMovesToMoreMenu(375, true)).toBe(true)
+    expect(searchMovesToMoreMenu(320, true)).toBe(true)
+    expect(searchMovesToMoreMenu(390, true)).toBe(false)
+    expect(searchMovesToMoreMenu(402, true)).toBe(false)
+    expect(searchMovesToMoreMenu(750, true)).toBe(false)
+  })
+
+  it('keeps Search on the toolbar when audio is not showing', () => {
+    expect(searchMovesToMoreMenu(320)).toBe(false)
+    expect(searchMovesToMoreMenu(375, false)).toBe(false)
+    expect(searchMovesToMoreMenu(0, false)).toBe(false)
+  })
+})
+
+describe('BibleReaderToolbar Search placement', () => {
+  const noop = (): void => undefined
+
+  afterEach(() => {
+    resetMockWindowDimensions()
+  })
+
+  function renderToolbarAtWidth(
+    width: number,
+    options: { showsAudio?: boolean; onSearchPress?: () => void } = {},
+  ) {
+    mockWindowDimensions.width = width
+    const onSearchPress = options.onSearchPress ?? jest.fn()
+    render(
+      <BibleReaderToolbar
+        bookLabel="John"
+        isBookTitleLoading={false}
+        chapter="1"
+        versionLabel="NIV"
+        isVersionLoading={false}
+        showAuth={false}
+        signedIn={false}
+        canGoPrevious
+        canGoNext
+        onPreviousChapterPress={noop}
+        onNextChapterPress={noop}
+        onChapterPress={noop}
+        onVersionPress={noop}
+        onSearchPress={onSearchPress}
+        onSettingsPress={noop}
+        onOpenAudio={options.showsAudio ? noop : undefined}
+      />,
+      { wrapper: defaultWrapper },
+    )
+    fireEvent(screen.getByTestId('reader-toolbar'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width, height: 60 } },
+    })
+    return { onSearchPress }
+  }
+
+  it('puts Search in More on a narrow row with audio, and opens Search from that row', async () => {
+    const { onSearchPress } = renderToolbarAtWidth(375, { showsAudio: true })
+
+    expect(screen.queryByTestId('reader-toolbar-search')).toBeNull()
+    expect(screen.getByTestId('readerAudioOpenLyrics')).toBeTruthy()
+
+    await openMoreMenu()
+    const searchRow = screen.getByTestId('reader-toolbar-more-search', {
+      includeHiddenElements: true,
+    })
+    expect(searchRow).toBeTruthy()
+    expect(screen.getByText(en.search, { includeHiddenElements: true })).toBeTruthy()
+
+    await act(async () => {
+      fireEvent.press(searchRow)
+    })
+    expect(onSearchPress).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the Search button on a regular phone row with audio', async () => {
+    renderToolbarAtWidth(402, { showsAudio: true })
+
+    expect(screen.getByTestId('reader-toolbar-search')).toBeTruthy()
+    await openMoreMenu()
+    expect(
+      screen.queryByTestId('reader-toolbar-more-search', { includeHiddenElements: true }),
+    ).toBeNull()
+  })
+
+  it('keeps the Search button on a narrow row when audio is not showing', async () => {
+    renderToolbarAtWidth(375)
+
+    expect(screen.getByTestId('reader-toolbar-search')).toBeTruthy()
+    await openMoreMenu()
+    expect(
+      screen.queryByTestId('reader-toolbar-more-search', { includeHiddenElements: true }),
+    ).toBeNull()
   })
 })

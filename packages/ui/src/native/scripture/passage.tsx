@@ -148,7 +148,8 @@ const HIGHLIGHT_OUTLINE_PAD = 0.2
 // height falls into the highlight band instead of above it.
 const INDICATOR_RADIUS = 2
 const INDICATOR_PAD_Y = 3
-// Under RTL, iOS reports a wrapped line's trailing spaces on its left; Android on its right.
+// Under RTL, iOS reports a wrapped line's trailing spaces on its left; Android on its right
+// (measured).
 const SPACES_LEFT_IN_RTL = Platform.OS === 'ios'
 const NBSP = '\u00a0'
 // An inline view is a break opportunity on both sides; this keeps a verse label on the
@@ -1107,13 +1108,17 @@ const BlockView = memo(function BlockView({
         lines.map((line, lineIndex) => {
           const top = underlineTop(line, rule.size)
           const sample = sampleTop(line, top, UNDERLINE_THICKNESS)
-          const span = lineSpan(line, {
-            rtl: look.rtl,
-            paddingStart,
-            paddingEnd,
-            space,
-            spacesLeftInRtl: SPACES_LEFT_IN_RTL,
-          })
+          const span = lineSpan(
+            line,
+            {
+              rtl: look.rtl,
+              paddingStart,
+              paddingEnd,
+              space,
+              spacesLeftInRtl: SPACES_LEFT_IN_RTL,
+            },
+            lineIndex === lines.length - 1,
+          )
           const left = span.x + originX
           return (
             <View

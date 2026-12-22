@@ -1,4 +1,5 @@
 import { useControllableState } from '@radix-ui/react-use-controllable-state'
+import { getHttpStatus } from '@youversion/platform-core'
 import {
   deriveServerColors,
   useHighlightPermissionFlow,
@@ -53,7 +54,12 @@ import {
 import { buildVerseActionSwatches, type VerseActionSwatch } from '../lib/verse-action-swatches'
 import { DEFAULT_VERSE_ACTIONS, mergeVerseRanges, resolveVerseActions } from '../lib/verse-actions'
 import type { NoteDraft } from '../lib/note-draft'
-import { BibleNoteComposer, type SavedNoteItem } from './bible-note-composer'
+import { noteEditHasUnsavedText } from '../lib/note-edit'
+import {
+  BibleNoteComposer,
+  type NoteSheetView,
+  type SavedNoteItem,
+} from './bible-note-composer'
 import { useNoteDraft } from './hooks/use-note-draft'
 import { useNoteEditor } from './hooks/use-note-editor'
 import { useChapterNotes } from './hooks/use-chapter-notes'
@@ -498,10 +504,18 @@ export function BibleReader({
     }),
     [appliedVersionId, appliedBook, appliedChapter],
   )
-  const { notes: chapterNotes } = useChapterNotes({
+  const chapterNotesState = useChapterNotes({
     ...currentScope,
     enabled: Platform.OS !== 'web' && auth !== null,
   })
+  const chapterNotes = chapterNotesState.notes
+  const chapterNotesLoading = chapterNotesState.loading
+  // Lost access (401, 403) is an answer: there are no notes to read. Anything else can be retried.
+  const chapterNotesErrorStatus = getHttpStatus(chapterNotesState.error)
+  const chapterNotesFailed =
+    chapterNotesState.error !== null &&
+    chapterNotesErrorStatus !== 401 &&
+    chapterNotesErrorStatus !== 403
   const {
     abbreviation: versionAbbreviation,
     languageId: versionLanguageId,
@@ -778,10 +792,24 @@ export function BibleReader({
   }, [visibleChapterNotes, currentScope])
   // The verse whose marker opened the drawer. Null when Save on a selection opened it.
   const [savedVerse, setSavedVerse] = useState<number | null>(null)
+  const [focusNoteId, setFocusNoteId] = useState<string | null>(null)
 
-  // A tapped saved note loads into the composer; Cancel returns it to the new note.
-  const editor = useNoteEditor({ scope: currentScope })
-  const composerOpen = notes.composing && notes.draft !== null
+  const dismissComposerRef = useRef<() => void>(() => undefined)
+  const editor = useNoteEditor({
+    scope: currentScope,
+    onDiscardClose: () => {
+      dismissComposerRef.current()
+    },
+  })
+  const composerOpen =
+    notes.draft !== null &&
+    (notes.composing || savedVerse !== null || notes.signInPromptOpen)
+  // Changes when this composer opens, closes, or follows another verse.
+  const noteSheetTarget = composerOpen ? `open:${savedVerse ?? 'draft'}` : 'closed'
+  const noteSheetGeneration = useRef(0)
+  useLayoutEffect(() => {
+    noteSheetGeneration.current += 1
+  }, [noteSheetTarget])
   const editing = composerOpen ? editor.session : null
   // An edit never outlives the composer it was opened in.
   const cancelEdit = editor.cancel
@@ -1085,16 +1113,122 @@ export function BibleReader({
     [visibleChapterNotes, currentScope, verseSelection],
   )
 
-  const dismissComposer = () => {
+  const dismissComposer = useCallback(() => {
     if (notes.requestDismiss()) {
       setComposerOpenKey((key) => key + 1)
     }
-  }
+  }, [notes])
+  dismissComposerRef.current = dismissComposer
+
+  const sheetView: NoteSheetView =
+    editing !== null
+      ? 'edit'
+      : savedVerse !== null && (notes.draft?.text.length ?? 0) === 0
+        ? 'savedNotes'
+        : 'create'
+
+  const savedNotesReference = useMemo(() => {
+    if (savedVerse === null) {
+      return ''
+    }
+    const { book, chapter } = currentScope
+    return buildVerseReference(bookLabel || book, chapter, [savedVerse], '')
+  }, [savedVerse, currentScope, bookLabel])
+
+  useEffect(() => {
+    if (!composerOpen || sheetView !== 'savedNotes' || savedVerse === null) {
+      return
+    }
+    if (focusNoteId !== null) {
+      const focusedVisible = savedNotes?.some((item) => item.note.id === focusNoteId) ?? false
+      // Back lands on the card, or the card is gone. Either way the hold ends.
+      if (focusedVisible || !chapterNotesLoading) {
+        setFocusNoteId(null)
+      } else {
+        return
+      }
+    }
+    // A failed refresh does not prove the verse is empty, so the sheet offers a retry.
+    if (chapterNotesLoading || chapterNotesFailed) {
+      return
+    }
+    if ((savedNotes?.length ?? 0) > 0) {
+      return
+    }
+    dismissComposer()
+    setSavedVerse(null)
+  }, [
+    composerOpen,
+    sheetView,
+    chapterNotesLoading,
+    chapterNotesFailed,
+    focusNoteId,
+    savedVerse,
+    savedNotes,
+    dismissComposer,
+  ])
 
   const handleEditSaved = (item: SavedNoteItem) => {
     if (editor.deletingId === null) {
+      setFocusNoteId(item.note.id)
       editor.start(item.note, item.passage)
     }
+  }
+
+  const handleBackFromEdit = () => {
+    if (!editor.requestDismiss('back')) {
+      setFocusNoteId(null)
+    }
+  }
+
+  const handleNoteClose = () => {
+    if (sheetView === 'edit') {
+      if (editor.requestDismiss('close')) {
+        return
+      }
+      editor.cancel()
+      dismissComposer()
+      setSavedVerse(null)
+      setFocusNoteId(null)
+      return
+    }
+    dismissComposer()
+    setSavedVerse(null)
+    setFocusNoteId(null)
+  }
+
+  const handleDeleteFromEdit = () => {
+    const session = editor.session
+    if (session === null) {
+      return
+    }
+    const { note, fields, passage: title } = session
+    const sheetAtDelete = noteSheetGeneration.current
+    void editor.deleteFromEdit().then((deleted) => {
+      if (!deleted) {
+        return
+      }
+      setDeletedNoteIds((current) => new Set(current).add(note.id))
+      // Close or another verse replaced this sheet while the delete was in flight.
+      if (noteSheetGeneration.current !== sheetAtDelete) {
+        return
+      }
+      if (note.passage != null && noteEditHasUnsavedText(note, fields)) {
+        notes.keepDeletedNote({
+          title,
+          versionId: note.passage.version_id,
+          passageId: note.passage.passage_id,
+          ...fields,
+        })
+        setSavedVerse(null)
+        setFocusNoteId(null)
+        return
+      }
+      if (savedVerse === null) {
+        dismissComposer()
+      }
+      // Otherwise the saved-list effect closes it once the refresh shows no notes left.
+    })
   }
 
   const handleDeleteSaved = async (item: SavedNoteItem): Promise<boolean> => {
@@ -1321,7 +1455,7 @@ export function BibleReader({
           // Stay mounted like the verse action sheet. Mounting already-open races
           // Gorhom after the action sheet closes and the composer never appears.
           isOpen={composerOpen}
-          mode={editing === null ? 'create' : 'edit'}
+          view={sheetView}
           draft={
             editing === null
               ? (notes.draft ?? IDLE_NOTE_DRAFT)
@@ -1342,25 +1476,27 @@ export function BibleReader({
           }}
           onSelectColor={editing === null ? notes.setColor : editor.setColor}
           openKey={composerOpenKey}
-          onCancel={() => {
-            if (editing === null) {
-              dismissComposer()
-            } else {
-              editor.requestDismiss()
-            }
-          }}
-          // Same path as Cancel: a locked edit must not fall through to the create draft.
-          onDismiss={() => {
-            if (editing === null) {
-              dismissComposer()
-            } else {
-              editor.requestDismiss()
-            }
-          }}
+          onBack={sheetView === 'edit' ? handleBackFromEdit : undefined}
+          onDismiss={handleNoteClose}
           onSave={() => {
-            void (editing === null ? notes.save() : editor.save())
+            if (editing !== null) {
+              const noteId = editing.note.id
+              void editor.save().then(() => {
+                setFocusNoteId(noteId)
+              })
+              return
+            }
+            void notes.save()
           }}
+          onDeleteFromEdit={sheetView === 'edit' ? handleDeleteFromEdit : undefined}
           savedNotes={savedNotes}
+          savedNotesLoading={chapterNotesLoading}
+          savedNotesFailed={chapterNotesFailed}
+          onRetrySavedNotes={() => {
+            void chapterNotesState.refresh()
+          }}
+          savedNotesReference={savedNotesReference}
+          focusNoteId={focusNoteId}
           onEditSaved={handleEditSaved}
           onDeleteSaved={handleDeleteSaved}
           deletingId={editor.deletingId}

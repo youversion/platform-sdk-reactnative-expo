@@ -31,7 +31,7 @@ export type BlockFrame = {
   /** Width of one space in the block's face. */
   space: number
   size: number
-  /** iOS reports an RTL line's trailing spaces on its left; Android on its right. */
+  /** iOS reports a wrapped RTL line's trailing spaces on its left; Android on its right. */
   spacesLeftInRtl: boolean
 }
 
@@ -60,14 +60,16 @@ function trailingSpaces(text: string): number {
 
 /**
  * The line's words without the trailing spaces both platforms count in a wrapped line's
- * width, in block coordinates.
+ * width, in block coordinates. Android right-aligns a last RTL line with its spaces
+ * counted, so there they sit on the left, like iOS.
  */
 export function lineSpan(
   line: LayoutLine,
   frame: Pick<BlockFrame, 'rtl' | 'paddingStart' | 'paddingEnd' | 'space' | 'spacesLeftInRtl'>,
+  last: boolean,
 ): LineSpan {
   const trim = Math.min(trailingSpaces(line.text) * frame.space, line.width)
-  const shift = frame.rtl && frame.spacesLeftInRtl ? trim : 0
+  const shift = frame.rtl && (frame.spacesLeftInRtl || last) ? trim : 0
   const x = line.x + shift + (frame.rtl ? frame.paddingEnd : frame.paddingStart)
   return { x, width: line.width - trim }
 }
@@ -101,7 +103,7 @@ export function blockHighlightLines(
 ): HighlightLine[] | null {
   const lastLine = lines.length - 1
   if (lastLine < 0) return null
-  const spans = lines.map((line) => lineSpan(line, frame))
+  const spans = lines.map((line, index) => lineSpan(line, frame, index === lastLine))
   // Offsets run from each line's start edge: the left in LTR, the right in RTL.
   const contentStart = (index: number): number => (index === 0 ? frame.firstIndent : 0)
   const contentEnd = (index: number): number => spans[index]?.width ?? 0
@@ -120,7 +122,7 @@ export function blockHighlightLines(
     if (probe === undefined || end === undefined) return null
     const line = Math.min(probe.length - 1, lastLine)
     const words = end.text.trimEnd().length
-    const at = Math.min(lineSpan(end, frame).width, contentEnd(line))
+    const at = Math.min(lineSpan(end, frame, true).width, contentEnd(line))
     return { line, at, more: words < (lines[line]?.text.trimEnd().length ?? 0) }
   }
 

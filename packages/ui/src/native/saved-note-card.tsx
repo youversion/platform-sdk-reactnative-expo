@@ -1,11 +1,18 @@
 import type { Note } from '@youversion/platform-react-native-expo-core'
 import { useState, type ReactNode } from 'react'
 import { Pressable, StyleSheet, View, type ViewStyle } from 'react-native'
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated'
 
 import { Button, Text } from '../components/ui'
 import { useTokens } from '../hooks/use-tokens'
 import { useSdkTranslation } from '../i18n/use-sdk-translation'
 import { withAlpha } from '../lib/color'
+import { EASE_OUT } from '../lib/motion'
 import { noteTertiaryFill, swatchFill } from '../lib/note-swatch'
 import type { Theme } from '../lib/resolve-theme'
 import { relativeAge } from '../lib/relative-age'
@@ -15,6 +22,12 @@ import { NoteVisibilityPill } from './note-visibility-pill'
 
 const DOT_SIZE = 8
 const CONTENT_LINES = 6
+const PRESS_SCALE = 0.98
+const PRESS_IN_MS = 160
+const PRESS_OUT_MS = 120
+// Matches the DS Button; used instead of scale under reduced motion.
+const PRESSED_OPACITY = 0.8
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable)
 // Splits the localized sentence around the passage so it can be set bold.
 const PASSAGE_MARK = ''
 /** A saved note in the drawer. A tap opens it in the composer to edit; delete is the row's swipe action. */
@@ -48,11 +61,25 @@ export function SavedNoteCard({
   const [expanded, setExpanded] = useState(false)
   const [overflows, setOverflows] = useState(false)
   const hasContent = note.content.length > 0
+  const reduceMotion = useReducedMotion()
+  const pressed = useSharedValue(0)
+  const pressStyle = useAnimatedStyle(
+    () =>
+      reduceMotion
+        ? { opacity: 1 - pressed.value * (1 - PRESSED_OPACITY) }
+        : { transform: [{ scale: 1 - pressed.value * (1 - PRESS_SCALE) }] },
+    [reduceMotion],
+  )
+  const press = (to: 0 | 1) => {
+    pressed.value = reduceMotion
+      ? to
+      : withTiming(to, { duration: to === 1 ? PRESS_IN_MS : PRESS_OUT_MS, easing: EASE_OUT })
+  }
   const accessibilityActions =
     onDelete === undefined ? [] : [{ name: 'delete', label: t('notesDelete') }]
 
   return (
-    <Pressable
+    <AnimatedPressable
       testID={`saved-note-${note.id}`}
       accessible
       accessibilityRole={onEdit === undefined ? undefined : 'button'}
@@ -64,7 +91,9 @@ export function SavedNoteCard({
       }}
       disabled={disabled || onEdit === undefined}
       onPress={onEdit}
-      style={[styles.card, surfaceStyle(tokens, theme)]}
+      onPressIn={() => press(1)}
+      onPressOut={() => press(0)}
+      style={[styles.card, surfaceStyle(tokens, theme), pressStyle]}
     >
       <View style={styles.header}>
         <Text style={[styles.title, regular]}>
@@ -143,7 +172,7 @@ export function SavedNoteCard({
           )}
         </View>
       )}
-    </Pressable>
+    </AnimatedPressable>
   )
 }
 

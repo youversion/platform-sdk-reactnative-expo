@@ -85,11 +85,21 @@ if (typeof window !== 'undefined' && typeof window.dispatchEvent !== 'function')
 }
 
 jest.mock('react-native-worklets', () => require('react-native-worklets/src/mock'))
-jest.mock('react-native-reanimated', () => ({
-  ...require('react-native-reanimated/mock'),
-  cubicBezier: () => 'ease-out',
-  useReducedMotion: () => false,
-}))
+jest.mock('react-native-reanimated', () => {
+  const mock = require('react-native-reanimated/mock')
+  // The mock's layout-animation builders lack .reduceMotion().
+  const builder = Object.getPrototypeOf(mock.FadeIn)
+  builder.reduceMotion ??= function reduceMotion() {
+    return this
+  }
+  return {
+    ...mock,
+    cubicBezier: () => 'ease-out',
+    useReducedMotion: () => false,
+    // The mock exports an empty object here; render children as-is.
+    LayoutAnimationConfig: ({ children }) => children,
+  }
+})
 jest.mock('@gorhom/bottom-sheet', () => require('./jest.gorhom-mock').createGorhomMock())
 
 /**

@@ -15,6 +15,7 @@ import {
   newNoteRequestId,
   noteFlowReducer,
   notePassageId,
+  type KeptNoteText,
   type NoteAccount,
   type NoteAuthGate,
   type NoteDraft,
@@ -62,6 +63,8 @@ type NoteDraftController = {
   setText: (text: string) => void
   setVisibility: (visibility: NoteVisibility) => void
   setColor: (color: string | null) => void
+  /** Turns the open draft into a new note holding a deleted note's unsaved text. */
+  keepDeletedNote: (kept: KeptNoteText) => void
   save: () => Promise<void>
   requestDismiss: () => boolean
 }
@@ -386,6 +389,9 @@ export function useNoteDraft(options: {
     },
     setColor: (color: string | null): void => {
       send({ type: 'set-color', color })
+    },
+    keepDeletedNote: (kept: KeptNoteText): void => {
+      send({ type: 'keep-deleted-note', kept })
     },
     save,
     requestDismiss: (): boolean => {
