@@ -714,6 +714,15 @@ describe('VerseOfTheDay', () => {
       expect(screen.getByText('For God so loved')).toBeTruthy()
     })
     expect(screen.queryByTestId('footnote-sheet')).toBeNull()
+
+    isFootnoteSheetOpen.length = 0
+    screen.rerender(<VerseOfTheDay versionId={3034} dayOfYear={1} />)
+
+    await waitFor(() => {
+      expect(screen.getByTestId(/^scripture-footnote-/)).toBeTruthy()
+    })
+    expect(screen.queryByTestId('footnote-sheet')).toBeNull()
+    expect(isFootnoteSheetOpen).not.toContain(true)
   })
 
   it('closes an open footnote when provider filters refuse the version', async () => {
