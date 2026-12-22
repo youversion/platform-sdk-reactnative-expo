@@ -60,16 +60,66 @@ const VERSION_LABEL_MAX = 80
 const VERSION_LABEL_SHARE = 0.35
 /** Both chevrons, the gap between capsules, and the version padding. */
 const PICKER_RESERVED = 2 * CHEVRON_HIT + CAPSULE_GAP + 2 * VERSION_PADDING
-/** Search, More, and the gaps before each, beside the pickers. */
-const ACTIONS_WIDTH = SEARCH_HIT + MORE_HIT + 2 * CAPSULE_GAP
+/** More, and the gap before it, beside the pickers. */
+const MORE_ACTION_WIDTH = MORE_HIT + CAPSULE_GAP
 const AUDIO_ACTION_WIDTH = 44 + CAPSULE_GAP
+/**
+ * Chapter capsule floor: both chevrons plus the same minimum used for the
+ * version label. Below this the book name has less room than a version code.
+ */
+const CHAPTER_CAPSULE_MIN = 2 * CHEVRON_HIT + VERSION_LABEL_MIN
+
+function toolbarActionsWidth(showsAudio: boolean, showsSearch: boolean): number {
+  let width = MORE_ACTION_WIDTH
+  if (showsSearch) {
+    width += SEARCH_HIT + CAPSULE_GAP
+  }
+  if (showsAudio) {
+    width += AUDIO_ACTION_WIDTH
+  }
+  return width
+}
+
+/**
+ * Width left for the chapter capsule after padding, actions, the version
+ * capsule, and the gap between the two capsules.
+ */
+function chapterCapsuleWidth(rowWidth: number, showsAudio: boolean, showsSearch: boolean): number {
+  const versionCapsule = versionLabelWidth(rowWidth, showsAudio, showsSearch) + 2 * VERSION_PADDING
+  return (
+    rowWidth -
+    TOOLBAR_PADDING_START -
+    TOOLBAR_PADDING_END -
+    toolbarActionsWidth(showsAudio, showsSearch) -
+    CAPSULE_GAP -
+    versionCapsule
+  )
+}
+
+/**
+ * Move Search into More when Play is showing and keeping the Search button
+ * would squeeze the chapter capsule below `CHAPTER_CAPSULE_MIN`.
+ * Wide rows, and any row without audio, keep Search on the toolbar.
+ */
+export function searchMovesToMoreMenu(rowWidth: number, showsAudio = false): boolean {
+  if (!showsAudio) {
+    return false
+  }
+  return chapterCapsuleWidth(rowWidth, true, true) < CHAPTER_CAPSULE_MIN
+}
 
 /**
  * Swift's `ReaderNavigationPickers` gives the version label a fixed share of the
  * picker row, not its text width, so every version capsule is the same size.
+ * When Search sits in More, pass `showsSearch = false` so the freed width
+ * returns to the pickers.
  */
-export function versionLabelWidth(rowWidth: number, showsAudio = false): number {
-  const actions = ACTIONS_WIDTH + (showsAudio ? AUDIO_ACTION_WIDTH : 0)
+export function versionLabelWidth(
+  rowWidth: number,
+  showsAudio = false,
+  showsSearch = true,
+): number {
+  const actions = toolbarActionsWidth(showsAudio, showsSearch)
   const pickerWidth = rowWidth - TOOLBAR_PADDING_START - TOOLBAR_PADDING_END - actions
   const available = Math.max(0, pickerWidth - PICKER_RESERVED)
   return Math.min(VERSION_LABEL_MAX, Math.max(VERSION_LABEL_MIN, available * VERSION_LABEL_SHARE))
@@ -241,12 +291,16 @@ function ToolbarSearchAction({ onPress }: { onPress: () => void }): ReactNode {
 function ToolbarMoreMenu({
   showAuth,
   signedIn,
+  showSearch,
+  onSearchPress,
   onSettingsPress,
   onSignInPress,
   onSignOutPress,
 }: {
   showAuth: boolean
   signedIn: boolean
+  showSearch: boolean
+  onSearchPress: () => void
   onSettingsPress: () => void
   onSignInPress?: () => void
   onSignOutPress?: () => void
@@ -264,6 +318,15 @@ function ToolbarMoreMenu({
         <MoreIcon color={tokens.foreground} size={TOOLBAR_ICON_SIZE} />
       </Popover.Trigger>
       <Popover.Content align="end" style={styles.menu}>
+        {showSearch ? (
+          <MenuRow
+            testID="reader-toolbar-more-search"
+            iconTestID="reader-toolbar-more-search-icon"
+            onPress={onSearchPress}
+            icon={<SearchIcon color={tokens.foreground} size={MENU_ICON_SIZE} />}
+            label={t('search')}
+          />
+        ) : null}
         <MenuRow
           testID="reader-toolbar-settings"
           iconTestID="reader-toolbar-settings-icon"
@@ -351,7 +414,9 @@ export function BibleReaderToolbar({
   // Seeded with the window width so a full-width reader is right on its first frame.
   const { width: windowWidth } = useWindowDimensions()
   const [rowWidth, setRowWidth] = useState(windowWidth)
-  const versionWidth = versionLabelWidth(rowWidth, onOpenAudio !== undefined) + 2 * VERSION_PADDING
+  const showsAudio = onOpenAudio !== undefined
+  const searchInMore = searchMovesToMoreMenu(rowWidth, showsAudio)
+  const versionWidth = versionLabelWidth(rowWidth, showsAudio, !searchInMore) + 2 * VERSION_PADDING
   const onRowLayout = (event: LayoutChangeEvent): void => {
     setRowWidth(event.nativeEvent.layout.width)
   }
@@ -434,10 +499,12 @@ export function BibleReaderToolbar({
           </Button>
         </View>
       </View>
-      <ToolbarSearchAction onPress={onSearchPress} />
+      {!searchInMore && <ToolbarSearchAction onPress={onSearchPress} />}
       <ToolbarMoreMenu
         showAuth={showAuth}
         signedIn={signedIn}
+        showSearch={searchInMore}
+        onSearchPress={onSearchPress}
         onSettingsPress={onSettingsPress}
         onSignInPress={onSignInPress}
         onSignOutPress={onSignOutPress}
