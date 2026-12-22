@@ -130,17 +130,17 @@ function findContinuation(
     }
   }
   const exact = actual.indexOf(run, cursor)
-  if (exact >= 0) {
-    return exact + run.length
+  let trimmed = -1
+  if (text !== run) {
+    trimmed = actual.indexOf(text, cursor)
   }
-  if (text === run) {
+  if (exact < 0 && trimmed < 0) {
     return null
   }
-  const trimmed = actual.indexOf(text, cursor)
-  if (trimmed < 0) {
-    return null
+  if (exact < 0 || (trimmed >= 0 && trimmed < exact)) {
+    return trimmed + text.length
   }
-  return trimmed + text.length
+  return exact + run.length
 }
 
 // After a verse starts, walk its later runs so the next verse cannot match a

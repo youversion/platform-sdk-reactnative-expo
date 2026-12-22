@@ -163,6 +163,26 @@ describe('verseLineBoxes', () => {
     expect(leadingOnNextLine?.get(2)).toEqual({ y: 20, height: 20 })
   })
 
+  it('keeps a later run after a footnote when layout drops its leading space', () => {
+    const block = blockOf(
+      '<div><div class="p"><span class="yv-v" v="1"></span><span class="yv-vlbl">1</span>' +
+        'Let Israel<span class="yv-n f"><span class="ft">Or now</span></span> say,' +
+        '<span class="yv-v" v="2"></span><span class="yv-vlbl">2</span> say, again.</div></div>',
+    )
+    const boxes = verseLineBoxes(
+      [
+        { text: 'Let Israel\uFFFC', y: 0, height: 20 },
+        { text: 'say,', y: 20, height: 20 },
+        { text: ' say, again.', y: 40, height: 20 },
+      ],
+      block,
+      false,
+    )
+
+    expect(boxes?.get(1)).toEqual({ y: 0, height: 40 })
+    expect(boxes?.get(2)).toEqual({ y: 40, height: 20 })
+  })
+
   it('keeps a later run that follows a divine name on the same verse', () => {
     const block = blockOf(
       '<div><div class="p"><span class="yv-v" v="1"></span><span class="yv-vlbl">1</span>' +
