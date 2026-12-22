@@ -28,6 +28,12 @@ export type NoteDraft = {
   authRetried: boolean
 }
 
+/** Unsaved edits of a note that was just deleted, for its own passage. */
+export type KeptNoteText = Pick<
+  NoteDraft,
+  'title' | 'versionId' | 'passageId' | 'text' | 'visibility' | 'color'
+>
+
 export type NoteAuthGate = 'unconfigured' | 'settling' | 'signed-out' | 'ready'
 
 export type NoteFlow =
@@ -67,6 +73,7 @@ export type NoteFlowEvent =
   | { type: 'set-text'; text: string }
   | { type: 'set-visibility'; visibility: NoteVisibility }
   | { type: 'set-color'; color: string | null }
+  | { type: 'keep-deleted-note'; kept: KeptNoteText }
   | { type: 'save-started' }
   | { type: 'save-needs-write' }
   | { type: 'save-failed'; requestId: string }
@@ -243,6 +250,13 @@ export function noteFlowReducer(
         next.color = event.color
       }
       return keep({ ...flow, draft: next, saveError: false })
+    }
+    case 'keep-deleted-note': {
+      if (flow.status !== 'composing' || flow.saving) {
+        return keep(flow)
+      }
+      // `ranges` stays on the open chapter: the note's passage may start in another one.
+      return keep(composing({ ...flow.draft, ...event.kept, requestId: nextRequestId() }))
     }
     case 'save-started': {
       if (flow.status !== 'composing' || flow.saving) {
