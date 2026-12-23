@@ -3,6 +3,7 @@ import { useCallback } from 'react'
 import { Alert, Platform } from 'react-native'
 
 import { useSdkTranslation } from '../i18n/use-sdk-translation'
+import { logSdkError } from '../lib/sdk-log'
 
 /**
  * The slice of auth context the guard needs. Deliberately structural rather than
@@ -45,12 +46,12 @@ export function useSignOutGuard(auth: SignOutGuardAuth): (() => Promise<void>) |
     }
 
     if (!isAuthenticated) {
-      await signOut().catch((err) => console.error(err))
+      await signOut().catch((err) => logSdkError('Sign out failed', err))
       return
     }
 
     if (Platform.OS === 'web') {
-      await signOut().catch((err) => console.error(err))
+      await signOut().catch((err) => logSdkError('Sign out failed', err))
       return
     }
 
@@ -65,7 +66,7 @@ export function useSignOutGuard(auth: SignOutGuardAuth): (() => Promise<void>) |
           text: hasUnsentHighlights ? t('signOutPendingHighlightsConfirm') : t('signOut'),
           style: 'destructive',
           onPress: () => {
-            void signOut().catch((err) => console.error(err))
+            void signOut().catch((err) => logSdkError('Sign out failed', err))
           },
         },
       ],

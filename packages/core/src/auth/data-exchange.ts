@@ -2,6 +2,7 @@ import { buildDataExchangeUrl, parseDataExchangeCallback } from '@youversion/pla
 import * as WebBrowser from 'expo-web-browser'
 
 import { toMessage } from '../error-message'
+import { toError } from '../to-error'
 import type { DataExchangeApi, DataExchangeError } from './data-exchange-api'
 import {
   loadCachedGrantedPermissions,
@@ -135,7 +136,7 @@ export async function requestDataExchange({
     return {
       status: 'failure',
       reason: 'transient',
-      message: toMessage(caught instanceof Error ? caught : new Error(String(caught))),
+      message: toMessage(toError(caught)),
     }
   }
 

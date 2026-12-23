@@ -2,6 +2,7 @@ import { DataExchangeClient, getHttpStatus } from '@youversion/platform-core'
 
 import { createApiClient } from '../api-client'
 import { toMessage } from '../error-message'
+import { toError } from '../to-error'
 import { err, ok, type Result } from '../result'
 
 /**
@@ -45,7 +46,7 @@ export function createDataExchangeApi(config: CreateDataExchangeApiConfig): Data
         // not the one this provider is signed in with.
         return ok(await client.updateToken([...permissions], accessToken))
       } catch (caught) {
-        return err(toDataExchangeError(caught instanceof Error ? caught : new Error(String(caught))))
+        return err(toDataExchangeError(toError(caught)))
       }
     },
   }

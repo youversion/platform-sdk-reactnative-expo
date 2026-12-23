@@ -9,6 +9,7 @@ import {
 
 import { createApiClient } from '../api-client'
 import { toMessage } from '../error-message'
+import { toError } from '../to-error'
 import { err, ok } from '../result'
 import { isZodError } from '../zod-error'
 import type { VideosApiError, VideosApiResult } from './types'
@@ -44,7 +45,7 @@ async function catchAsResult<Value>(run: () => Promise<Value>): Promise<VideosAp
   try {
     return ok(await run())
   } catch (caught) {
-    return err(toVideosApiError(caught instanceof Error ? caught : new Error(String(caught))))
+    return err(toVideosApiError(toError(caught)))
   }
 }
 

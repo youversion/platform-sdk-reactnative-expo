@@ -1,3 +1,4 @@
+import { logSdkError } from '../lib/sdk-log'
 import type { BibleReaderVerseFocus } from './bible-reader-navigation'
 
 export type VerseFocusCaller = {
@@ -50,7 +51,7 @@ export function applyMountedVerseFocus(
       verseFocus.scrollsToVerse,
     )
   } catch (error) {
-    console.error('BibleReader verse focus failed:', error)
+    logSdkError('BibleReader verse focus failed:', error)
   }
   return verseFocus.seq
 }

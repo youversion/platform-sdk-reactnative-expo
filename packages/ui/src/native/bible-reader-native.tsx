@@ -20,6 +20,7 @@ import { useBibleVersionAbbreviation } from '../hooks/use-bible-version-abbrevia
 import { useTokens } from '../hooks/use-tokens'
 import { useSdkTranslation } from '../i18n/use-sdk-translation'
 import { chapterLabelForBook, type BookCatalogEntry } from '../lib/bible-book-title'
+import { logSdkError, logSdkWarn } from '../lib/sdk-log'
 import type { InternalLocaleProps } from '../types/locale-props'
 import type { InternalVersionFilterProps } from '../lib/version-filter-props'
 import { versionGate } from '../lib/version-usability'
@@ -269,7 +270,9 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
       versionAbbreviation: now.abbreviation,
       verseTexts: now.passage?.parsed.verses ?? NO_VERSES,
     })
-    Promise.resolve(handler(selection)).catch(console.error)
+    Promise.resolve(handler(selection)).catch((cause) =>
+      logSdkError('BibleReader verse selection handler failed', cause),
+    )
   }, [])
 
   const onVersePress = useCallback(
@@ -363,7 +366,9 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
       ...footnoteFor(latest.current.passage, verse, html),
       reference: latest.current.footnoteReference,
     }
-    Promise.resolve(handler(data)).catch(console.error)
+    Promise.resolve(handler(data)).catch((cause) =>
+      logSdkError('BibleReader footnote handler failed', cause),
+    )
   }, [])
 
   // ---- Scroll and layout ----
@@ -674,7 +679,9 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
                     onPress={() => {
                       const url = copyright.publisherUrl
                       if (url !== null) {
-                        Promise.resolve(onExternalLinkPress(url)).catch(console.error)
+                        Promise.resolve(onExternalLinkPress(url)).catch((cause) =>
+                          logSdkError('BibleReader external link handler failed', cause),
+                        )
                       }
                     }}
                     style={{
@@ -720,7 +727,7 @@ function hostColor(color: string | undefined, prop: string): string | null {
   const hex = toHex6(color)
   if (hex === null && __DEV__ && !warnedColors.has(color)) {
     warnedColors.add(color)
-    console.warn(
+    logSdkWarn(
       `BibleReader: ${prop} "${color}" is not a colour the native reader can read; using the theme colour. Pass hex or rgb().`,
     )
   }

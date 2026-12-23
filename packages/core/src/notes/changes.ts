@@ -1,5 +1,7 @@
 import type { NotePassage } from '@youversion/platform-core'
 
+import { logSdkError } from '../sdk-log'
+
 /**
  * Raised after a successful create, update, or delete. Module-wide, like the drain
  * signals: a write anywhere refreshes every reader's indicators and highlights.
@@ -43,7 +45,7 @@ export function notifyNotesChanged(change: NotesChange): void {
     try {
       listener(change)
     } catch (error) {
-      console.error('[YouVersion SDK] An onNotesChanged listener threw.', error)
+      logSdkError('An onNotesChanged listener threw.', error)
     }
   }
 }

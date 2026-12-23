@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { NATIVE_I18N_JSX_ATTRIBUTES } from './native-i18n-attributes.ts'
+import { NATIVE_I18N_JSX_ATTRIBUTES } from './native-i18n-attributes.mts'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 
@@ -94,7 +94,7 @@ test('native i18n oxlint ignores __tests__ and *.test.tsx under native scope', (
 test('native i18n oxlint does not apply outside packages/ui/src/native', () => {
   const report = runOxlint([
     '--config',
-    'oxlint.config.ts',
+    'oxlint.config.mts',
     'packages/ui/src/test-utils/outside-native-scope.fixture.tsx',
   ])
   assert.ok(
@@ -108,12 +108,12 @@ test('native i18n oxlint does not apply outside packages/ui/src/native', () => {
   )
 })
 
-test('native i18n JSX attribute include list is shared with oxlint.config.ts', () => {
-  const configSource = readFileSync(new URL('../oxlint.config.ts', import.meta.url), 'utf8')
+test('native i18n JSX attribute include list is shared with oxlint.config.mts', () => {
+  const configSource = readFileSync(new URL('../oxlint.config.mts', import.meta.url), 'utf8')
   assert.match(
     configSource,
     /NATIVE_I18N_JSX_ATTRIBUTES/,
-    'oxlint.config.ts must import NATIVE_I18N_JSX_ATTRIBUTES',
+    'oxlint.config.mts must import NATIVE_I18N_JSX_ATTRIBUTES',
   )
   assert.ok(NATIVE_I18N_JSX_ATTRIBUTES.includes('accessibilityLabel'))
 })
