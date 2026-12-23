@@ -74,6 +74,7 @@ export function BibleTextView({
   })
   const resolvedTheme = useTheme(theme)
   const [footnoteData, setFootnoteData] = useState<FootnoteData | null>(null)
+  const isFootnoteOpen = footnoteData !== null
   // footnoteData can stay set across taps, so each tap is its own open.
   const [footnoteOpenKey, setFootnoteOpenKey] = useState(0)
   // The version the open note came from: a version change must not flip its direction.
@@ -105,7 +106,7 @@ export function BibleTextView({
       />
       {opensSheet && (
         <NativeSheet
-          isOpen={footnoteData !== null}
+          isOpen={isFootnoteOpen}
           openKey={footnoteOpenKey}
           onClose={() => setFootnoteData(null)}
           theme={resolvedTheme}

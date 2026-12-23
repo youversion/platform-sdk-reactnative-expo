@@ -44,6 +44,7 @@ import {
   BIBLE_CARD_AUDIO_DEFAULT_DIAMETER,
   BIBLE_CARD_AUDIO_PICKER_ALIGNED_DIAMETER,
 } from '../theme/bible-card-audio'
+import { usePassageFootnote } from './hooks/use-passage-footnote'
 import { PassageEmbed } from './scripture/passage-embed'
 
 const DEFAULT_FONT_SIZE = 16
@@ -230,6 +231,7 @@ function BibleCardBody({
     permittedLanguageTags,
   })
   const FootnoteContent = getImpl('FootnoteContent')
+  const isFootnoteOpen = footnoteData !== null
   const tokens = useTokens()
   const title =
     metadata?.reference == null
@@ -309,7 +311,7 @@ function BibleCardBody({
       )}
       {showFootnoteSheet && (
         <NativeSheet
-          isOpen={!!footnoteData}
+          isOpen={isFootnoteOpen}
           openKey={footnoteOpenKey}
           onClose={onCloseFootnote}
           theme={resolvedTheme}
@@ -491,10 +493,6 @@ export function BibleCard({
     },
   })
 
-  const [footnoteData, setFootnoteData] = useState<FootnoteData | null>(null)
-  // footnoteData can remain non-null across repeated taps, so track each tap as an open event.
-  const [footnoteOpenKey, setFootnoteOpenKey] = useState(0)
-  // A note belongs to the passage it was opened from; close it when that passage changes.
   // Compare filter values / refusal, not array identity — hosts often pass inline lists.
   const filters: InternalVersionFilterProps = {
     permittedVersionIds: context.permittedVersionIds,
@@ -502,29 +500,22 @@ export function BibleCard({
     permittedLanguageTags: context.permittedLanguageTags,
   }
   const versionRefused = isVersionIdDecidablyUnusable(versionId, filters)
+  const { footnoteData, footnoteOpenKey, openFootnote, closeFootnote } = usePassageFootnote({
+    passageId: props.reference,
+    versionId,
+    versionRefused,
+    permittedLanguageTags: context.permittedLanguageTags,
+  })
   // Lookup only when a language list can still refuse this id — same gate as PassageEmbed.
   const needsLanguage =
-    versionId !== undefined &&
-    context.permittedLanguageTags !== undefined &&
-    !versionRefused
+    versionId !== undefined && context.permittedLanguageTags !== undefined && !versionRefused
   const lookup = useBibleVersionAbbreviation(versionId ?? DEFAULT_BIBLE_VERSION_ID, {
     enabled: needsLanguage,
   })
-  const audioAllowed =
-    versionId !== undefined && versionGate(versionId, filters, lookup) === 'open'
-  // Omitted and [] must differ: [] refuses every language, omitted does not.
-  const languageFilterKey =
-    context.permittedLanguageTags === undefined
-      ? undefined
-      : context.permittedLanguageTags.join(',')
-  useEffect(() => {
-    setFootnoteData(null)
-  }, [props.reference, versionId, versionRefused, languageFilterKey])
+  const audioAllowed = versionId !== undefined && versionGate(versionId, filters, lookup) === 'open'
   const audioEnabled = audioPlayback !== false && audioPlayback !== undefined
   const audioPassage =
-    !audioAllowed || !audioEnabled
-      ? null
-      : audioPassageFromReference(props.reference, versionId)
+    !audioAllowed || !audioEnabled ? null : audioPassageFromReference(props.reference, versionId)
   const audioLiveRef = useRef(false)
   useEffect(() => {
     if (!audioEnabled) {
@@ -565,8 +556,7 @@ export function BibleCard({
   }
 
   const handleFootnotePress = async (data: FootnoteData) => {
-    setFootnoteData(data)
-    setFootnoteOpenKey((key) => key + 1)
+    openFootnote(data)
   }
 
   const onFootnotePress =
@@ -602,7 +592,7 @@ export function BibleCard({
           showFootnoteSheet={showFootnoteSheet}
           footnoteData={footnoteData}
           footnoteOpenKey={footnoteOpenKey}
-          onCloseFootnote={() => setFootnoteData(null)}
+          onCloseFootnote={closeFootnote}
           audioOptions={audioOptions}
           audioSelection={audioBibleSelection}
           audioPassage={audioPassage}
