@@ -3,6 +3,7 @@ import type { Note, UseHighlightsOptions } from '@youversion/platform-react-nati
 import type { FootnoteData } from '../../types/bible-ui-types'
 import type { ReactNode } from 'react'
 import { Platform, StyleSheet, Text, View, type TextStyle } from 'react-native'
+import { Path } from 'react-native-svg'
 import type { ReactTestInstance } from 'react-test-renderer'
 
 import { highlightEndRoom } from '../scripture/passage'
@@ -513,9 +514,9 @@ describe('BibleTextView', () => {
     await screen.findByText(JOHN)
     paintHighlight(JOHN)
     await waitFor(() => {
-      const painted = screen.UNSAFE_getAllByType(Text).some((node) => {
-        return StyleSheet.flatten(node.props.style)?.backgroundColor === '#fffe00'
-      })
+      const painted = screen
+        .UNSAFE_queryAllByType(Path)
+        .some((node) => node.props.fill === '#fffe00')
       expect(painted).toBe(true)
     })
   })
@@ -544,25 +545,25 @@ describe('BibleTextView', () => {
     await screen.findByText(JOHN)
     paintHighlight(JOHN)
     await waitFor(() => {
-      const painted = screen.UNSAFE_getAllByType(Text).some((node) => {
-        return StyleSheet.flatten(node.props.style)?.backgroundColor === '#fffe00'
-      })
+      const painted = screen
+        .UNSAFE_queryAllByType(Path)
+        .some((node) => node.props.fill === '#fffe00')
       expect(painted).toBe(true)
     })
 
     view.rerender(<BibleTextView reference="JHN.4.1" versionId={3034} />)
 
     expect(screen.getByText(JOHN)).toBeTruthy()
-    const stillPainted = screen.UNSAFE_getAllByType(Text).some((node) => {
-      return StyleSheet.flatten(node.props.style)?.backgroundColor === '#fffe00'
-    })
+    const stillPainted = screen
+      .UNSAFE_queryAllByType(Path)
+      .some((node) => node.props.fill === '#fffe00')
     expect(stillPainted).toBe(true)
 
     resolveNext(jsonPassage(passageHtml(verseBlock(1, 'Now when Jesus learned')), 'John 4:1'))
     await screen.findByText('Now when Jesus learned')
-    const oldPaintRemains = screen.UNSAFE_getAllByType(Text).some((node) => {
-      return StyleSheet.flatten(node.props.style)?.backgroundColor === '#fffe00'
-    })
+    const oldPaintRemains = screen
+      .UNSAFE_queryAllByType(Path)
+      .some((node) => node.props.fill === '#fffe00')
     expect(oldPaintRemains).toBe(false)
   })
 

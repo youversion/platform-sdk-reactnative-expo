@@ -7,7 +7,8 @@ import type { Highlight, UseHighlightsOptions } from '@youversion/platform-react
 import { mmkvStorage } from '@youversion/platform-react-native-expo-core'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { StyleSheet, Text } from 'react-native'
+import { Text } from 'react-native'
+import { Path } from 'react-native-svg'
 import type { ReactTestInstance } from 'react-test-renderer'
 
 import { BIBLE_CARD_VERSION_PERSIST_KEY } from '../../lib/constants'
@@ -81,9 +82,7 @@ function paintHighlight(sentence: string, root: Rendered): void {
 }
 
 function hasPaint(root: Rendered, color: string): boolean {
-  return root.UNSAFE_getAllByType(Text).some((node) => {
-    return StyleSheet.flatten(node.props.style)?.backgroundColor === color
-  })
+  return root.UNSAFE_queryAllByType(Path).some((node) => node.props.fill === color)
 }
 
 const wrapper = youVersionProviderWrapper('light', undefined, {
