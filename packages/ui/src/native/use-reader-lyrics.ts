@@ -11,6 +11,12 @@ import type { BibleAudioPlayback } from './bible-audio-playback'
 import { getSharedBibleAudioPlayback } from './bible-audio-session'
 import type { AudioBibleSelection } from './bible-audio-types'
 import { loadReaderRecordings, readerSelectionKey, type ReaderRecording } from './reader-audio-load'
+import {
+  preferredRouteId,
+  readPreferredAudioBibleStableId,
+  stableIdForRecordingId,
+  writePreferredAudioBibleStableId,
+} from './reader-audio-preference'
 import { ReaderLyricsController } from './reader-lyrics-controller'
 
 export type ReaderChapterStep = {
@@ -203,8 +209,10 @@ export function useReaderLyrics({
         source: { appKey, apiHost, installationId },
         selection,
         preferredId: controller.preferredRecordingId(),
+        preferredStableId: readPreferredAudioBibleStableId(),
         signal: abort.signal,
         onCatalog: (catalog) => {
+          restoreSessionOrSavedPreference(controller, catalog)
           setApplied({ loadKey, catalog, selectionKey: readerSelectionKey(request, catalog, selection) })
         },
       },
@@ -282,29 +290,55 @@ export function useReaderLyrics({
     }
     const generation = controller.currentGeneration()
     const abort = new AbortController()
+    const selectionUsed = selectionRef.current
+    let refreshCatalog: readonly AudioBible[] | null = null
     void loadReaderRecordings(audio, {
       source: { appKey, apiHost, installationId },
       versionId,
       bookId: book,
       chapter: chapterNumber,
       verseNumbers,
-      selection: selectionRef.current,
-      preferredId: controller.getSnapshot().recording?.id ?? controller.preferredRecordingId(),
+      selection: selectionUsed,
+      preferredId: controller.preferredRecordingId(),
+      preferredStableId: readPreferredAudioBibleStableId(),
       signal: abort.signal,
+      onCatalog: (catalog) => {
+        restoreSessionOrSavedPreference(controller, catalog)
+        refreshCatalog = catalog
+      },
     })
       .then((recordings) => {
         if (abort.signal.aborted || recordings === null) {
           return
         }
+        const catalog = refreshCatalog ?? applied.catalog
         const playback = sharedPlayback()
-        const stop = controller.applySelection(generation, recordings, playback?.getOwnerPosition(ownerId) ?? null)
+        const storedId = preferredRouteId(
+          catalog,
+          controller.preferredRecordingId(),
+          readPreferredAudioBibleStableId(),
+        )
+        const stop = controller.applySelection(
+          generation,
+          recordings,
+          playback?.getOwnerPosition(ownerId) ?? null,
+          storedId,
+        )
         if (stop === null) {
           return
         }
         if (stop) {
           playback?.stopOwner(ownerId)
         }
-        setApplied({ ...applied, selectionKey: liveSelectionKey })
+        setApplied({
+          loadKey: applied.loadKey,
+          catalog,
+          selectionKey: readerSelectionKey(
+            { versionId, bookId: book, chapter: chapterNumber, verseNumbers },
+            catalog,
+            selectionUsed,
+          ),
+        })
       })
       .catch(() => {})
     return () => {
@@ -459,6 +493,13 @@ export function useReaderLyrics({
       controller.setSleep(minutes, Date.now())
     },
     selectNarrator(id: string): void {
+      const playable = controller.getSnapshot().recordings.some((recording) => recording.id === id)
+      if (playable && applied !== null) {
+        const stableId = stableIdForRecordingId(applied.catalog, id)
+        if (stableId !== null) {
+          writePreferredAudioBibleStableId(stableId)
+        }
+      }
       const result = controller.select(id, ownerPosition(), ownerPlaying())
       if (result === null) {
         return
@@ -472,6 +513,20 @@ export function useReaderLyrics({
         playFrom(result.at)
       }
     },
+  }
+}
+
+function restoreSessionOrSavedPreference(
+  controller: ReaderLyricsController,
+  catalog: readonly AudioBible[],
+): void {
+  const restoredId = preferredRouteId(
+    catalog,
+    controller.preferredRecordingId(),
+    readPreferredAudioBibleStableId(),
+  )
+  if (restoredId !== null) {
+    controller.restorePreferredRecordingId(restoredId)
   }
 }
 
