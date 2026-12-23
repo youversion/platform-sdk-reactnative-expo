@@ -1662,7 +1662,7 @@ describe('BibleReader edit and delete saved notes', () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
     const view = render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
     await user.press(await screen.findByTestId('note-marker-2'))
-    await screen.findByTestId('bible-note-composer')
+    await screen.findByTestId('bible-note-saved-notes')
 
     listNotes.mockResolvedValue({ data: [crossChapter], next_page_token: null })
     await user.press(screen.getByTestId('saved-note-swipe-colored-delete', HIDDEN))
