@@ -60,13 +60,15 @@ const savedNote = {
   tags: null,
 } satisfies Note
 
-const createNote = jest.fn(async (_token: string, body: CreateNote): Promise<Note> => ({
-  ...savedNote,
-  content: body.content,
-  status: body.status,
-  color: body.color ?? null,
-  passage: body.passage ?? savedNote.passage,
-}))
+const createNote = jest.fn(
+  async (_token: string, body: CreateNote): Promise<Note> => ({
+    ...savedNote,
+    content: body.content,
+    status: body.status,
+    color: body.color ?? null,
+    passage: body.passage ?? savedNote.passage,
+  }),
+)
 const listNotes = jest.fn(async (): Promise<NotePage> => ({ data: [], next_page_token: null }))
 const updateNote = jest.fn(
   async (_token: string, _noteId: string, _body: UpdateNote): Promise<Note> => savedNote,
@@ -241,13 +243,15 @@ async function selectAndSave(selection: BibleReaderVerseSelection = GAPPED) {
 
 beforeEach(() => {
   createNote.mockReset()
-  createNote.mockImplementation(async (_token: string, body: CreateNote): Promise<Note> => ({
-    ...savedNote,
-    content: body.content,
-    status: body.status,
-    color: body.color ?? null,
-    passage: body.passage ?? savedNote.passage,
-  }))
+  createNote.mockImplementation(
+    async (_token: string, body: CreateNote): Promise<Note> => ({
+      ...savedNote,
+      content: body.content,
+      status: body.status,
+      color: body.color ?? null,
+      passage: body.passage ?? savedNote.passage,
+    }),
+  )
   listNotes.mockReset()
   listNotes.mockResolvedValue({ data: [], next_page_token: null })
   updateNote.mockReset()
@@ -1138,7 +1142,7 @@ describe('BibleReader edit and delete saved notes', () => {
     await openEditor('colored')
 
     fireEvent.changeText(editorView().getByTestId('bible-note-text'), 'Changed')
-    await user.press(editorView().getByTestId('bible-note-back'))
+    await user.press(editorView().getByTestId('bible-note-cancel'))
     expect(alert).toHaveBeenCalledWith('Discard note?', expect.any(String), expect.any(Array))
     expect(screen.getByTestId('bible-note-editor')).toBeTruthy()
     await pressAlertButton(alert, 'Discard note?', 'Discard')
@@ -1149,7 +1153,7 @@ describe('BibleReader edit and delete saved notes', () => {
     alert.mockClear()
     await user.press(screen.getByTestId('saved-note-colored'))
     await screen.findByTestId('bible-note-editor')
-    await user.press(editorView().getByTestId('bible-note-back'))
+    await user.press(editorView().getByTestId('bible-note-cancel'))
     expect(alert).not.toHaveBeenCalled()
     await waitFor(() => expect(screen.queryByTestId('bible-note-editor')).toBeNull())
     expect(screen.getByTestId('bible-note-saved-notes')).toBeTruthy()
@@ -1167,7 +1171,7 @@ describe('BibleReader edit and delete saved notes', () => {
     await screen.findByTestId('bible-note-editor')
     expect(openSheetDismissible).toBe(false)
 
-    await user.press(screen.getByTestId('bible-note-back'))
+    await user.press(screen.getByTestId('bible-note-cancel'))
     await waitFor(() => expect(screen.queryByTestId('bible-note-editor')).toBeNull())
     expect(openSheetDismissible).toBe(true)
   })
@@ -1184,11 +1188,7 @@ describe('BibleReader edit and delete saved notes', () => {
     fireEvent.changeText(screen.getByTestId('bible-note-text'), 'Changed while editing')
     await user.press(screen.getByTestId('sheet-dismiss'))
 
-    expect(alert).toHaveBeenCalledWith(
-      'Discard note?',
-      expect.any(String),
-      expect.any(Array),
-    )
+    expect(alert).toHaveBeenCalledWith('Discard note?', expect.any(String), expect.any(Array))
     expect(screen.getByTestId('bible-note-editor')).toBeTruthy()
     expect(screen.getByTestId('bible-note-text').props.value).toBe('Changed while editing')
   })
@@ -1217,12 +1217,7 @@ describe('BibleReader edit and delete saved notes', () => {
     await pressAlertButton(alert, 'Delete saved note?', 'Delete')
 
     await waitFor(() =>
-      expect(deleteNote).toHaveBeenCalledWith(
-        'token',
-        'colored',
-        colored.passage,
-        colored.color,
-      ),
+      expect(deleteNote).toHaveBeenCalledWith('token', 'colored', colored.passage, colored.color),
     )
     await waitFor(() => expect(screen.queryByTestId('saved-note-colored')).toBeNull())
     expect(screen.getByTestId('saved-note-cross')).toBeTruthy()
@@ -1251,12 +1246,7 @@ describe('BibleReader edit and delete saved notes', () => {
     })
 
     await waitFor(() =>
-      expect(deleteNote).toHaveBeenCalledWith(
-        'token',
-        'colored',
-        colored.passage,
-        colored.color,
-      ),
+      expect(deleteNote).toHaveBeenCalledWith('token', 'colored', colored.passage, colored.color),
     )
     await waitFor(() => expect(screen.queryByTestId('saved-note-colored')).toBeNull())
   })
@@ -1395,54 +1385,6 @@ describe('BibleReader edit and delete saved notes', () => {
     expect(updateNote).not.toHaveBeenCalled()
   })
 
-  it('locks the edit while its delete is running, and leaves a later sheet alone', async () => {
-    signedInWithNotes()
-    listNotes.mockResolvedValue({ data: [colored], next_page_token: null })
-    let resolveDelete: (() => void) | undefined
-    deleteNote.mockReturnValue(
-      new Promise<void>((resolve) => {
-        resolveDelete = resolve
-      }),
-    )
-    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
-    const view = render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
-    await openEditor('colored')
-
-    await user.press(editorView().getByTestId('bible-note-delete'))
-    await pressAlertButton(alert, 'Delete saved note?', 'Delete')
-    await waitFor(() => expect(deleteNote).toHaveBeenCalledTimes(1))
-
-    const field = editorView().getByTestId('bible-note-text')
-    expect(field.props.editable).toBe(false)
-    expect(field.props.value).toBe('First thought')
-    fireEvent.changeText(field, 'Changed during delete')
-    expect(editorView().getByTestId('bible-note-text').props.value).toBe('First thought')
-    expect(editorView().getByTestId('bible-note-save')).toBeDisabled()
-    expect(editorView().getByTestId('bible-note-close')).toBeDisabled()
-    expect(updateNote).not.toHaveBeenCalled()
-
-    view.rerender(<BibleReader book="JHN" chapter="2" versionId={VERSION_ID} />)
-    await waitFor(() => expect(screen.queryByTestId('bible-note-editor')).toBeNull())
-
-    mockNextVerseSelection = {
-      ...GAPPED,
-      chapter: '2',
-      verses: [1],
-      passageIds: ['JHN.2.1'],
-      reference: 'John 2:1',
-    }
-    await user.press(screen.getByTestId('trigger-verse-select'))
-    await user.press(screen.getByTestId('bible-verse-action-save'))
-    await screen.findByTestId('bible-note-composer')
-
-    await act(async () => {
-      resolveDelete?.()
-    })
-    await waitFor(() => expect(deleteNote).toHaveBeenCalledTimes(1))
-    expect(screen.getByTestId('bible-note-composer')).toBeTruthy()
-    expect(screen.queryByTestId('bible-note-editor')).toBeNull()
-  })
-
   it('closes an empty saved list after Back, once the last note is deleted', async () => {
     signedInWithNotes()
     listNotes.mockResolvedValue({ data: [colored], next_page_token: null })
@@ -1450,7 +1392,7 @@ describe('BibleReader edit and delete saved notes', () => {
     render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
     await openEditor('colored')
 
-    await user.press(editorView().getByTestId('bible-note-back'))
+    await user.press(editorView().getByTestId('bible-note-cancel'))
     await waitFor(() => expect(screen.queryByTestId('bible-note-editor')).toBeNull())
     expect(screen.getByTestId('bible-note-saved-notes')).toBeTruthy()
 
@@ -1461,65 +1403,7 @@ describe('BibleReader edit and delete saved notes', () => {
     expect(deleteNote).toHaveBeenCalledWith('token', 'colored', colored.passage, colored.color)
   })
 
-  it('keeps changed text as a new note for the same passage after Delete', async () => {
-    signedInWithNotes()
-    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
-    render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
-    await openEditor('cross')
-
-    fireEvent.changeText(editorView().getByTestId('bible-note-text'), 'Keep this')
-    await user.press(editorView().getByTestId('bible-note-delete'))
-    expect(alert).toHaveBeenCalledWith(
-      'Delete saved note?',
-      'This note will be permanently deleted. Your unsaved note text will be kept.',
-      expect.any(Array),
-      expect.anything(),
-    )
-    listNotes.mockResolvedValue({ data: [colored], next_page_token: null })
-    await pressAlertButton(alert, 'Delete saved note?', 'Delete')
-
-    const composer = within(await screen.findByTestId('bible-note-composer'))
-    expect(screen.queryByTestId('bible-note-editor')).toBeNull()
-    expect(composer.getByTestId('bible-note-reference')).toHaveTextContent(/^(JHN|John) 1:2-2:3$/)
-    expect(composer.getByTestId('bible-note-text').props.value).toBe('Keep this')
-    expect(createNote).not.toHaveBeenCalled()
-
-    // Clearing the text stays in Create, not back to the saved list.
-    fireEvent.changeText(composer.getByTestId('bible-note-text'), '')
-    expect(screen.queryByTestId('bible-note-saved-notes')).toBeNull()
-    fireEvent.changeText(composer.getByTestId('bible-note-text'), 'Keep this')
-
-    await user.press(composer.getByTestId('bible-note-save'))
-    await waitFor(() => expect(createNote).toHaveBeenCalledTimes(1))
-    expect(createNote).toHaveBeenCalledWith(
-      'token',
-      expect.objectContaining({
-        content: 'Keep this',
-        status: 'public',
-        passage: crossChapter.passage,
-      }),
-    )
-    expect(updateNote).not.toHaveBeenCalled()
-    await waitFor(() => expect(screen.queryByTestId('bible-note-composer')).toBeNull())
-  })
-
-  it('uses the permanent message when the text did not change', async () => {
-    signedInWithNotes()
-    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
-    render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
-    await openEditor('colored')
-
-    await user.press(editorView().getByTestId('bible-note-visibility'))
-    await user.press(editorView().getByTestId('bible-note-delete'))
-    expect(alert).toHaveBeenCalledWith(
-      'Delete saved note?',
-      'This note will be permanently deleted.',
-      expect.any(Array),
-      expect.anything(),
-    )
-  })
-
-  describe('deleting the last cached note from Edit', () => {
+  describe('deleting the last cached note', () => {
     const another: Note = {
       id: 'another',
       content: 'Loaded by the refresh',
@@ -1528,13 +1412,14 @@ describe('BibleReader edit and delete saved notes', () => {
       created_dt: new Date(Date.now() - 30_000).toISOString(),
     }
 
-    // Deletes `colored` from Edit, with the refresh it starts held open.
+    // Swipe-deletes `colored`, with the refresh it starts held open.
     async function deleteWithRefreshHeld() {
       signedInWithNotes()
       listNotes.mockResolvedValue({ data: [colored], next_page_token: null })
       const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
       render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
-      await openEditor('colored')
+      await user.press(await screen.findByTestId('note-marker-2'))
+      await screen.findByTestId('bible-note-saved-notes')
 
       let finishRefresh: ((page: NotePage) => void) | undefined
       let failRefresh: ((error: Error) => void) | undefined
@@ -1545,10 +1430,10 @@ describe('BibleReader edit and delete saved notes', () => {
         }),
       )
       const listedBefore = listNotes.mock.calls.length
-      await user.press(editorView().getByTestId('bible-note-delete'))
+      await user.press(screen.getByTestId('saved-note-swipe-colored-delete', HIDDEN))
       await pressAlertButton(alert, 'Delete saved note?', 'Delete')
       await waitFor(() => expect(listNotes.mock.calls.length).toBeGreaterThan(listedBefore))
-      await waitFor(() => expect(screen.queryByTestId('bible-note-editor')).toBeNull())
+      await waitFor(() => expect(screen.queryByTestId('saved-note-colored')).toBeNull())
       return {
         finishRefresh: (page: NotePage) =>
           act(async () => {

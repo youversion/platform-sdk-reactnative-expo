@@ -54,7 +54,6 @@ import {
 import { buildVerseActionSwatches, type VerseActionSwatch } from '../lib/verse-action-swatches'
 import { DEFAULT_VERSE_ACTIONS, mergeVerseRanges, resolveVerseActions } from '../lib/verse-actions'
 import type { NoteDraft } from '../lib/note-draft'
-import { noteEditHasUnsavedText } from '../lib/note-edit'
 import { BibleNoteComposer, type NoteSheetView, type SavedNoteItem } from './bible-note-composer'
 import { useNoteDraft } from './hooks/use-note-draft'
 import { useNoteEditor } from './hooks/use-note-editor'
@@ -1191,40 +1190,6 @@ export function BibleReader({
     setFocusNoteId(null)
   }
 
-  const handleDeleteFromEdit = () => {
-    const session = editor.session
-    if (session === null) {
-      return
-    }
-    const { note, fields, passage: title } = session
-    const sheetAtDelete = noteSheetGeneration.current
-    void editor.deleteFromEdit().then((deleted) => {
-      if (!deleted) {
-        return
-      }
-      setDeletedNoteIds((current) => new Set(current).add(note.id))
-      // Close or another verse replaced this sheet while the delete was in flight.
-      if (noteSheetGeneration.current !== sheetAtDelete) {
-        return
-      }
-      if (note.passage != null && noteEditHasUnsavedText(note, fields)) {
-        notes.keepDeletedNote({
-          title,
-          versionId: note.passage.version_id,
-          passageId: note.passage.passage_id,
-          ...fields,
-        })
-        setSavedVerse(null)
-        setFocusNoteId(null)
-        return
-      }
-      if (savedVerse === null) {
-        dismissComposer()
-      }
-      // Otherwise the saved-list effect closes it once the refresh shows no notes left.
-    })
-  }
-
   const handleDeleteSaved = async (item: SavedNoteItem): Promise<boolean> => {
     const deleted = await editor.deleteNote(item.note)
     if (deleted) {
@@ -1482,7 +1447,6 @@ export function BibleReader({
             }
             void notes.save()
           }}
-          onDeleteFromEdit={sheetView === 'edit' ? handleDeleteFromEdit : undefined}
           savedNotes={savedNotes}
           savedNotesLoading={chapterNotesLoading}
           savedNotesFailed={chapterNotesFailed}
