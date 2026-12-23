@@ -1656,4 +1656,28 @@ describe('BibleReader edit and delete saved notes', () => {
     await user.press(card)
     await screen.findByTestId('bible-note-editor')
   })
+
+  it('shows a note that shares a deleted id after the chapter changes', async () => {
+    signedInWithNotes()
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
+    const view = render(<BibleReader book="JHN" chapter="1" versionId={VERSION_ID} />, { wrapper })
+    await user.press(await screen.findByTestId('note-marker-2'))
+    await screen.findByTestId('bible-note-saved-notes')
+
+    listNotes.mockResolvedValue({ data: [crossChapter], next_page_token: null })
+    await user.press(screen.getByTestId('saved-note-swipe-colored-delete', HIDDEN))
+    await pressAlertButton(alert, 'Delete saved note?', 'Delete')
+    await waitFor(() => expect(screen.queryByTestId('saved-note-colored')).toBeNull())
+
+    const sameIdOnNextChapter: Note = {
+      ...colored,
+      passage: { version_id: VERSION_ID, passage_id: 'JHN.2.2' },
+    }
+    listNotes.mockResolvedValue({ data: [sameIdOnNextChapter], next_page_token: null })
+    view.rerender(<BibleReader book="JHN" chapter="2" versionId={VERSION_ID} />)
+
+    await screen.findByTestId('note-marker-2')
+    await user.press(screen.getByTestId('note-marker-2'))
+    expect(await screen.findByTestId('saved-note-colored')).toBeTruthy()
+  })
 })
