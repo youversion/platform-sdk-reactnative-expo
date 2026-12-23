@@ -95,7 +95,9 @@ function ProfileContent() {
       </View>
       <Pressable
         accessibilityRole="button"
-        onPress={signOut}
+        onPress={() => {
+          void signOut?.()
+        }}
         style={({ pressed }) => [
           styles.signOut,
           { borderColor: border },
