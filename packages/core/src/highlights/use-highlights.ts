@@ -273,6 +273,20 @@ function revertInCache(
  */
 type AuthSettleOutcome = 'settled' | 'aborted'
 
+function highlightWriteError(
+  reason: HighlightWriteReason,
+  message: string,
+  failedVerses: number[],
+): HighlightWriteOutcome {
+  return {
+    status: 'error',
+    reason,
+    message,
+    failedVerses,
+    succeededVerses: [],
+  }
+}
+
 /**
  * The pending verses of `scope` a note's passage covers. `'all'` when the passage
  * is unknown or a part in this book cannot be read.
@@ -297,19 +311,6 @@ function noteVersesInScope(
   )
 }
 
-/**
- * Instant, optimistic, self-healing highlight state for one chapter.
- *
- * Paints from the MMKV cache synchronously on first render, applies and removes
- * optimistically, reconciles against the server, and reverts what fails. This is
- * the only optimistic layer in the stack — the web reader's controlled
- * `highlights` prop is pure projection.
- *
- * Requires `auth` to be configured on `YouVersionProvider`; with no auth
- * configured it behaves exactly as signed out. It also requires `highlights` in
- * that config's `permissions` — without it no GET is ever issued (see
- * {@link shouldFetchHighlights}), so `highlights` stays whatever the cache holds.
- */
 function shouldRunLiveHighlightWork(overrides: HookOverrides | undefined): boolean {
   return (
     overrides?.useHighlights === undefined && overrides?.useHighlightPermissionFlow === undefined
@@ -469,9 +470,6 @@ function useHighlightsImplementation(
     if (!canFetchHighlights) {
       return Promise.resolve()
     }
-    if (!enabled) {
-      return Promise.resolve()
-    }
 
     const existing = inFlightRef.current
     if (existing !== null && !force) {
@@ -534,7 +532,7 @@ function useHighlightsImplementation(
 
     inFlightRef.current = promise
     return promise
-  }, [api, canFetchHighlights, enabled])
+  }, [api, canFetchHighlights])
 
   useEffect(() => {
     // Abandon any fetch belonging to the previous identity or token: there is no
@@ -835,38 +833,26 @@ function useHighlightsImplementation(
       const captured = identityRef.current
       const color = rawColor.toLowerCase()
 
-      // Three rejections happen before any paint and must not touch state at
+      // These rejections happen before any paint and must not touch state at
       // all. Distinct from the token-loading hold above: holding means
       // "genuinely signed in, token not here yet" (paint and wait); rejecting
       // here means there is no user or no valid request to make.
       if (captured.userId === null) {
-        return Promise.resolve({
-          status: 'error',
-          reason: 'not-signed-in',
-          message: NOT_SIGNED_IN_MESSAGE,
-          failedVerses: normalizeVerseSelection(rawVerses),
-          succeededVerses: [],
-        })
+        return Promise.resolve(
+          highlightWriteError(
+            'not-signed-in',
+            NOT_SIGNED_IN_MESSAGE,
+            normalizeVerseSelection(rawVerses),
+          ),
+        )
       }
 
-      if (!isValidHighlightHex(color)) {
-        return Promise.resolve({
-          status: 'error',
-          reason: 'invalid',
-          message: INVALID_COLOR_MESSAGE,
-          failedVerses: normalizeVerseSelection(rawVerses),
-          succeededVerses: [],
-        })
-      }
-
-      if (op === 'apply' && !isHighlightColor(color)) {
-        return Promise.resolve({
-          status: 'error',
-          reason: 'invalid',
-          message: INVALID_COLOR_MESSAGE,
-          failedVerses: normalizeVerseSelection(rawVerses),
-          succeededVerses: [],
-        })
+      const invalidColor =
+        !isValidHighlightHex(color) || (op === 'apply' && !isHighlightColor(color))
+      if (invalidColor) {
+        return Promise.resolve(
+          highlightWriteError('invalid', INVALID_COLOR_MESSAGE, normalizeVerseSelection(rawVerses)),
+        )
       }
 
       // A remove targets what the user can SEE in that color, optimistic paint
@@ -902,13 +888,9 @@ function useHighlightsImplementation(
         // `enqueueWrites` must NOT swallow it instead: that would let the paint
         // go down with no entry behind it — the one state queue-first ordering
         // exists to prevent.
-        return Promise.resolve({
-          status: 'error',
-          reason: 'transient',
-          message: QUEUE_PERSIST_FAILED_MESSAGE,
-          failedVerses: verses,
-          succeededVerses: [],
-        })
+        return Promise.resolve(
+          highlightWriteError('transient', QUEUE_PERSIST_FAILED_MESSAGE, verses),
+        )
       }
       setState((prev) => paint(prev, verses, paintedColor))
 
@@ -935,13 +917,8 @@ function useHighlightsImplementation(
           // queue or the cache repair deep inside `runWrite`, so this is what
           // keeps that promise true — including for whatever throws next.
           .catch(
-            (): HighlightWriteOutcome => ({
-              status: 'error',
-              reason: 'transient',
-              message: UNEXPECTED_WRITE_FAILURE_MESSAGE,
-              failedVerses: verses,
-              succeededVerses: [],
-            }),
+            (): HighlightWriteOutcome =>
+              highlightWriteError('transient', UNEXPECTED_WRITE_FAILURE_MESSAGE, verses),
           )
       )
     },
@@ -993,6 +970,19 @@ function useHighlightsImplementation(
   }
 }
 
+/**
+ * Instant, optimistic, self-healing highlight state for one chapter.
+ *
+ * Paints from the MMKV cache synchronously on first render, applies and removes
+ * optimistically, reconciles against the server, and reverts what fails. This is
+ * the only optimistic layer in the stack — the web reader's controlled
+ * `highlights` prop is pure projection.
+ *
+ * Requires `auth` to be configured on `YouVersionProvider`; with no auth
+ * configured it behaves exactly as signed out. It also requires `highlights` in
+ * that config's `permissions` — without it no GET is ever issued (see
+ * {@link shouldFetchHighlights}), so `highlights` stays whatever the cache holds.
+ */
 export function useHighlights(options: UseHighlightsOptions): UseHighlightsResult {
   const overrides = useYouVersion().hookOverrides
   const override = overrides?.useHighlights

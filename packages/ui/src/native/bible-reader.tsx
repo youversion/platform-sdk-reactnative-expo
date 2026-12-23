@@ -55,14 +55,11 @@ import { buildVerseActionSwatches, type VerseActionSwatch } from '../lib/verse-a
 import { DEFAULT_VERSE_ACTIONS, mergeVerseRanges, resolveVerseActions } from '../lib/verse-actions'
 import type { NoteDraft } from '../lib/note-draft'
 import { noteEditHasUnsavedText } from '../lib/note-edit'
-import {
-  BibleNoteComposer,
-  type NoteSheetView,
-  type SavedNoteItem,
-} from './bible-note-composer'
+import { BibleNoteComposer, type NoteSheetView, type SavedNoteItem } from './bible-note-composer'
 import { useNoteDraft } from './hooks/use-note-draft'
 import { useNoteEditor } from './hooks/use-note-editor'
 import { useChapterNotes } from './hooks/use-chapter-notes'
+import { useDeletedNoteIds } from './hooks/use-deleted-note-ids'
 import { buildVerseReference } from './scripture/selection'
 import {
   countNotesOnVerses,
@@ -145,8 +142,6 @@ const IDLE_NOTE_DRAFT: NoteDraft = {
   writeOnSave: false,
   authRetried: false,
 }
-
-const NO_DELETED: ReadonlySet<string> = new Set()
 
 function resolveAuthGate(auth: ReturnType<typeof useYVAuthOptional>): AuthGate {
   if (auth === null) return 'unconfigured'
@@ -558,7 +553,9 @@ export function BibleReader({
     }
   }
 
-  const [chapterVerses, setChapterVerses] = useState<ChapterVerseText | ChapterTextFailure | null>(null)
+  const [chapterVerses, setChapterVerses] = useState<ChapterVerseText | ChapterTextFailure | null>(
+    null,
+  )
   const onChapterVerses = useCallback((next: ChapterVerseText | ChapterTextFailure | null) => {
     setChapterVerses(next)
   }, [])
@@ -594,6 +591,7 @@ export function BibleReader({
   useImperativeHandle(ref, () => ({ refreshHighlights }), [refreshHighlights])
 
   const [footnoteData, setFootnoteData] = useState<FootnoteData | null>(null)
+  const isFootnoteOpen = footnoteData !== null
   // footnoteData can remain non-null across repeated taps, so track each tap as an open event.
   const [footnoteOpenKey, setFootnoteOpenKey] = useState(0)
   // The version the open note came from: a version change must not flip its direction.
@@ -771,10 +769,7 @@ export function BibleReader({
     [notesUserId, currentScope],
   )
   // Deleted notes leave the list at once instead of waiting for the reload.
-  const [deletedNoteIds, setDeletedNoteIds] = useState<ReadonlySet<string>>(NO_DELETED)
-  useEffect(() => {
-    setDeletedNoteIds(NO_DELETED)
-  }, [deletedNotesScopeKey])
+  const [deletedNoteIds, setDeletedNoteIds] = useDeletedNoteIds(deletedNotesScopeKey)
 
   const visibleChapterNotes = useMemo(() => {
     if (deletedNoteIds.size === 0) {
@@ -802,8 +797,7 @@ export function BibleReader({
     },
   })
   const composerOpen =
-    notes.draft !== null &&
-    (notes.composing || savedVerse !== null || notes.signInPromptOpen)
+    notes.draft !== null && (notes.composing || savedVerse !== null || notes.signInPromptOpen)
   // Changes when this composer opens, closes, or follows another verse.
   const noteSheetTarget = composerOpen ? `open:${savedVerse ?? 'draft'}` : 'closed'
   const noteSheetGeneration = useRef(0)
@@ -1532,7 +1526,7 @@ export function BibleReader({
       )}
       {showFootnoteSheet && (
         <NativeSheet
-          isOpen={!!footnoteData}
+          isOpen={isFootnoteOpen}
           openKey={footnoteOpenKey}
           onClose={() => setFootnoteData(null)}
           theme={resolvedTheme}
@@ -1581,7 +1575,8 @@ export function BibleReader({
 }
 
 const styles = StyleSheet.create({
-  readerHost: { flex: 1 },
+  // Keep the toolbar's zIndex above the chapter without lifting it above portaled sheets.
+  readerHost: { flex: 1, isolation: 'isolate' },
   lyricsHost: { flex: 1, overflow: 'visible' },
   readerNativeHost: { flex: 1 },
   lyricsNativeHost: { flex: 1, overflow: 'hidden' },

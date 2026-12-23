@@ -10,9 +10,9 @@ export function applySmallCaps(text: string): string {
   return text.replace(/\p{Ll}+/gu, (letters) => letters.toUpperCase())
 }
 
-type Needle = { verse: number; text: string }
+type Needle = { verse: number; runs: string[] }
 
-// The first readable run of a verse, in the order the paragraph lays the verses out.
+// Readable runs of a verse, in the order the paragraph lays the verses out.
 // Labels, notes, and raised runs are inline views, so they are not in the line string.
 function verseNeedles(block: Block, smallCaps: boolean): Needle[] {
   const needles: Needle[] = []
@@ -20,12 +20,13 @@ function verseNeedles(block: Block, smallCaps: boolean): Needle[] {
     if (segment.verse === null) {
       continue
     }
-    needles.push({ verse: segment.verse, text: firstReadableText(segment.inlines, smallCaps) })
+    needles.push({ verse: segment.verse, runs: readableRuns(segment.inlines, smallCaps) })
   }
   return needles
 }
 
-function firstReadableText(inlines: readonly Inline[], smallCaps: boolean): string {
+function readableRuns(inlines: readonly Inline[], smallCaps: boolean): string[] {
+  const runs: string[] = []
   for (const inline of inlines) {
     if (inline.kind !== 'text') {
       continue
@@ -34,12 +35,130 @@ function firstReadableText(inlines: readonly Inline[], smallCaps: boolean): stri
     if (chars.raised) {
       continue
     }
-    if (chars.smallCaps || smallCaps) {
-      return applySmallCaps(inline.text)
+    // The space after a verse label is its own run. It is not the verse's words.
+    if (inline.text.trim() === '') {
+      continue
     }
-    return inline.text
+    if (chars.smallCaps || smallCaps) {
+      runs.push(applySmallCaps(inline.text))
+      continue
+    }
+    runs.push(inline.text)
   }
-  return ''
+  return runs
+}
+
+function isWordStart(actual: string, index: number): boolean {
+  if (index <= 0) {
+    return true
+  }
+  return !/[\p{L}\p{N}]/u.test(actual.charAt(index - 1))
+}
+
+// A trimmed search can land inside an earlier word, so keep looking until the
+// match starts a word.
+function indexOfWordStart(actual: string, text: string, cursor: number): number {
+  let from = cursor
+  while (from <= actual.length) {
+    const index = actual.indexOf(text, from)
+    if (index < 0) {
+      return -1
+    }
+    if (isWordStart(actual, index)) {
+      return index
+    }
+    from = index + 1
+  }
+  return -1
+}
+
+// Prefer the space before the words when the line still has it. If layout dropped
+// that space, a later " Then" must not win over the verse's opening "Then".
+function findNeedle(
+  actual: string,
+  needle: string,
+  text: string,
+  cursor: number,
+): { index: number; cursor: number } | null {
+  const trimmedIndex = indexOfWordStart(actual, text, cursor)
+  let boundedIndex = -1
+  if (needle !== text) {
+    boundedIndex = actual.indexOf(needle, cursor)
+  }
+  if (boundedIndex >= 0) {
+    const boundedWord = boundedIndex + (needle.length - text.length)
+    if (trimmedIndex < 0 || boundedWord <= trimmedIndex) {
+      return { index: boundedWord, cursor: boundedIndex + needle.length }
+    }
+  }
+  if (trimmedIndex < 0) {
+    return null
+  }
+  return { index: trimmedIndex, cursor: trimmedIndex + text.length }
+}
+
+function matchRunAt(actual: string, run: string, text: string, cursor: number): number | null {
+  if (actual.startsWith(run, cursor)) {
+    return cursor + run.length
+  }
+  if (text !== run && actual.startsWith(text, cursor)) {
+    return cursor + text.length
+  }
+  return null
+}
+
+// Later runs continue this verse. They can follow a letter directly, as in
+// 神创造, so this search does not require a word start.
+function findContinuation(
+  actual: string,
+  run: string,
+  text: string,
+  cursor: number,
+): number | null {
+  const atCursor = matchRunAt(actual, run, text, cursor)
+  if (atCursor !== null) {
+    return atCursor
+  }
+  let from = cursor
+  while (from < actual.length && actual.charAt(from).trim() === '') {
+    from += 1
+  }
+  if (from !== cursor) {
+    const afterSpace = matchRunAt(actual, run, text, from)
+    if (afterSpace !== null) {
+      return afterSpace
+    }
+  }
+  const exact = actual.indexOf(run, cursor)
+  let trimmed = -1
+  if (text !== run) {
+    trimmed = actual.indexOf(text, cursor)
+  }
+  if (exact < 0 && trimmed < 0) {
+    return null
+  }
+  if (exact < 0 || (trimmed >= 0 && trimmed < exact)) {
+    return trimmed + text.length
+  }
+  return exact + run.length
+}
+
+// After a verse starts, walk its later runs so the next verse cannot match a
+// word that still belongs to this one, such as Then after an opening quote.
+function consumeRuns(actual: string, runs: readonly string[], cursor: number): number {
+  let next = cursor
+  for (const run of runs) {
+    const text = run.trimStart()
+    if (text.trim() === '') {
+      continue
+    }
+    const found = findContinuation(actual, run, text, next)
+    if (found === null) {
+      return next
+    }
+    next = found
+  }
+  return next
 }
 
 // Where each verse's words sit inside the paragraph's line boxes. `null` when the
@@ -54,16 +173,24 @@ export function verseLineBoxes(
   const points: { verse: number; index: number }[] = []
   let cursor = 0
   for (const needle of needles) {
-    if (needle.text === '') {
-      points.push({ verse: needle.verse, index: cursor })
+    const opening = needle.runs[0]
+    if (opening === undefined) {
       continue
     }
-    const index = actual.indexOf(needle.text, cursor)
-    if (index < 0) {
+    // Keep the space before the words when the line still has it, so a short word
+    // cannot match the end of a longer word in the verse before it. Drop that
+    // space only when layout has already removed it. Keep the space after the
+    // words, so a short word cannot match inside a longer word either.
+    const text = opening.trimStart()
+    if (text.trim() === '') {
+      continue
+    }
+    const found = findNeedle(actual, opening, text, cursor)
+    if (found === null) {
       break
     }
-    points.push({ verse: needle.verse, index })
-    cursor = index + needle.text.length
+    points.push({ verse: needle.verse, index: found.index })
+    cursor = consumeRuns(actual, needle.runs.slice(1), found.cursor)
   }
   if (points.length === 0) {
     return null
@@ -76,7 +203,15 @@ export function verseLineBoxes(
       continue
     }
     const next = points[i + 1]
-    const end = next === undefined ? actual.length : next.index
+    let end = actual.length
+    if (next !== undefined) {
+      end = next.index
+      // The space before the next verse is not this verse's words. Leaving it
+      // in the range pulls this box onto the next line when that space wraps.
+      while (end > point.index && actual.charAt(end - 1).trim() === '') {
+        end -= 1
+      }
+    }
     const box = boxCovering(lines, point.index, end)
     if (box === null) {
       continue

@@ -304,6 +304,9 @@ export function AuthProvider({ config, appKey, apiHost, children }: AuthProvider
   // (re-loading tokens from storage) whenever apiHost/appKey change, since that
   // changes refreshToken's identity. Keep the latest callbacks in a ref so the
   // mount-only effect can call them without capturing reactive values.
+  // Written after commit: bootstrap can still be waiting on storage while a
+  // later render suspends, and that render must not publish a host the tree
+  // never committed.
   const authActionsRef = useRef({ setAuthState, refreshToken, clearAuthState })
   useEffect(() => {
     authActionsRef.current = { setAuthState, refreshToken, clearAuthState }

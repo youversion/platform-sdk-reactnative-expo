@@ -172,7 +172,7 @@ function useHighlightPermissionFlowImplementation(
 
   // Mutually recursive continuations (advance → run* → advance), so the runners
   // reach `advance` through a ref instead of a dependency cycle between
-  // `useCallback`s that cannot name each other. Filled in by the effect below.
+  // `useCallback`s that cannot name each other. Written during render below.
   const runnersRef = useRef({
     advance: (_next: PermissionFlowState, _flowId: number, _pending: PendingHighlight): void => {},
   })
@@ -408,11 +408,7 @@ function useHighlightPermissionFlowImplementation(
     [finish, runSignIn, runGrant, runApply],
   )
 
-  // Published after commit rather than assigned during render: a render may be
-  // discarded, and nothing calls back into `advance` before a user event anyway.
-  useEffect(() => {
-    runnersRef.current.advance = advance
-  }, [advance])
+  runnersRef.current.advance = advance
 
   /**
    * Open a flow and hand the caller a promise for its eventual outcome. Flows are

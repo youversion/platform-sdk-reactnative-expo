@@ -30,6 +30,7 @@ import {
   resetImpls,
   setImpl,
 } from '../../test-utils/install-test-impls'
+import { nearestStyle } from '../../test-utils/nearest-style'
 import { restoreViewMeasure, stubViewMeasure } from '../../test-utils/stub-view-measure'
 import { youVersionProviderWrapper } from '../../test-utils/youversion-provider-wrapper'
 import {
@@ -347,6 +348,16 @@ describe('BibleReader native toolbar', () => {
       en.changeBibleVersionAriaLabel,
     )
     expect(latestDomProps.showToolbar).toBeUndefined()
+  })
+
+  it('keeps the toolbar above the chapter but inside the reader stacking context', async () => {
+    installToolbarFetches()
+    await renderToolbar(<BibleReader book="JHN" chapter="1" versionId={3034} />, {
+      wrapper: defaultWrapper,
+    })
+
+    expect(screen.getByTestId('reader-toolbar')).toHaveStyle({ zIndex: 1 })
+    expect(nearestStyle('NIV', 'isolation')?.isolation).toBe('isolate')
   })
 
   it('paints the native toolbar with the Reader theme when the provider is light', async () => {

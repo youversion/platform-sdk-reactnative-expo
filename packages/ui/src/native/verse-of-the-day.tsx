@@ -1,7 +1,7 @@
 import { useYouVersion } from '@youversion/platform-react-native-expo-core'
 import type { FootnoteData, TextDirection, VerseOfTheDayShareData } from '../types/bible-ui-types'
 import type { DOMProps } from 'expo/dom'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ActivityIndicator, Platform, Pressable, Share, StyleSheet, View } from 'react-native'
 import { Button, Card, Text } from '../components/ui'
 import { ThemeContext, useTheme, useTokens } from '../hooks'
@@ -17,6 +17,7 @@ import { NativeSheet } from './native-sheet'
 import { HighlightsPaint } from './highlights-paint'
 import { highlightScopeFor } from './highlight-scope'
 import { ShareIcon, VotdIcon } from './icons'
+import { usePassageFootnote } from './hooks/use-passage-footnote'
 import { directionMark } from './scripture/direction-mark'
 import { PassageEmbed } from './scripture/passage-embed'
 import { passageRefFor, useVersionCopyright } from './scripture/use-passage'
@@ -89,9 +90,6 @@ export function VerseOfTheDay({
   const versionLookup = useBibleVersionAbbreviation(versionId)
   const scope = highlightScopeFor(passageId, versionId)
   const fontSize = size === 'lg' ? LARGE_FONT_SIZE : DEFAULT_FONT_SIZE
-  const [footnoteData, setFootnoteData] = useState<FootnoteData | null>(null)
-  // footnoteData can remain non-null across repeated taps, so track each tap as an open event.
-  const [footnoteOpenKey, setFootnoteOpenKey] = useState(0)
   const FootnoteContent = getImpl('FootnoteContent')
   const versionRefused = isVersionIdDecidablyUnusable(versionId, {
     permittedVersionIds,
@@ -105,17 +103,14 @@ export function VerseOfTheDay({
   })
   const copyrightText = versionCopyright.copyright
   const versionError = versionLookupEnabled ? versionCopyright.error : null
-  // Omitted and [] must differ: [] refuses every language, omitted does not.
-  const languageFilterKey =
-    permittedLanguageTags === undefined ? undefined : permittedLanguageTags.join(',')
-  useEffect(() => {
-    setFootnoteData(null)
-  }, [passageId, versionId, versionRefused, languageFilterKey])
+  const { footnoteData, isFootnoteOpen, footnoteOpenKey, openFootnote, closeFootnote } =
+    usePassageFootnote({
+      passageId,
+      versionId,
+      versionRefused,
+      permittedLanguageTags,
+    })
   const showFootnoteSheet = Platform.OS !== 'web'
-  const handleFootnotePress = (data: FootnoteData) => {
-    setFootnoteData(data)
-    setFootnoteOpenKey((key) => key + 1)
-  }
 
   const handleShare = async () => {
     try {
@@ -185,7 +180,7 @@ export function VerseOfTheDay({
                 font={size === 'lg' ? 'serif' : 'sans'}
                 headings={false}
                 direction={scriptureDirection}
-                onFootnotePress={showFootnoteSheet ? handleFootnotePress : undefined}
+                onFootnotePress={showFootnoteSheet ? openFootnote : undefined}
                 onRetry={versionCopyright.retry}
                 footer={
                   copyrightText === null
@@ -221,9 +216,9 @@ export function VerseOfTheDay({
       </HighlightsPaint>
       {showFootnoteSheet ? (
         <NativeSheet
-          isOpen={!!footnoteData}
+          isOpen={isFootnoteOpen}
           openKey={footnoteOpenKey}
-          onClose={() => setFootnoteData(null)}
+          onClose={closeFootnote}
           theme={resolvedTheme}
           enableContentPanningGesture={false}
         >
