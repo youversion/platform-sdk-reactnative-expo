@@ -28,12 +28,6 @@ export type NoteDraft = {
   authRetried: boolean
 }
 
-/** Unsaved edits of a note that was just deleted, for its own passage. */
-export type KeptNoteText = Pick<
-  NoteDraft,
-  'title' | 'versionId' | 'passageId' | 'text' | 'visibility' | 'color'
->
-
 export type NoteAuthGate = 'unconfigured' | 'settling' | 'signed-out' | 'ready'
 
 export type NoteFlow =
@@ -73,7 +67,6 @@ export type NoteFlowEvent =
   | { type: 'set-text'; text: string }
   | { type: 'set-visibility'; visibility: NoteVisibility }
   | { type: 'set-color'; color: string | null }
-  | { type: 'keep-deleted-note'; kept: KeptNoteText }
   | { type: 'save-started' }
   | { type: 'save-needs-write' }
   | { type: 'save-failed'; requestId: string }
@@ -204,14 +197,21 @@ export function noteFlowReducer(
       return keep({ ...flow, attemptId: event.attemptId })
     }
     case 'sign-in-finished': {
-      if (flow.status !== 'needs-auth' || flow.attemptId === '' || flow.attemptId !== event.attemptId) {
+      if (
+        flow.status !== 'needs-auth' ||
+        flow.attemptId === '' ||
+        flow.attemptId !== event.attemptId
+      ) {
         return keep(flow)
       }
       const { draft } = flow
       if (!event.grantedWriteNotes) {
         return abandonSignIn(draft)
       }
-      if (draft.account !== null && (event.account === null || !sameNoteAccount(draft.account, event.account))) {
+      if (
+        draft.account !== null &&
+        (event.account === null || !sameNoteAccount(draft.account, event.account))
+      ) {
         return idleStep
       }
       return keep(composing({ ...draft, account: event.account ?? draft.account }))
@@ -251,13 +251,6 @@ export function noteFlowReducer(
       }
       return keep({ ...flow, draft: next, saveError: false })
     }
-    case 'keep-deleted-note': {
-      if (flow.status !== 'composing' || flow.saving) {
-        return keep(flow)
-      }
-      // `ranges` stays on the open chapter: the note's passage may start in another one.
-      return keep(composing({ ...flow.draft, ...event.kept, requestId: nextRequestId() }))
-    }
     case 'save-started': {
       if (flow.status !== 'composing' || flow.saving) {
         return keep(flow)
@@ -282,11 +275,7 @@ export function noteFlowReducer(
       // A late failure from an earlier save must not park the current draft.
       // Clearing writeOnSave stops the scope reset from reopening a marker draft
       // without asking to sign in.
-      if (
-        flow.status !== 'composing' ||
-        !flow.saving ||
-        flow.draft.requestId !== event.requestId
-      ) {
+      if (flow.status !== 'composing' || !flow.saving || flow.draft.requestId !== event.requestId) {
         return keep(flow)
       }
       if (flow.draft.authRetried) {

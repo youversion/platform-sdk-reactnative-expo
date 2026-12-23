@@ -48,7 +48,6 @@ import { sansFace } from '../theme/fonts'
 import { getTokens } from '../theme/tokens'
 import { useKeyboardFrame } from './hooks/use-keyboard-frame'
 import { CheckIcon } from './icons/check-icon'
-import { ChevronLeftIcon } from './icons/chevron-left-icon'
 import { CloseIcon } from './icons/close-icon'
 import { BookmarkIcon } from './icons/bookmark-icon'
 import { NativeSheet, SHEET_CONTENT_PADDING } from './native-sheet'
@@ -69,7 +68,7 @@ const EDGE_INSET = BODY_PADDING + SHEET_CONTENT_PADDING
 const SAVED_LIST_SHARE = 0.45
 const LIST_MOTION_MS = 200
 const VIEW_MOTION_MS = 200
-// The edit card rises this far as it fades in.
+// The edit view rises this far as it fades in.
 const VIEW_ENTER_OFFSET = 8
 // DS icon buttons are 36pt; this brings the touch target to 44.
 const ICON_HIT_SLOP = 4
@@ -93,7 +92,6 @@ type BibleNoteComposerProps = {
   onDismiss: () => void
   onBack?: () => void
   onSave: () => void
-  onDeleteFromEdit?: () => void
   openKey: number
   savedNotes?: readonly SavedNoteItem[]
   savedNotesLoading?: boolean
@@ -119,7 +117,6 @@ export function BibleNoteComposer({
   onDismiss,
   onBack,
   onSave,
-  onDeleteFromEdit,
   openKey,
   savedNotes = NO_SAVED,
   savedNotesLoading = false,
@@ -178,7 +175,6 @@ export function BibleNoteComposer({
     listMax: windowHeight * SAVED_LIST_SHARE,
   })
   const listBusy = deletingId !== null || saving
-  const editLocked = view === 'edit' && deletingId !== null
   const [swipedId, setSwipedId] = useState<string | null>(null)
   // '' after a scroll. Drop it only when neither saved list is on screen.
   if (!savedListVisible && swipedId !== null) {
@@ -228,11 +224,7 @@ export function BibleNoteComposer({
         >
           <View
             testID={isOpen ? testId : undefined}
-            style={[
-              styles.body,
-              view === 'edit' && styles.editBody,
-              { paddingBottom: view === 'savedNotes' ? 0 : ACTIONS_BOTTOM_GAP },
-            ]}
+            style={[styles.body, { paddingBottom: view === 'savedNotes' ? 0 : ACTIONS_BOTTOM_GAP }]}
             onLayout={(event) => setBodyHeight(layoutHeight(event))}
           >
             {/* View swaps animate; the sheet's first render does not. */}
@@ -241,9 +233,8 @@ export function BibleNoteComposer({
                 view={view}
                 entering={viewFade}
                 draft={draft}
-                saving={saving || editLocked}
+                saving={saving}
                 savedNotesReference={savedNotesReference}
-                onBack={onBack}
                 onClose={onDismiss}
                 onToggleVisibility={onToggleVisibility}
                 theme={theme}
@@ -251,72 +242,55 @@ export function BibleNoteComposer({
               />
 
               {view === 'edit' ? (
-                <Animated.View key="edit" entering={editEnter} style={styles.editCard}>
-                  <View style={[styles.editCardInner, { backgroundColor: tokens.card }]}>
-                    <View style={styles.editReferenceRow}>
-                      {draft.title.length > 0 ? (
-                        <Text
-                          testID="bible-note-reference"
-                          style={[styles.editReference, sansFace(tokens.fontFamily.sans, 700)]}
-                        >
-                          {draft.title}
-                        </Text>
-                      ) : null}
-                      <NoteVisibilityPill
-                        testID="bible-note-visibility"
-                        isPublic={draft.visibility === 'public'}
-                        theme={theme}
-                        disabled={saving || editLocked}
-                        onPress={onToggleVisibility}
-                      />
-                    </View>
-                    <NoteTextField
-                      inputRef={inputRef}
-                      draft={draft}
-                      saving={saving || editLocked}
-                      editable
-                      maxHeight={space.inputMax}
-                      tertiary={tertiary}
-                      tokens={tokens}
-                      onChangeText={onChangeText}
-                      onFocus={() => setTyping(true)}
-                      onBlur={() => setTyping(false)}
-                      onLayout={(event) => setInputHeight(layoutHeight(event))}
-                      edit
-                    />
-                    <ColorSwatches
-                      draft={draft}
-                      saving={saving || editLocked}
-                      quietBorder={quietBorder}
-                      tokens={tokens}
-                      theme={theme}
-                      onSelectColor={onSelectColor}
-                    />
-                  </View>
+                <Animated.View key="edit" entering={editEnter} style={styles.createBlock}>
+                  <NoteTextField
+                    inputRef={inputRef}
+                    draft={draft}
+                    saving={saving}
+                    editable
+                    maxHeight={space.inputMax}
+                    tertiary={tertiary}
+                    tokens={tokens}
+                    onChangeText={onChangeText}
+                    onFocus={() => setTyping(true)}
+                    onBlur={() => setTyping(false)}
+                    onLayout={(event) => setInputHeight(layoutHeight(event))}
+                    edit
+                  />
+                  <ColorSwatches
+                    draft={draft}
+                    saving={saving}
+                    quietBorder={quietBorder}
+                    tokens={tokens}
+                    theme={theme}
+                    onSelectColor={onSelectColor}
+                  />
                   <View style={styles.editActions}>
                     <Button
-                      testID="bible-note-delete"
+                      testID="bible-note-cancel"
                       variant="ghost"
-                      disabled={saving || editLocked || onDeleteFromEdit === undefined}
-                      onPress={onDeleteFromEdit}
+                      size="lg"
+                      disabled={saving || onBack === undefined}
+                      onPress={onBack}
                     >
-                      <Button.Text style={[styles.deleteLabel, { color: tokens.destructive }]}>
-                        {t('notesDelete')}
+                      <Button.Text style={[styles.cancel, sansFace(tokens.fontFamily.sans, 700)]}>
+                        {t('cancel')}
                       </Button.Text>
                     </Button>
                     <Button
                       testID="bible-note-save"
                       accessibilityLabel={t('notesSave')}
-                      disabled={saving || editLocked || !canSave}
+                      size="lg"
+                      disabled={saving || !canSave}
                       onPress={onSave}
-                      style={{ backgroundColor: tokens.foreground }}
+                      style={[styles.editSave, { backgroundColor: tokens.foreground }]}
                     >
                       {saving ? (
                         <ActivityIndicator color={tokens.background} />
                       ) : (
                         <Button.Text
                           style={[
-                            styles.saveText,
+                            styles.cancel,
                             sansFace(tokens.fontFamily.sans, 700),
                             { color: tokens.background },
                           ]}
@@ -446,7 +420,6 @@ function NoteSheetHeader({
   draft,
   saving,
   savedNotesReference,
-  onBack,
   onClose,
   onToggleVisibility,
   theme,
@@ -457,38 +430,12 @@ function NoteSheetHeader({
   draft: Pick<NoteDraft, 'title' | 'text' | 'visibility' | 'color'>
   saving: boolean
   savedNotesReference: string
-  onBack?: () => void
   onClose: () => void
   onToggleVisibility: () => void
   theme: Theme
   tokens: ReturnType<typeof getTokens>
 }): ReactNode {
   const { t } = useSdkTranslation()
-  if (view === 'edit') {
-    return (
-      <Animated.View
-        key="edit-header"
-        entering={entering}
-        style={[styles.header, styles.editHeader, { borderBottomColor: tokens.border }]}
-      >
-        <Button
-          testID="bible-note-back"
-          variant="ghost"
-          size="icon"
-          accessibilityLabel={t('back')}
-          disabled={saving || onBack === undefined}
-          onPress={onBack}
-          hitSlop={ICON_HIT_SLOP}
-        >
-          <Button.Icon as={ChevronLeftIcon} size={20} />
-        </Button>
-        <Text style={[styles.editTitle, sansFace(tokens.fontFamily.sans, 700)]}>
-          {t('notesEdit')}
-        </Text>
-        <NoteSheetCloseButton disabled={saving} onPress={onClose} />
-      </Animated.View>
-    )
-  }
   if (view === 'savedNotes') {
     return (
       <Animated.View key="saved-header" entering={entering} style={styles.header}>
@@ -506,12 +453,12 @@ function NoteSheetHeader({
     )
   }
   return (
-    <Animated.View key="create-header" entering={entering} style={styles.header}>
+    <Animated.View key={`${view}-header`} entering={entering} style={styles.header}>
       <View style={styles.titleBlock}>
         <BookmarkIcon color={tokens.foreground} size={24} />
         <View style={styles.titles}>
           <Text style={[styles.saveLabel, sansFace(tokens.fontFamily.sans, 700)]}>
-            {t('notesSave')}
+            {t(view === 'edit' ? 'notesEdit' : 'notesSave')}
           </Text>
           {draft.title.length > 0 ? (
             <Text
@@ -799,27 +746,10 @@ const styles = StyleSheet.create({
   createBlock: {
     gap: 16,
   },
-  editBody: {
-    gap: 12,
-    backgroundColor: 'transparent',
-  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     minHeight: 36,
-  },
-  editHeader: {
-    alignItems: 'center',
-    marginHorizontal: -EDGE_INSET,
-    paddingHorizontal: EDGE_INSET,
-    paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    gap: 12,
-  },
-  editTitle: {
-    flex: 1,
-    fontSize: 16,
-    lineHeight: 20,
   },
   titleBlock: {
     flex: 1,
@@ -838,27 +768,6 @@ const styles = StyleSheet.create({
   reference: {
     fontSize: 13,
     lineHeight: 16,
-  },
-  editReferenceRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  editReference: {
-    flex: 1,
-    minWidth: 0,
-    fontSize: 16,
-    lineHeight: 20,
-  },
-  editCard: {
-    gap: 12,
-  },
-  editCardInner: {
-    borderRadius: 16,
-    padding: 12,
-    gap: 16,
   },
   input: {
     minHeight: NOTE_INPUT_MIN_HEIGHT,
@@ -899,11 +808,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     minHeight: 48,
   },
-  cancel: {
-    fontSize: 16,
-    lineHeight: 24,
+  editSave: {
+    height: 48,
   },
-  deleteLabel: {
+  cancel: {
     fontSize: 16,
     lineHeight: 24,
   },

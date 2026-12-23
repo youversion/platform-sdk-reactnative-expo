@@ -75,45 +75,7 @@ beforeEach(() => {
   jest.spyOn(Alert, 'alert').mockImplementation(() => undefined)
 })
 
-describe('useNoteEditor delete from edit', () => {
-  it('confirms with the permanent message, then deletes', async () => {
-    signIn()
-    const { result } = renderHook(() => useNoteEditor({ scope: JHN1 }), { wrapper })
-    act(() => {
-      expect(result.current.start(saved, 'John 1:1')).toBe(true)
-    })
-    let deleted = false
-    await act(async () => {
-      const pending = result.current.deleteFromEdit()
-      expect(Alert.alert).toHaveBeenCalledWith(
-        'Delete saved note?',
-        'This note will be permanently deleted.',
-        expect.any(Array),
-        expect.anything(),
-      )
-      pressAlertButton('Delete saved note?', 'Delete')
-      deleted = await pending
-    })
-    expect(deleteApi).toHaveBeenCalled()
-    expect(deleted).toBe(true)
-    expect(result.current.session).toBeNull()
-  })
-
-  it('keeps the note and the edit when the confirm is cancelled', async () => {
-    signIn()
-    const { result } = renderHook(() => useNoteEditor({ scope: JHN1 }), { wrapper })
-    act(() => {
-      result.current.start(saved, 'John 1:1')
-    })
-    await act(async () => {
-      const pending = result.current.deleteFromEdit()
-      pressAlertButton('Delete saved note?', 'Cancel')
-      expect(await pending).toBe(false)
-    })
-    expect(deleteApi).not.toHaveBeenCalled()
-    expect(result.current.session).not.toBeNull()
-  })
-
+describe('useNoteEditor discard', () => {
   it('calls onDiscardClose only for a confirmed Close discard', () => {
     signIn()
     const onDiscardClose = jest.fn()
