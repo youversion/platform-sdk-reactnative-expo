@@ -270,6 +270,31 @@ describe('BibleReaderNative', () => {
     expect(onVerseSelect).toHaveBeenCalledWith(JOHN_1)
   })
 
+  it('logs a rejected onVerseSelect callback with the host error first and unchanged', async () => {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    try {
+      const hostError = new Error('host callback failed')
+      const { stack: originalStack, message: originalMessage } = hostError
+      const onVerseSelect = jest.fn().mockRejectedValueOnce(hostError)
+      mount({ onVerseSelect })
+
+      await screen.findByText('In the beginning')
+      pressVerse('In the beginning')
+
+      await waitFor(() =>
+        expect(error).toHaveBeenCalledWith(
+          hostError,
+          '[YouVersion SDK] BibleReader verse selection handler failed',
+        ),
+      )
+      expect(error.mock.calls[0]?.[0]).toBe(hostError)
+      expect(hostError.stack).toBe(originalStack)
+      expect(hostError.message).toBe(originalMessage)
+    } finally {
+      error.mockRestore()
+    }
+  })
+
   it('clears the selection when the chapter changes', async () => {
     const onVerseSelect = jest.fn()
     const reader = mount({ onVerseSelect })
