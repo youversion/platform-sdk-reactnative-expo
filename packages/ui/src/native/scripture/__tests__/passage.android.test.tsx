@@ -3,8 +3,9 @@
  * `Platform.OS` is Android, so a module-level iOS-only trim gate fails here.
  */
 import { fireEvent, render, screen } from '@testing-library/react-native'
-import { Platform, StyleSheet } from 'react-native'
+import { PixelRatio, Platform, StyleSheet } from 'react-native'
 import { Path } from 'react-native-svg'
+import type { ReactTestInstance } from 'react-test-renderer'
 
 import { LocaleProvider } from '../../../i18n/locale-context'
 import { parsePassage } from '../parse-passage'
@@ -84,11 +85,57 @@ function underlineStripBoxes(): { left: number; width: number; top: number }[] {
   return [...new Map(boxes.map((box) => [`${box.top}:${box.left}:${box.width}`, box])).values()]
 }
 
-describe('Android space probe', () => {
-  afterAll(() => {
-    jest.restoreAllMocks()
+/** Each tile's native frame, resolved after `Svg` has applied its own size to the root view. */
+function tileFrames(): { top: number; width: number; height: number }[] {
+  const hosts = screen.root.findAll((node) => String(node.type) === 'RNSVGSvgViewAndroid')
+  return hosts.map((host) => {
+    const style = StyleSheet.flatten(host.props.style)
+    if (style.width !== '100%' || style.height !== '100%') return style
+    let parent: ReactTestInstance | null = host.parent
+    while (parent !== null && StyleSheet.flatten(parent.props.style)?.top === undefined) {
+      parent = parent.parent
+    }
+    return StyleSheet.flatten(parent?.props.style)
   })
+}
 
+afterAll(() => {
+  jest.restoreAllMocks()
+})
+
+describe('Android highlight tiles', () => {
+  it('meet on whole pixels at a fractional density', () => {
+    const density = 2.625
+    const pixelRatio = jest.spyOn(PixelRatio, 'get').mockReturnValue(density)
+    const { blocks } = parsePassage(HTML)
+    render(
+      <LocaleProvider locale="en">
+        <Passage
+          blocks={blocks}
+          look={LOOK}
+          selected={new Set()}
+          paint={new Map([[8, { background: '#ffff00', text: null }]])}
+          focus={null}
+          onNotePress={() => undefined}
+        />
+      </LocaleProvider>,
+    )
+    fireWrappedLines(Array.from({ length: 300 }, (_, i) => ({ text: 'words', y: i * 30 })))
+
+    const frames = tileFrames()
+    pixelRatio.mockRestore()
+    expect(frames.length).toBeGreaterThan(1)
+    frames.forEach((frame, i) => {
+      for (const side of [frame.width, frame.height]) {
+        expect(side * density).toBeCloseTo(Math.round(side * density))
+      }
+      const next = frames[i + 1]
+      if (next !== undefined) expect(frame.top + frame.height).toBeCloseTo(next.top)
+    })
+  })
+})
+
+describe('Android space probe', () => {
   it('trims a selected underline from the measured space width', () => {
     const { blocks } = parsePassage(HTML)
     render(

@@ -262,41 +262,41 @@ function HighlightCanvas({
   )
   return regions.flatMap(({ fills, tiles }, region) =>
     tiles.map(({ x, y, width, height }, tile) => (
-      <Svg
+      // Svg truncates numeric sizes to whole points, so the View holds the tile's exact frame.
+      <View
         key={`${region}-${tile}`}
         pointerEvents="none"
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
-        width={width}
-        height={height}
-        viewBox={`${x} ${y} ${width} ${height}`}
-        style={{ position: 'absolute', top: y, ...leftEdge(x, look.rtl) }}
+        style={{ position: 'absolute', top: y, ...leftEdge(x, look.rtl), width, height }}
       >
-        {fills.map((fill, i) => {
-          if (fill.dimmed.length === 0) {
-            return <Path key={i} d={fill.d} fill={fill.style} />
-          }
-          const mask = `${id}-dim-${region}-${tile}-${i}`
-          return (
-            <Fragment key={i}>
-              <Defs>
-                <Mask
-                  id={mask}
-                  maskUnits="userSpaceOnUse"
-                  x={x}
-                  y={y}
-                  width={width}
-                  height={height}
-                >
-                  <Path d={rectsPath(fill.dimmed)} fill={DIM_MASK_INK} fillOpacity={DIM_ALPHA} />
-                  <Path d={rectsPath(fill.undimmed)} fill={DIM_MASK_INK} />
-                </Mask>
-              </Defs>
-              <Path d={fill.d} fill={fill.style} mask={`url(#${mask})`} />
-            </Fragment>
-          )
-        })}
-      </Svg>
+        <Svg width="100%" height="100%" viewBox={`${x} ${y} ${width} ${height}`}>
+          {fills.map((fill, i) => {
+            if (fill.dimmed.length === 0) {
+              return <Path key={i} d={fill.d} fill={fill.style} />
+            }
+            const mask = `${id}-dim-${region}-${tile}-${i}`
+            return (
+              <Fragment key={i}>
+                <Defs>
+                  <Mask
+                    id={mask}
+                    maskUnits="userSpaceOnUse"
+                    x={x}
+                    y={y}
+                    width={width}
+                    height={height}
+                  >
+                    <Path d={rectsPath(fill.dimmed)} fill={DIM_MASK_INK} fillOpacity={DIM_ALPHA} />
+                    <Path d={rectsPath(fill.undimmed)} fill={DIM_MASK_INK} />
+                  </Mask>
+                </Defs>
+                <Path d={fill.d} fill={fill.style} mask={`url(#${mask})`} />
+              </Fragment>
+            )
+          })}
+        </Svg>
+      </View>
     )),
   )
 }

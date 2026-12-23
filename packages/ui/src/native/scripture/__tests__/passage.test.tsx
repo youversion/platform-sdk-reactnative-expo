@@ -880,13 +880,13 @@ describe('highlight outline', () => {
     )
     const lines = Array.from({ length: 300 }, (_, i) => ({ ...line('words', 300), y: i * 33 }))
     layOut('Long verse', lines, 0)
-    const tiles = screen.UNSAFE_queryAllByType(Svg)
+    const tiles = screen
+      .UNSAFE_queryAllByType(Svg)
+      .map((svg) => StyleSheet.flatten(svg.parent?.props.style))
     expect(tiles.length).toBeGreaterThan(1)
     tiles.slice(1).forEach((tile, i) => {
       const above = tiles[i]
-      expect(StyleSheet.flatten(tile.props.style).top).toBeCloseTo(
-        StyleSheet.flatten(above?.props.style).top + above?.props.height,
-      )
+      expect(tile.top).toBeCloseTo(above.top + above.height)
     })
     const masks = screen.UNSAFE_queryAllByType(Mask).map((mask) => mask.props.id)
     expect(new Set(masks).size).toBe(tiles.length)
