@@ -1,94 +1,185 @@
 import { useYVAuthOptional } from '@youversion/platform-react-native-expo-core'
-import { YouVersionAuthButton } from '@youversion/platform-react-native-expo-ui'
-import { Image, StyleSheet, Text, useColorScheme, View } from 'react-native'
+import {
+  useSignOutGuard,
+  useTokens,
+  YouVersionAuthButton,
+} from '@youversion/platform-react-native-expo-ui'
+import { useState } from 'react'
+import { Image, Pressable, ScrollView, StyleSheet, Text, useColorScheme, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { colorTheme } from '../../src/components/color-theme'
-
-const profileColorTheme = {
-  light: { ...colorTheme.light, muted: '#6b6b6b', email: '#3c3c3c' },
-  dark: { ...colorTheme.dark, muted: '#9b9b9b', email: '#c8c8c8' },
-} as const
+import { grantedPermissionLabels } from '../../src/lib/profile-permissions'
 
 export default function ProfileScreen() {
-  const auth = useYVAuthOptional()
-  const colorScheme = useColorScheme() === 'dark' ? 'dark' : 'light'
-  const theme = profileColorTheme[colorScheme]
+  const { top, bottom } = useSafeAreaInsets()
+  const { background, foreground } = useTokens()
 
-  if (auth === null) {
+  return (
+    <View style={[styles.screen, { backgroundColor: background, paddingTop: top }]}>
+      <Text accessibilityRole="header" style={[styles.title, { color: foreground }]}>
+        Profile
+      </Text>
+      <ScrollView
+        contentInsetAdjustmentBehavior="never"
+        contentContainerStyle={[styles.content, { paddingBottom: bottom + 24 }]}
+      >
+        <ProfileContent />
+      </ScrollView>
+    </View>
+  )
+}
+
+function ProfileContent() {
+  const auth = useYVAuthOptional()
+  const signOut = useSignOutGuard(auth)
+  const colorScheme = useColorScheme() === 'dark' ? 'dark' : 'light'
+  const { foreground, mutedForeground, border } = useTokens()
+
+  if (auth === null || auth.isLoading) {
     return (
-      <View style={[styles.container, { backgroundColor: theme.bg }]}>
-        <Text style={[styles.muted, { color: theme.muted, textAlign: 'center' }]}>
-          Sign-in is not configured.
+      <View style={styles.centered}>
+        <Text style={[styles.description, { color: mutedForeground }]}>
+          {auth === null ? 'Sign-in is not configured.' : 'Loading…'}
         </Text>
       </View>
     )
   }
 
-  const { isAuthenticated, isLoading, userInfo } = auth
-
-  if (isLoading) {
+  if (!auth.isAuthenticated) {
     return (
-      <View style={[styles.container, { backgroundColor: theme.bg }]}>
-        <Text style={[styles.muted, { color: theme.muted }]}>Loading…</Text>
-      </View>
-    )
-  }
-
-  if (isAuthenticated) {
-    return (
-      <View style={[styles.container, { backgroundColor: theme.bg }]}>
-        <View style={styles.signedIn}>
-          {userInfo?.avatarUrl ? (
-            <Image source={{ uri: userInfo.avatarUrl }} style={styles.avatar} />
-          ) : null}
-          <Text style={[styles.muted, { color: theme.muted }]}>You are signed in as</Text>
-          <Text style={[styles.name, { color: theme.fg }]}>{userInfo?.name ?? '(no name)'}</Text>
-          <Text style={[styles.email, { color: theme.email }]}>
-            {userInfo?.email ?? '(no email)'}
+      <View style={styles.centered}>
+        <Avatar size={96} />
+        <View style={styles.intro}>
+          <Text accessibilityRole="header" style={[styles.heading, { color: foreground }]}>
+            Your profile
           </Text>
-          <View style={styles.button}>
-            <YouVersionAuthButton mode="signOut" background={colorScheme} />
-          </View>
+          <Text style={[styles.description, { color: mutedForeground }]}>
+            Sign in with your YouVersion account to see your profile here.
+          </Text>
         </View>
+        <YouVersionAuthButton mode="signIn" background={colorScheme} />
       </View>
     )
   }
+
+  const { name, email, avatarUrl } = auth.userInfo ?? {}
+  const permissions = grantedPermissionLabels(auth)
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.bg }]}>
-      <YouVersionAuthButton mode="signIn" background={colorScheme} />
+    <View style={styles.signedIn}>
+      <View style={styles.account}>
+        <Avatar size={64} uri={avatarUrl} />
+        <View style={styles.details}>
+          <Text style={[styles.name, { color: foreground }]}>
+            {name?.trim() || 'YouVersion user'}
+          </Text>
+          <Text style={[styles.email, { color: mutedForeground }]}>
+            {email?.trim() || 'Email unavailable'}
+          </Text>
+        </View>
+      </View>
+      <View style={styles.permissions}>
+        <Text accessibilityRole="header" style={[styles.label, { color: foreground }]}>
+          Granted permissions
+        </Text>
+        {permissions.length === 0 && (
+          <Text style={[styles.permission, { color: mutedForeground }]}>
+            No permissions reported.
+          </Text>
+        )}
+        {permissions.map((permission) => (
+          <Text key={permission} style={[styles.permission, { color: foreground }]}>
+            {permission}
+          </Text>
+        ))}
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        onPress={signOut}
+        style={({ pressed }) => [
+          styles.signOut,
+          { borderColor: border },
+          pressed && styles.pressed,
+        ]}
+      >
+        <Text style={[styles.label, { color: foreground }]}>Sign out</Text>
+      </Pressable>
+    </View>
+  )
+}
+
+function Avatar({ size, uri }: { size: number; uri?: string }) {
+  const { foreground, muted } = useTokens()
+  const [failedUri, setFailedUri] = useState<string>()
+
+  return (
+    <View
+      style={[
+        styles.avatar,
+        { width: size, height: size, borderRadius: size / 2, backgroundColor: muted },
+      ]}
+    >
+      {uri && uri !== failedUri ? (
+        <Image source={{ uri }} style={StyleSheet.absoluteFill} onError={() => setFailedUri(uri)} />
+      ) : (
+        <Image
+          source={require('../../assets/person.png')}
+          style={styles.person}
+          tintColor={foreground}
+        />
+      )}
     </View>
   )
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
+  screen: { flex: 1 },
+  title: {
+    fontSize: 34,
+    fontWeight: '700',
+    paddingHorizontal: 20,
+    paddingTop: 16,
+  },
+  content: {
+    flexGrow: 1,
+    paddingHorizontal: 32,
+    paddingTop: 16,
+  },
+  centered: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    gap: 16,
+  },
+  intro: { alignItems: 'center', gap: 6 },
+  heading: { fontSize: 25, fontWeight: '700', textAlign: 'center' },
+  description: {
+    fontSize: 13,
+    lineHeight: 20,
+    textAlign: 'center',
+    maxWidth: 220,
+    alignSelf: 'center',
+  },
+  signedIn: { gap: 24 },
+  account: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  details: { flex: 1, gap: 2 },
+  name: { fontSize: 20, fontWeight: '500' },
+  email: { fontSize: 13 },
+  avatar: {
+    alignSelf: 'center',
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 24,
+    overflow: 'hidden',
   },
-  signedIn: {
+  person: { width: 44, height: 44 },
+  permissions: { paddingHorizontal: 8, gap: 12 },
+  label: { fontSize: 16, fontWeight: '700', lineHeight: 20 },
+  permission: { fontSize: 16, lineHeight: 20 },
+  signOut: {
+    minHeight: 48,
     alignItems: 'center',
-    gap: 8,
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderRadius: 24,
   },
-  avatar: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    marginBottom: 8,
-  },
-  muted: {
-    fontSize: 15,
-  },
-  name: {
-    fontSize: 22,
-    fontWeight: '600',
-  },
-  email: {
-    fontSize: 15,
-  },
-  button: {
-    marginTop: 16,
-  },
+  pressed: { opacity: 0.7 },
 })
