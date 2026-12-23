@@ -1,5 +1,16 @@
 # @youversion/platform-react-native-expo-core
 
+## 2.9.0
+
+### Minor Changes
+
+- 03b347b: Browse licensed videos one page at a time with `useVideos().list()` without a search term or publisher. Filter by organization, playlist, language, or runtime. Typed `UseVideosResult` overrides now need a `list` method alongside `get`.
+
+### Patch Changes
+
+- 78c9df7: `useSearch().videos` treats HTTP 424 as `transient` and keeps the status and message. The service is asking the app to try again. The query is still valid.
+- 49450be: Latest callback and value refs that are safe to publish during render now do so, instead of in a follow-up effect (YPE-7110). Auth bootstrap and the highlight queue drain still update their refs after commit, so a suspended render cannot send work to a host the tree never committed. `useHighlights` comments and write-error paths are easier to read (YPE-6552).
+
 ## 2.8.0
 
 ## 2.7.0
