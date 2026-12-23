@@ -116,5 +116,17 @@
   "signOutExplanation": "Újra be kell jelentkezned a kiemeléseid eléréséhez.",
   "youVersionPlatformLogoAriaLabel": "YouVersion Platform",
   "addHighlightAriaLabel": "{{color}} kiemelés hozzáadása",
-  "removeHighlightAriaLabel": "{{color}} kiemelés eltávolítása"
+  "removeHighlightAriaLabel": "{{color}} kiemelés eltávolítása",
+  "audio.progress": "Lejátszás állapota",
+  "audio.dramatizedNarrator": "{{narrator}} (rramatizált)",
+  "audio.versesIndicator": "{{verses}}. vers",
+  "audio.sleepTimer": "Elalvási időzítő",
+  "audio.switchNarrator": "Narrátor váltása",
+  "notesDeleteMessage": "Ez a jegyzet véglegesen törlődik. A nem mentett jegyzetszöveged megmarad.",
+  "notesDiscardMessage": "A jegyzeted nincs mentve. Elveted a módosításokat?",
+  "signInParagraph": "{{appName}} szeretnél csatlakozni a YouVersion Bible App fiókodhoz. Így láthatják a Bible App tevékenységedet, és kapcsolatba léphetnek veled. Szeretnéd folytatni?",
+  "signOutPendingHighlightsConfirm": "Kijelentkezés mindenképpen",
+  "signOutPendingHighlightsExplanation": "Néhány kiemelésed még nem lett elmentve, és ha kijelentkezel, elvesznek. Biztosan ki szeretnél jelentkezni?",
+  "signOutPendingHighlightsQuestion": "Mentsük a kiemeléseidet?",
+  "signOutQuestion": "Biztosan ki szeretnél jelentkezni a YouVersion-ből?"
 }
