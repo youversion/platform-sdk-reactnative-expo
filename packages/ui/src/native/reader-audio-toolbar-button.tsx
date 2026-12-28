@@ -125,7 +125,11 @@ export function ReaderAudioToolbarButton({
   }
 
   return (
-    <Animated.View style={{ width, opacity, overflow: 'hidden' }}>
+    // Clip only while the width collapses. Clipping at rest squares off the capsule's shadow.
+    <Animated.View
+      testID="readerAudioPlaySlot"
+      style={{ width, opacity, overflow: fading ? 'hidden' : 'visible' }}
+    >
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={label}

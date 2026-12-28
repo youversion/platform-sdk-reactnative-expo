@@ -299,6 +299,13 @@ describe('BibleReader audioMode', () => {
     expect(screen.getByTestId('reader-audio-drawer-open').props.children).toBe('open')
   })
 
+  it('does not clip the Play capsule shadow at rest', async () => {
+    renderReader({ audioMode: 'drawer' })
+    await waitFor(() => {
+      expect(screen.getByTestId('readerAudioPlaySlot')).toHaveStyle({ overflow: 'visible' })
+    })
+  })
+
   it('collapses the drawer without stopping playback, then reopens at the same place', async () => {
     renderReader({ audioMode: 'drawer' })
     await waitFor(() => {
