@@ -1,11 +1,16 @@
 import { isSpacer, parseNoteHtml, parsePassage, visibleBlocks, type Block } from '../parse-passage'
 import { blocksInSpan } from '../reference-passage'
-import { resolveBlock } from '../styles'
+import { resolveBlock, resolveChars } from '../styles'
 
 function lineTexts(block: Block): string[] {
   return block.segments.flatMap((segment) =>
     segment.inlines.flatMap((inline) => (inline.kind === 'text' ? [inline.text] : [])),
   )
+}
+
+/** A line's words, the edge it sits on, and the verses it belongs to. */
+function lineSummary(block: Block): [string, string, readonly number[]] {
+  return [lineTexts(block).join('').trim(), resolveBlock(block.classes, 16).align, block.verses]
 }
 
 function lineKinds(block: Block): string[] {
@@ -525,7 +530,10 @@ describe('parsePassage', () => {
       '<div><div class="q1"><span class="yv-v" v="3"></span>from the mountain. ' +
       '<span class="qs">Selah</span></div></div>'
     const { blocks } = parsePassage(html)
-    expect(blocks.map((block) => lineTexts(block).join(''))).toEqual(['from the mountain. ', 'Selah'])
+    expect(blocks.map((block) => lineTexts(block).join(''))).toEqual([
+      'from the mountain. ',
+      'Selah',
+    ])
     const pause = blocks[1]
     if (pause === undefined) {
       throw new Error('expected the standalone pause')
@@ -614,6 +622,89 @@ describe('parsePassage', () => {
       'Second verse.',
       'Selah',
     ])
+  })
+
+  // Swift's fixtures: the two directions touch, or only a note sits between them.
+  it.each([
+    ['nothing', '', 0],
+    ['a hidden cross-reference', '<span class="yv-n x">Ignored cross-reference</span>', 0],
+    ['a footnote', '<span class="yv-n f"><span class="ft">Musical direction</span></span>', 1],
+  ])('keeps sibling qs spans with %s between them on separate lines', (_name, separator, notes) => {
+    const html =
+      '<div><div class="q1"><span class="yv-v" v="16"></span>Verse text.' +
+      `<span class="qs">Higgaion</span>${separator}<span class="qs">Selah</span>` +
+      'Continuation.</div></div>'
+    const { blocks } = parsePassage(html)
+    for (const showNotes of [true, false]) {
+      const shown = visibleBlocks(blocks, { verseNumbers: true, notes: showNotes })
+      expect(shown.map(lineSummary)).toEqual([
+        ['Verse text.', 'left', [16]],
+        ['Higgaion', 'end', [16]],
+        ['Selah', 'end', [16]],
+        ['Continuation.', 'left', [16]],
+      ])
+      const noteCount = shown.flatMap(lineKinds).filter((kind) => kind === 'note').length
+      expect(noteCount).toBe(showNotes ? notes : 0)
+    }
+    const pauses = blocks.filter((block) => block.classes.includes('qs'))
+    expect(pauses.map((pause) => pause.classes)).toEqual([
+      ['q1', 'qs'],
+      ['q1', 'qs'],
+    ])
+    const poetry = resolveBlock(['q1'], 16)
+    for (const pause of pauses) {
+      expect(resolveBlock(pause.classes, 16)).toMatchObject({
+        headIndent: poetry.headIndent,
+        firstIndent: poetry.firstIndent,
+        top: poetry.top,
+        bottom: poetry.bottom,
+      })
+      for (const inline of pause.segments.flatMap((segment) => segment.inlines)) {
+        if (inline.kind === 'text') {
+          expect(resolveChars(inline.classes).italic).toBe(true)
+        }
+      }
+    }
+    expect(words(blocks)).not.toContain('Ignored cross-reference')
+  })
+
+  it.each([
+    ['q1', ['q1', 'qs'], 'end'],
+    ['qr', ['qr'], 'right'],
+  ])(
+    'keeps a qs alone in a %s paragraph on a trailing line with the verse before it',
+    (name, classes, align) => {
+      const html =
+        '<div><div class="q1"><span class="yv-v" v="17"></span>Verse text.</div>' +
+        `<div class="${name}"><span class="qs">higgajon, sela</span></div></div>`
+      const { blocks, verses } = parsePassage(html)
+      expect(blocks.map(lineSummary)).toEqual([
+        ['Verse text.', 'left', [17]],
+        ['higgajon, sela', align, [17]],
+      ])
+      expect(blocks[1]?.classes).toEqual(classes)
+      expect(verses.get(17)?.text).toBe('Verse text. higgajon, sela')
+    },
+  )
+
+  it('drops an out-of-range qs and keeps the selected prose, its note, and the selected qs', () => {
+    const html =
+      '<div><div class="q1"><span class="yv-v" v="1"></span>Selected prose' +
+      '<span class="yv-n f"><span class="ft">Selected note</span></span>' +
+      '<span class="yv-v" v="2"></span><span class="qs">Excluded direction</span>' +
+      '<span class="yv-v" v="1"></span><span class="qs">Selected direction</span></div></div>'
+    const selected = blocksInSpan(
+      parsePassage(html).blocks,
+      { book: 'PSA', chapter: '9', verses: { start: 1, end: 1 } },
+      true,
+    )
+    expect(selected.map(lineSummary)).toEqual([
+      ['Selected prose', 'left', [1]],
+      ['Selected direction', 'end', [1]],
+    ])
+    expect(selected.map(lineKinds)).toEqual([['text', 'note'], ['text']])
+    const hidden = visibleBlocks(selected, { verseNumbers: true, notes: false })
+    expect(hidden.map(lineKinds)).toEqual([['text'], ['text']])
   })
 })
 
