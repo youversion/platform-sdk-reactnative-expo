@@ -1,6 +1,6 @@
 # Native UI localization
 
-How to add user-visible copy in `packages/ui/src/native/**` without hardcoding English.
+How to add user-visible copy in native UI folders under `packages/ui/src/` without hardcoding English.
 
 ## Scope
 
@@ -116,7 +116,7 @@ Do not hardcode titles like `"Books"` or `"Versions"`.
 | `headerTitle="Books"`          | `headerTitle={t('books')}` (add key first)    |
 | `headerTitle="Versions"`       | `headerTitle={t('versions')}` (add key first) |
 
-Greptile enforces this rule at **high** severity for `packages/ui/src/native/**` — see `.greptile/rules.md`.
+Greptile enforces this rule at **high** severity for native UI folders under `packages/ui/src/` — see `.greptile/rules.md`.
 
 ## Test exceptions
 

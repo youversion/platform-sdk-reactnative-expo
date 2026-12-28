@@ -2,7 +2,7 @@ import { renderHook } from '@testing-library/react-native'
 import * as ReactNative from 'react-native'
 
 import { youVersionProviderWrapper as wrapper } from '../../test-utils/youversion-provider-wrapper'
-import { getTokens } from '../../theme'
+import { getTokens } from '../../theme/index'
 import { useTokens } from '../use-tokens'
 
 describe('useTokens', () => {

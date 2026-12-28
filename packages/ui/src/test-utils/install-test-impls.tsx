@@ -1,6 +1,6 @@
 import { Text, View } from 'react-native'
 
-import { resetImpls, setImpl, type ImplComponent, type ImplKey } from '../native/component-impls'
+import { resetImpls, setImpl, type ImplComponent, type ImplKey } from '../lib/component-impls'
 
 export { resetImpls, setImpl }
 

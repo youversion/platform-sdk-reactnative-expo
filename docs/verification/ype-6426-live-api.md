@@ -17,7 +17,7 @@ The example app ran from this PR's source on an iPhone 18 Pro simulator with iOS
 
 ![Native Verse of the Day with live scripture](./ype-6426-votd-ios.png)
 
-The simulator run verified the successful live route. Malformed responses were tested separately through the real installed shared client in `packages/ui/src/native/__tests__/verse-of-the-day.test.tsx`. A numeric `image_id` produces the visible retry control and disables sharing. Pressing retry after a valid response restores the scripture bridge and sharing. The test stubs the network and the DOM implementation, following the native test seam.
+The simulator run verified the successful live route. Malformed responses were tested separately through the real installed shared client in `packages/ui/src/votd/__tests__/verse-of-the-day.test.tsx`. A numeric `image_id` produces the visible retry control and disables sharing. Pressing retry after a valid response restores the scripture bridge and sharing. The test stubs the network and the DOM implementation, following the native test seam.
 
 ## Limits
 

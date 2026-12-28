@@ -1,6 +1,6 @@
 import { SDK_DEFAULT_BRAND_NAME, SDK_I18N_FALLBACK_LNG, SDK_I18N_NAMESPACE } from '../constants'
 import { createSdkI18n } from '../create-sdk-i18n'
-import { buildSdkResources, supportedSdkLngs } from '../locales'
+import { buildSdkResources, supportedSdkLngs } from '../locales/index'
 import en from '../locales/en.json'
 
 describe('createSdkI18n', () => {

@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react-native'
 import { StyleSheet } from 'react-native'
 
 import { youVersionProviderWrapper } from '../../../test-utils/youversion-provider-wrapper'
-import { getTokens } from '../../../theme'
+import { getTokens } from '../../../theme/index'
 import { fontMapKey } from '../../../theme/fonts'
 import * as tokenSource from '../../../theme/tokens'
 import { Card } from '../card'

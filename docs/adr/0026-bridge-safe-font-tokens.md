@@ -39,7 +39,7 @@ The reader's default font family is the CSS stack `"Source Serif 4", serif`, whi
 Cross the native ↔ DOM bridge with **quote-free font tokens** instead of the canonical CSS stacks, and resolve back to the canonical string inside the DOM component.
 
 - `lib/reader-fonts.ts` defined `FONT_FAMILY_TOKEN` (`'inter'`, `'untitled-serif'`, `'source-serif'`) plus `encodeFontFamilyForDom` / `decodeFontFamilyFromDom`. YPE-7105 deleted them.
-- Native wrappers encode where a font family crosses into a DOM component: `native/bible-card.tsx` and `native/verse-of-the-day.tsx`. They pass the token into the text-view DOM component. `BibleReader` and `BibleTextView` set the font on native text and do not cross the bridge. Reader settings stay native in `native/bible-reader-settings-content.tsx` and compare `fontFamily` to `INTER_FONT` and `UNTITLED_SERIF_FONT`.
+- Native wrappers encode where a font family crosses into a DOM component: `card/bible-card.tsx` and `votd/verse-of-the-day.tsx`. They pass the token into the text-view DOM component. `BibleReader` and `BibleTextView` set the font on native text and do not cross the bridge. Reader settings stay native in `reader/bible-reader-settings-content.tsx` and compare `fontFamily` to `INTER_FONT` and `UNTITLED_SERIF_FONT`.
 - Each DOM component decodes on receipt before handing the value to the Web SDK, so the value it sees is the canonical CSS stack.
 - Unknown values are URI-encoded so `"`, backticks, and `${` cannot break the iOS template-literal injection; encoding runs on both platforms for a single code path.
 
@@ -54,5 +54,5 @@ Only the initial-props injection (native → DOM) is corrupted. The reverse dire
 ## Verification
 
 - Layer-1 unit tests covered the encode/decode round-trip until YPE-7105 deleted the codec and `lib/__tests__/reader-fonts.test.ts`.
-- The settings-sheet test checks the native font choice (`native/__tests__/bible-reader-settings-sheet.test.tsx`). It does not assert a token crossing the bridge.
+- The settings-sheet test checks the native font choice (`reader/__tests__/bible-reader-settings-sheet.test.tsx`). It does not assert a token crossing the bridge.
 - On-device (iPhone simulator, SDK 56 dev build): before the fix the reader was blank; after, it renders John 1. Settings and the version picker no longer mount a DOM WebView.

@@ -1,4 +1,4 @@
-import { getTokens, type Tokens } from '../theme'
+import { getTokens, type Tokens } from '../theme/index'
 import { useTheme } from './use-theme'
 
 /**

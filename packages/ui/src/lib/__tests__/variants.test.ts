@@ -1,6 +1,6 @@
 import { StyleSheet } from 'react-native'
 
-import { getTokens } from '../../theme'
+import { getTokens } from '../../theme/index'
 import { createVariants, type VariantProps } from '../variants'
 
 const lightTokens = getTokens('light')

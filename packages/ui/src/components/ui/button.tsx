@@ -3,12 +3,12 @@ import type { ComponentType, ReactNode } from 'react'
 import { Pressable, StyleSheet } from 'react-native'
 import type { PressableProps, StyleProp, ViewStyle } from 'react-native'
 
-import { useTheme, useTokens } from '../../hooks'
-import type { Theme } from '../../hooks'
+import { useTheme, useTokens } from '../../hooks/index'
+import type { Theme } from '../../hooks/index'
 import { withAlpha } from '../../lib/color'
 import { createVariants } from '../../lib/variants'
 import type { VariantProps } from '../../lib/variants'
-import type { Tokens } from '../../theme'
+import type { Tokens } from '../../theme/index'
 import { sansFace } from '../../theme/fonts'
 import { Text } from './text'
 import type { TextProps } from './text'
@@ -149,7 +149,7 @@ function ButtonRoot({ variant, size, style, disabled, ...props }: ButtonProps): 
 }
 
 export type ButtonIconProps = {
-  /** An icon component from `native/icons`, or anything with the same signature. */
+  /** An icon component from `components/icons`, or anything with the same signature. */
   as: ComponentType<{ color: string; size: number }>
   color?: string
   size?: number

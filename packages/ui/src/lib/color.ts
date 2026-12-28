@@ -1,4 +1,4 @@
-import { toHex6 } from '../native/scripture/highlight-colors'
+import { toHex6 } from '../scripture/highlight-colors'
 
 /**
  * Turns a `#rrggbb` token into an `rgba()` string for the dark-only alpha fills

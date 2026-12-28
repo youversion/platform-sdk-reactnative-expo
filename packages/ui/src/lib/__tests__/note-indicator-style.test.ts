@@ -1,4 +1,4 @@
-import { getTokens } from '../../theme'
+import { getTokens } from '../../theme/index'
 import { withAlpha } from '../color'
 import { noteIndicatorStyle } from '../note-indicator-style'
 

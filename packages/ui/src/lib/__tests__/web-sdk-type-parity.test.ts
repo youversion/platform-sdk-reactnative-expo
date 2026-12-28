@@ -17,20 +17,20 @@ import type {
   VerseOfTheDayShareData as WebVerseOfTheDayShareData,
 } from '@youversion/platform-react-ui'
 
-import type { BibleCardProps } from '../../native/bible-card'
+import type { BibleCardProps } from '../../card/bible-card'
 import type {
   BibleReaderHandle,
   BibleReaderProps,
   BibleReaderShareData,
   BibleReaderVerseSelection,
-} from '../../native/bible-reader'
+} from '../../reader/bible-reader'
 import type {
   BibleReaderNavigation,
   BibleReaderVerseFocusAcknowledgment,
-} from '../../native/bible-reader-navigation'
-import type { BibleTextViewProps } from '../../native/bible-text-view'
-import type { VersionDirections } from '../../native/scripture/use-version-directions'
-import type { VerseOfTheDayProps } from '../../native/verse-of-the-day'
+} from '../../reader/bible-reader-navigation'
+import type { BibleTextViewProps } from '../../text-view/bible-text-view'
+import type { VersionDirections } from '../../scripture/use-version-directions'
+import type { VerseOfTheDayProps } from '../../votd/verse-of-the-day'
 import type { HighlightWriteError } from '../report-highlight-write-error'
 import type { FontFamily } from '../reader-fonts'
 import type {
