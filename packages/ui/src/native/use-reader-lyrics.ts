@@ -69,7 +69,8 @@ export type ReaderLyricsApi = {
 type AppliedSelection = {
   loadKey: string
   catalog: readonly AudioBible[]
-  selectionKey: string
+  /** Null when the selection still has to be applied to this catalog. */
+  selectionKey: string | null
 }
 
 export function useReaderLyrics({
@@ -291,13 +292,11 @@ export function useReaderLyrics({
     const generation = controller.currentGeneration()
     const abort = new AbortController()
     const selectionUsed = selectionRef.current
+    const request = { versionId, bookId: book, chapter: chapterNumber, verseNumbers }
     let refreshCatalog: readonly AudioBible[] | null = null
     void loadReaderRecordings(audio, {
+      ...request,
       source: { appKey, apiHost, installationId },
-      versionId,
-      bookId: book,
-      chapter: chapterNumber,
-      verseNumbers,
       selection: selectionUsed,
       preferredId: controller.preferredRecordingId(),
       preferredStableId: readPreferredAudioBibleStableId(),
@@ -312,6 +311,12 @@ export function useReaderLyrics({
           return
         }
         const catalog = refreshCatalog ?? applied.catalog
+        const selectionKey = readerSelectionKey(request, catalog, selectionUsed)
+        // The host changed its selection during the load: refresh again before touching playback.
+        if (selectionKey !== readerSelectionKey(request, catalog, selectionRef.current)) {
+          setApplied({ loadKey: applied.loadKey, catalog, selectionKey: null })
+          return
+        }
         const playback = sharedPlayback()
         const storedId = preferredRouteId(
           catalog,
@@ -330,15 +335,7 @@ export function useReaderLyrics({
         if (stop) {
           playback?.stopOwner(ownerId)
         }
-        setApplied({
-          loadKey: applied.loadKey,
-          catalog,
-          selectionKey: readerSelectionKey(
-            { versionId, bookId: book, chapter: chapterNumber, verseNumbers },
-            catalog,
-            selectionUsed,
-          ),
-        })
+        setApplied({ loadKey: applied.loadKey, catalog, selectionKey })
       })
       .catch(() => {})
     return () => {

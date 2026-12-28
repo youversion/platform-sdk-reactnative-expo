@@ -1250,11 +1250,14 @@ describe('useReaderLyrics — narrators', () => {
     expect(savedStableId()).toBe('stable-3')
   })
 
-  it('drops a narrator the host excludes while a catalog refresh is loading', async () => {
+  it('keeps the playing narrator when the host filter changes while a catalog refresh is loading', async () => {
+    mmkvStorage.set(READER_AUDIO_BIBLE_STABLE_ID_PERSIST_KEY, 'stable-untimed')
     audio.catalog = ['3', '3112']
     const reverse: AudioBibleSelection = (_passage, catalog) => [...catalog].reverse()
     const { result, rerender } = await mount('JHN.1', { selection: reverse })
-    expect(result.current.lyrics.recordings.map((entry) => entry.id)).toEqual(['3112', '3'])
+    await press(() => result.current.lyrics.openLyrics())
+    expect(result.current.lyrics.recording?.id).toBe('3112')
+    expect(result.current.lyrics.isPlaying).toBe(true)
 
     const source = {
       appKey: 'test-key',
@@ -1275,7 +1278,9 @@ describe('useReaderLyrics — narrators', () => {
     await flush()
     release()
     await flush()
-    expect(result.current.lyrics.recordings.map((entry) => entry.id)).not.toContain('untimed')
+    expect(result.current.lyrics.recordings.map((entry) => entry.id)).toEqual(['3', '3112'])
+    expect(result.current.lyrics.recording?.id).toBe('3112')
+    expect(result.current.lyrics.isPlaying).toBe(true)
   })
 })
 
