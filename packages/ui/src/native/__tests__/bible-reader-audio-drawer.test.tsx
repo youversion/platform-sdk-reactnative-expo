@@ -28,6 +28,10 @@ import {
 import type { BibleReaderBodyProps } from '../bible-reader-body-props'
 import { BibleReader } from '../bible-reader'
 import { useReaderAudioChrome } from '../reader-audio-chrome'
+import {
+  readerAudioDrawerDragCollapses,
+  readerAudioDrawerDragShouldCapture,
+} from '../reader-audio-drawer'
 
 type Timing = { verse: string; start: number; end: number }
 
@@ -50,6 +54,17 @@ const CHAPTERS = new Map<string, { duration: number; timings: Timing[] }>([
       duration: 20,
       timings: [
         { verse: '1', start: 0.36, end: 5 },
+        { verse: '2', start: 5, end: 10 },
+        { verse: '3', start: 10, end: 15 },
+      ],
+    },
+  ],
+  [
+    'JHN.3',
+    {
+      duration: 20,
+      timings: [
+        { verse: '1', start: 0.2, end: 5 },
         { verse: '2', start: 5, end: 10 },
         { verse: '3', start: 10, end: 15 },
       ],
@@ -144,7 +159,7 @@ function VerseBody(props: BibleReaderBodyProps) {
     ) {
       return
     }
-    const numbers = chapter === '2' ? [1, 2, 3] : [1, 2, 3, 4, 5]
+    const numbers = chapter === '1' ? [1, 2, 3, 4, 5] : [1, 2, 3]
     onChapterVerses({
       key: `${versionId}:${book}.${chapter}`,
       numbers,
@@ -187,7 +202,7 @@ function installFetches() {
       return Promise.resolve(
         new Response(
           JSON.stringify({
-            data: [{ id: 'JHN', title: 'John', chapters: [{ id: '1' }, { id: '2' }] }],
+            data: [{ id: 'JHN', title: 'John', chapters: [{ id: '1' }, { id: '2' }, { id: '3' }] }],
           }),
           { status: 200, headers: { 'content-type': 'application/json' } },
         ),
@@ -303,7 +318,9 @@ describe('BibleReader audioMode', () => {
       fireEvent.press(screen.getByTestId('readerAudioCollapse'))
     })
     await flush()
-    expect(screen.queryByTestId('readerAudioDrawer')).toBeNull()
+    await waitFor(() => {
+      expect(screen.queryByTestId('readerAudioDrawer')).toBeNull()
+    })
     expect(transport.pauseCalls).toBe(0)
     expect(screen.getByTestId('reader-audio-drawer-open').props.children).toBe('closed')
     expect(screen.getByTestId('reader-audio-drawer-inset').props.children).toBe('0')
@@ -359,6 +376,35 @@ describe('BibleReader audioMode', () => {
     })
   })
 
+  it('keeps playing when the toolbar skips two chapters before audio arrives', async () => {
+    renderReader({ audioMode: 'drawer' })
+    await waitFor(() => {
+      expect(screen.getByTestId('readerAudioOpenLyrics')).toBeTruthy()
+    })
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('readerAudioOpenLyrics'))
+    })
+    await flush()
+    expect(transport.playCalls).toBeGreaterThan(0)
+
+    const releaseTwo = audio.hold('JHN.2')
+    const releaseThree = audio.hold('JHN.3')
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('reader-toolbar-next-chapter'))
+    })
+    await flush()
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('reader-toolbar-next-chapter'))
+    })
+    await flush()
+    releaseTwo()
+    releaseThree()
+    await waitFor(() => {
+      expect(transport.url).toBe('https://audio.test/3/JHN.3.mp3')
+    })
+    expect(transport.playCalls).toBeGreaterThan(1)
+  })
+
   it('hides Play when the chapter has no audio', async () => {
     audio.missing.add('JHN.1')
     renderReader({ audioMode: 'drawer' })
@@ -376,5 +422,19 @@ describe('BibleReader audioMode', () => {
     expect(screen.getByTestId('reader-toolbar-search')).toBeTruthy()
     expect(screen.getByTestId('reader-toolbar-bottom')).toBeTruthy()
     expect(screen.queryByTestId('reader-toolbar')).toBeTruthy()
+  })
+})
+
+describe('reader audio drawer drag', () => {
+  it('collapses only after a downward drag', () => {
+    expect(readerAudioDrawerDragCollapses(40, 4)).toBe(true)
+    expect(readerAudioDrawerDragCollapses(20, 0)).toBe(false)
+    expect(readerAudioDrawerDragCollapses(40, 50)).toBe(false)
+  })
+
+  it('leaves a scrubber drag with the scrubber', () => {
+    expect(readerAudioDrawerDragShouldCapture(20, 2, false)).toBe(true)
+    expect(readerAudioDrawerDragShouldCapture(20, 2, true)).toBe(false)
+    expect(readerAudioDrawerDragShouldCapture(8, 30, false)).toBe(false)
   })
 })

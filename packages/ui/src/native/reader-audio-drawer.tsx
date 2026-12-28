@@ -1,4 +1,4 @@
-import { useMemo, useRef, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { PanResponder, StyleSheet, View } from 'react-native'
 
 import type { FontFamily } from '../lib/reader-fonts'
@@ -10,7 +10,25 @@ import {
   type ReaderLyricsApi,
 } from './use-reader-lyrics'
 
-const COLLAPSE_DY = 48
+const COLLAPSE_DY = 36
+const CAPTURE_DY = 12
+
+/** A downward drag on the drawer collapses it. A sideways drag does not. */
+export function readerAudioDrawerDragCollapses(dy: number, dx: number): boolean {
+  return dy >= COLLAPSE_DY && dy > Math.abs(dx)
+}
+
+/** Take the drag from drawer controls once it is clearly downward. A scrubber drag stays with the scrubber. */
+export function readerAudioDrawerDragShouldCapture(
+  dy: number,
+  dx: number,
+  scrubbing: boolean,
+): boolean {
+  if (scrubbing) {
+    return false
+  }
+  return dy > CAPTURE_DY && dy > Math.abs(dx) * 1.2
+}
 
 type ReaderAudioDrawerProps = {
   open: boolean
@@ -52,13 +70,17 @@ export function ReaderAudioDrawer({
   const live = useReaderLyricsLive(lyrics.live)
   const collapseRef = useRef(lyrics.collapseReaderDrawer)
   collapseRef.current = lyrics.collapseReaderDrawer
+  const scrubbingRef = useRef(false)
+  // Keep the card mounted until the finger lifts, so a caret tap cannot land on the verse below.
+  const [linger, setLinger] = useState(false)
   const pan = useMemo(
     () =>
       PanResponder.create({
-        onMoveShouldSetPanResponder: (_event, gesture) =>
-          gesture.dy > 12 && gesture.dy > Math.abs(gesture.dx) * 1.2,
+        // Capture, so a drag that starts on a drawer button still reaches the drawer.
+        onMoveShouldSetPanResponderCapture: (_event, gesture) =>
+          readerAudioDrawerDragShouldCapture(gesture.dy, gesture.dx, scrubbingRef.current),
         onPanResponderRelease: (_event, gesture) => {
-          if (gesture.dy >= COLLAPSE_DY) {
+          if (readerAudioDrawerDragCollapses(gesture.dy, gesture.dx)) {
             collapseRef.current()
           }
         },
@@ -66,7 +88,7 @@ export function ReaderAudioDrawer({
     [],
   )
 
-  if (!open) {
+  if (!open && !linger) {
     return null
   }
 
@@ -79,6 +101,13 @@ export function ReaderAudioDrawer({
       style={styles.overlay}
       onLayout={(event) => {
         onCoveredHeight(event.nativeEvent.layout.height)
+      }}
+      onTouchStart={() => setLinger(true)}
+      onTouchEnd={() => {
+        requestAnimationFrame(() => setLinger(false))
+      }}
+      onTouchCancel={() => {
+        requestAnimationFrame(() => setLinger(false))
       }}
     >
       <View
@@ -121,6 +150,9 @@ export function ReaderAudioDrawer({
           onPreviousChapter={() => lyrics.previousChapter()}
           onNextChapter={() => lyrics.nextChapter()}
           onSeek={(seconds) => lyrics.seek(seconds)}
+          onScrubbingChange={(scrubbing) => {
+            scrubbingRef.current = scrubbing
+          }}
           onRate={(rate) => lyrics.setRate(rate)}
           onSleep={(minutes) => lyrics.setSleep(minutes)}
           onSelectNarrator={(id) => lyrics.selectNarrator(id)}

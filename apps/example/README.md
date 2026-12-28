@@ -25,7 +25,7 @@ For **Sign in with YouVersion**, also register `yvp-rn-example://callback` as a 
 - **Bible** — Full interactive Bible reader with chapter and version navigation
 - **Content** — Images and Videos. Images are verse-art in a grid; search uses the reader's Bible version, and Load more fetches the next page. Open an image to shuffle through other art for that passage, view it full screen, share it, or read the passage in the Bible tab. Videos lists Bible Project collections (Load more pages them), opens a collection in playlist order, and plays a video inline or fullscreen.
 - **Examples** — Verse of the Day and Bible Card. Each opens on its own screen, and the back button returns to the list.
-- **Profile** — Sign in with YouVersion
+- **Profile** — Sign in with YouVersion, see your account and granted permissions, or sign out. The list updates when you grant additional access in the reader.
 
 ## React SDK Components Used
 

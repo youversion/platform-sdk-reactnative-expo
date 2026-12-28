@@ -86,6 +86,8 @@ export type ReaderLyricsViewProps = {
   onPreviousChapter: () => void
   onNextChapter: () => void
   onSeek: (seconds: number) => void
+  /** Reader drawer only: a scrubber drag must not collapse the drawer. */
+  onScrubbingChange?: (scrubbing: boolean) => void
   onRate: (rate: number) => void
   onSleep: (minutes: number | null) => void
   onSelectNarrator: (id: string) => void
@@ -299,6 +301,7 @@ function Drawer(props: ReaderLyricsViewProps): ReactNode {
                 rate={props.rate}
                 sleepMinutes={props.sleepMinutes}
                 onSeek={props.onSeek}
+                onScrubbingChange={props.onScrubbingChange}
                 onRate={props.onRate}
                 onSleep={props.onSleep}
                 t={t}
@@ -491,6 +494,7 @@ function PlaybackMeter({
   rate,
   sleepMinutes,
   onSeek,
+  onScrubbingChange,
   onRate,
   onSleep,
   t,
@@ -504,6 +508,7 @@ function PlaybackMeter({
   rate: number
   sleepMinutes: number | null
   onSeek: (seconds: number) => void
+  onScrubbingChange?: (scrubbing: boolean) => void
   onRate: (rate: number) => void
   onSleep: (minutes: number | null) => void
   t: DrawerChromeProps['t']
@@ -525,6 +530,7 @@ function PlaybackMeter({
         color={ink}
         track={tokens.border}
         onSeek={onSeek}
+        onScrubbingChange={onScrubbingChange}
         leading={<SpeedMenu rate={rate} onRate={onRate} compact />}
         trailing={<SleepMenu minutes={sleepMinutes} onSleep={onSleep} />}
       />
@@ -762,6 +768,7 @@ function Scrubber({
   color,
   track,
   onSeek,
+  onScrubbingChange,
   leading,
   trailing,
 }: {
@@ -772,6 +779,7 @@ function Scrubber({
   color: string
   track: string
   onSeek: (seconds: number) => void
+  onScrubbingChange?: (scrubbing: boolean) => void
   leading?: ReactNode
   trailing?: ReactNode
 }): ReactNode {
@@ -781,11 +789,19 @@ function Scrubber({
   // Swift's scrubPosition: the thumb and clocks follow the finger, and the seek waits for release.
   const [scrubbed, setScrubbed] = useState<number | null>(null)
   const scrubbedRef = useRef<number | null>(null)
+  const onScrubbingChangeRef = useRef(onScrubbingChange)
+  onScrubbingChangeRef.current = onScrubbingChange
   // A drag's seconds belong to the clip it started on; a narrator or chapter change drops them.
   useLayoutEffect(() => {
     scrubbedRef.current = null
     setScrubbed(null)
   }, [clipKey])
+  // Chapter loading can remove the scrubber before the finger lifts. Clear the flag without seeking.
+  useEffect(() => {
+    return () => {
+      onScrubbingChangeRef.current?.(false)
+    }
+  }, [])
   const duration = Math.max(end - start, 0)
   const elapsed = Math.min(Math.max((scrubbed ?? position) - start, 0), duration)
   const fraction = duration === 0 ? 0 : elapsed / duration
@@ -803,6 +819,7 @@ function Scrubber({
     const target = scrubbedRef.current
     scrubbedRef.current = null
     setScrubbed(null)
+    onScrubbingChange?.(false)
     if (target !== null) {
       onSeek(target)
     }
@@ -831,7 +848,10 @@ function Scrubber({
         onStartShouldSetResponder={() => duration > 0}
         onMoveShouldSetResponder={() => duration > 0}
         onResponderTerminationRequest={() => false}
-        onResponderGrant={follow}
+        onResponderGrant={(event) => {
+          onScrubbingChange?.(true)
+          follow(event)
+        }}
         onResponderMove={follow}
         onResponderRelease={release}
         onResponderTerminate={release}
@@ -1063,8 +1083,9 @@ const styles = StyleSheet.create({
   compactLoading: { position: 'absolute', top: 64, alignSelf: 'center' },
   headerStack: { minHeight: 44 },
   headerTitles: { alignItems: 'center', paddingHorizontal: 48 },
-  headerControls: { position: 'absolute', left: 0, right: 0, top: 0, flexDirection: 'row', alignItems: 'flex-start' },
-  headerSpacer: { flex: 1 },
+  // Fill the header so a drag on the title stays on the drawer. The titles ignore touches so the caret stays tappable.
+  headerControls: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, flexDirection: 'row', alignItems: 'flex-start' },
+  headerSpacer: { flex: 1, alignSelf: 'stretch' },
   versionExpanded: { marginTop: 4, marginBottom: 0 },
   iconHit: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   attributionRow: {
