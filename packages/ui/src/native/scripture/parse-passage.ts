@@ -217,7 +217,7 @@ function walk(doc: Document): Block[] {
       if (
         table === undefined &&
         classes.includes('ie') &&
-        (segments.length === 0 || segments.every(isBlankSegment))
+        segments.every(isBlankSegment)
       ) {
         movedSpace = null
         return

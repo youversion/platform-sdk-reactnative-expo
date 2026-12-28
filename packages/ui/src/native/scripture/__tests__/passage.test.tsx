@@ -203,7 +203,7 @@ function runFontSize(sentence: string): number {
   let current: ReactTestInstance | null = screen.getByText(sentence)
   while (current !== null) {
     const size = StyleSheet.flatten(current.props.style)?.fontSize
-    if (typeof size === 'number') {
+    if (size !== undefined) {
       return size
     }
     current = current.parent
