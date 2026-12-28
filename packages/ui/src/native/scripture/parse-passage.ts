@@ -214,11 +214,7 @@ function walk(doc: Document): Block[] {
         segments = [{ verse: null, inlines: [{ kind: 'text', text: ' ', classes: [] }] }]
       }
       // Empty and whitespace-only `ie` markers take no height.
-      if (
-        table === undefined &&
-        classes.includes('ie') &&
-        segments.every(isBlankSegment)
-      ) {
+      if (table === undefined && classes.includes('ie') && segments.every(isBlankSegment)) {
         movedSpace = null
         return
       }

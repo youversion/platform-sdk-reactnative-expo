@@ -6,7 +6,14 @@ import type { ReactTestInstance } from 'react-test-renderer'
 
 import { LocaleProvider } from '../../../i18n/locale-context'
 import { parsePassage, type Block } from '../parse-passage'
-import { highlightEndRoom, Passage, sampleTop, smallCaps, tableColumnWidths, type PassageLook } from '../passage'
+import {
+  highlightEndRoom,
+  Passage,
+  sampleTop,
+  smallCaps,
+  tableColumnWidths,
+  type PassageLook,
+} from '../passage'
 import { resolveBlock } from '../styles'
 
 type RunProps = { style: { fontSize: number; letterSpacing: number }; children: string }
