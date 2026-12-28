@@ -31,7 +31,8 @@ export type ReaderAudioLoad = {
   /** Durable key of an explicit narrator choice. Resolved to the catalog's current route `id`. */
   preferredStableId?: string | null
   signal?: AbortSignal
-  onCatalog?: (catalog: readonly AudioBible[]) => void
+  /** `selected` holds the recordings the host allows from `catalog`, in its order. */
+  onCatalog?: (catalog: readonly AudioBible[], selected: readonly AudioBible[]) => void
 }
 
 type ReaderPassageRequest = Pick<ReaderAudioLoad, 'versionId' | 'bookId' | 'chapter' | 'verseNumbers'>
@@ -75,8 +76,8 @@ export async function loadReaderRecordings(
   if (catalog === null || signal?.aborted) {
     return null
   }
-  request.onCatalog?.(catalog)
   const selected = selectRecordings(passage, catalog, request.selection)
+  request.onCatalog?.(catalog, selected)
   const preferredId = preferredRouteId(
     selected,
     request.preferredId ?? null,

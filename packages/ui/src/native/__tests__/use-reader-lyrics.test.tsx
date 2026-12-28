@@ -1282,6 +1282,26 @@ describe('useReaderLyrics — narrators', () => {
     expect(result.current.lyrics.recording?.id).toBe('3112')
     expect(result.current.lyrics.isPlaying).toBe(true)
   })
+
+  it('uses the saved narrator while the host excludes a session-only pick', async () => {
+    audio.stableIds.set('3112', '')
+    const withoutPick: AudioBibleSelection = (_passage, catalog) =>
+      catalog.filter((entry) => entry.id !== '3112')
+    const { result, rerender } = await mount('JHN.1')
+    await press(() => result.current.lyrics.selectNarrator('untimed'))
+    await press(() => result.current.lyrics.selectNarrator('3112'))
+
+    rerender({ selection: withoutPick })
+    await flush()
+    expect(result.current.lyrics.recording?.id).toBe('untimed')
+    await press(() => result.current.lyrics.nextChapter())
+    expect(result.current.lyrics.recording?.id).toBe('untimed')
+
+    rerender({})
+    await flush()
+    expect(result.current.lyrics.recording?.id).toBe('3112')
+    expect(savedStableId()).toBe('stable-untimed')
+  })
 })
 
 describe('useReaderLyrics — sleep timer', () => {

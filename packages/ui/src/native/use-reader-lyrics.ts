@@ -294,6 +294,7 @@ export function useReaderLyrics({
     const selectionUsed = selectionRef.current
     const request = { versionId, bookId: book, chapter: chapterNumber, verseNumbers }
     let refreshCatalog: readonly AudioBible[] | null = null
+    let eligible: readonly AudioBible[] = []
     void loadReaderRecordings(audio, {
       ...request,
       source: { appKey, apiHost, installationId },
@@ -301,9 +302,10 @@ export function useReaderLyrics({
       preferredId: controller.preferredRecordingId(),
       preferredStableId: readPreferredAudioBibleStableId(),
       signal: abort.signal,
-      onCatalog: (catalog) => {
+      onCatalog: (catalog, selected) => {
         restoreSessionOrSavedPreference(controller, catalog)
         refreshCatalog = catalog
+        eligible = selected
       },
     })
       .then((recordings) => {
@@ -318,8 +320,9 @@ export function useReaderLyrics({
           return
         }
         const playback = sharedPlayback()
+        // Resolve among allowed recordings only, so an excluded session pick falls back to the saved one.
         const storedId = preferredRouteId(
-          catalog,
+          eligible,
           controller.preferredRecordingId(),
           readPreferredAudioBibleStableId(),
         )

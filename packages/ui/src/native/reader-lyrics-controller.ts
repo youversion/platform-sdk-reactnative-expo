@@ -197,7 +197,6 @@ export class ReaderLyricsController {
         ? undefined
         : recordings.find((recording) => recording.id === preferredId)
     if (preferred !== undefined) {
-      this.preferredId = preferred.id
       if (current !== null && current.id === preferred.id) {
         this.patch({ recordings, narratorsPending: false, available: true })
         return false
