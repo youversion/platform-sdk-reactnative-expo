@@ -11,8 +11,18 @@ export type Inline =
       /** Source `qs` span. Sibling Selahs keep separate ids so they stay on separate lines. */
       qsSpan?: number
     }
-  | { kind: 'label'; text: string }
-  | { kind: 'note'; html: string }
+  | {
+      kind: 'label'
+      text: string
+      /** Source `qs` span. Sibling Selahs keep separate ids so they stay on separate lines. */
+      qsSpan?: number
+    }
+  | {
+      kind: 'note'
+      html: string
+      /** Source `qs` span. Sibling Selahs keep separate ids so they stay on separate lines. */
+      qsSpan?: number
+    }
 
 export type Segment = { verse: number | null; inlines: Inline[] }
 
@@ -82,13 +92,19 @@ export function visibleBlocks(blocks: readonly Block[], marks: PassageMarks): re
     }
     return true
   }
-  return blocks.map((block) => ({
-    ...block,
-    segments: block.segments.map((segment) => ({
-      ...segment,
-      inlines: segment.inlines.filter(shows),
-    })),
-  }))
+  return blocks.flatMap((block) => {
+    const segments = block.segments
+      .map((segment) => ({
+        ...segment,
+        inlines: segment.inlines.filter(shows),
+      }))
+      .filter((segment) => segment.inlines.length > 0)
+    // A note-only Selah leaves an empty pause line when notes are hidden.
+    if (segments.length === 0) {
+      return []
+    }
+    return [{ ...block, segments }]
+  })
 }
 
 function walk(doc: Document): Block[] {
@@ -158,12 +174,7 @@ function walk(doc: Document): Block[] {
       if (node.nodeType === 3) {
         const text = (node.textContent ?? '').replace(/[ \t\n\r]+/g, ' ')
         if (text !== '') {
-          push(
-            verseOf(wrapped),
-            qsSpan === null
-              ? { kind: 'text', text, classes: chars }
-              : { kind: 'text', text, classes: chars, qsSpan },
-          )
+          push(verseOf(wrapped), withQsSpan({ kind: 'text', text, classes: chars }, qsSpan))
         }
         return
       }
@@ -189,7 +200,7 @@ function walk(doc: Document): Block[] {
       }
       const noteHtml = child.getAttribute('data-verse-footnote-content')
       if (noteHtml !== null) {
-        push(verseOf(wrapped), { kind: 'note', html: noteHtml })
+        push(verseOf(wrapped), withQsSpan({ kind: 'note', html: noteHtml }, qsSpan))
         return
       }
       const childClasses = classList(child)
@@ -197,7 +208,10 @@ function walk(doc: Document): Block[] {
         return
       }
       if (childClasses.includes('yv-vlbl')) {
-        push(verseOf(wrapped), { kind: 'label', text: (child.textContent ?? '').trim() })
+        push(
+          verseOf(wrapped),
+          withQsSpan({ kind: 'label', text: (child.textContent ?? '').trim() }, qsSpan),
+        )
         return
       }
       let nextVerse = wrapped
@@ -324,9 +338,24 @@ function isSelahText(inline: Inline): boolean {
   return inline.kind === 'text' && inline.classes.includes('qs')
 }
 
+/** A pause starts on Selah text, or on a note that sits alone inside a `qs` span. */
+function isSelahRun(inline: Inline): boolean {
+  return isSelahText(inline) || inline.qsSpan !== undefined
+}
+
+function withQsSpan(inline: Inline, qsSpan: number | null): Inline {
+  if (qsSpan === null) {
+    return inline
+  }
+  return { ...inline, qsSpan }
+}
+
 /** Same source `qs` span. Hand-built inlines without an id still combine, as before. */
 function sameSelahSpan(inline: Inline, span: number | undefined): boolean {
-  return isSelahText(inline) && inline.kind === 'text' && inline.qsSpan === span
+  if (span !== undefined) {
+    return inline.qsSpan === span
+  }
+  return isSelahText(inline) && inline.qsSpan === undefined
 }
 
 function isBlankLineClass(classes: readonly string[]): boolean {
@@ -476,7 +505,7 @@ function skipBlanks(placed: readonly PlacedInline[], start: number): number {
 
 function selahRunEnd(placed: readonly PlacedInline[], start: number): number {
   const startInline = placed[start]?.inline
-  const span = startInline?.kind === 'text' ? startInline.qsSpan : undefined
+  const span = startInline?.qsSpan
   let end = start
   while (end < placed.length) {
     const item = placed[end]
@@ -489,7 +518,8 @@ function selahRunEnd(placed: readonly PlacedInline[], start: number): number {
   let cursor = skipBlanks(placed, end)
   let runEnd = end
   const marker = placed[cursor]
-  if (marker !== undefined && marker.inline.kind === 'note') {
+  // A note inside the next sibling `qs` belongs to that pause, not this one.
+  if (marker !== undefined && marker.inline.kind === 'note' && marker.inline.qsSpan === undefined) {
     runEnd = cursor + 1
     cursor = skipBlanks(placed, runEnd)
   }
@@ -512,14 +542,14 @@ function splitSelahPauses(block: Block): Block[] {
     return [block]
   }
   const placed = placedInlines(block)
-  if (!placed.some((item) => isSelahText(item.inline))) {
+  if (!placed.some((item) => isSelahRun(item.inline))) {
     return [block]
   }
   const blocks: Block[] = []
   let cursor = 0
   while (cursor < placed.length) {
     const current = placed[cursor]
-    if (current !== undefined && isSelahText(current.inline)) {
+    if (current !== undefined && isSelahRun(current.inline)) {
       const end = selahRunEnd(placed, cursor)
       const pauseClasses = block.classes.includes('qs') ? block.classes : [...block.classes, 'qs']
       const pauseItems = placed.slice(cursor, end).map((item) => {
@@ -584,7 +614,7 @@ function splitSelahPauses(block: Block): Block[] {
         let proseEnd = nextCursor
         while (proseEnd < placed.length) {
           const next = placed[proseEnd]
-          if (next !== undefined && isSelahText(next.inline)) {
+          if (next !== undefined && isSelahRun(next.inline)) {
             break
           }
           proseEnd += 1
@@ -605,7 +635,7 @@ function splitSelahPauses(block: Block): Block[] {
     let end = cursor + 1
     while (end < placed.length) {
       const next = placed[end]
-      if (next !== undefined && isSelahText(next.inline)) {
+      if (next !== undefined && isSelahRun(next.inline)) {
         break
       }
       end += 1

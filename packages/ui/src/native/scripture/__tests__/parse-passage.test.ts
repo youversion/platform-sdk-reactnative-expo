@@ -556,6 +556,11 @@ describe('parsePassage', () => {
     expect(pause.classes).toEqual(['q1', 'qs'])
     expect(resolveBlock(pause.classes, 16).align).toBe('end')
     expect(pause.verses).toEqual([3])
+    for (const inline of pause.segments.flatMap((segment) => segment.inlines)) {
+      if (inline.kind === 'text') {
+        expect(resolveChars(inline.classes).italic).toBe(true)
+      }
+    }
   })
 
   it('keeps adjacent sibling qs spans on separate lines', () => {
@@ -727,6 +732,38 @@ describe('parsePassage', () => {
         ['Second direction', 'end', [2]],
         ['Following verse two.', 'left', [2]],
       ])
+    },
+  )
+
+  it.each([true, false])(
+    'keeps a note-only qs off the following prose with notes %s',
+    (notes) => {
+      const html =
+        '<div><div class="q1"><span class="yv-v" v="1"></span>' +
+        '<span class="qs"><span class="yv-n f"><span class="ft">Only note</span></span></span>' +
+        'Following prose</div></div>'
+      const { blocks } = parsePassage(html)
+      const shown = visibleBlocks(blocks, { verseNumbers: true, notes })
+      const prose = shown.at(-1)
+      if (prose === undefined) {
+        throw new Error('expected the following prose')
+      }
+      expect(lineTexts(prose).join('')).toBe('Following prose')
+      expect(resolveBlock(prose.classes, 16).align).toBe('left')
+      expect(lineKinds(prose)).toEqual(['text'])
+      if (notes) {
+        expect(shown).toHaveLength(2)
+        const direction = shown[0]
+        if (direction === undefined) {
+          throw new Error('expected the note-only pause')
+        }
+        expect(resolveBlock(direction.classes, 16).align).toBe('end')
+        expect(lineKinds(direction)).toEqual(['note'])
+        expect(direction.classes).toContain('qs')
+      } else {
+        expect(shown).toHaveLength(1)
+        expect(shown.flatMap(lineKinds)).toEqual(['text'])
+      }
     },
   )
 
