@@ -44,6 +44,9 @@ import {
   usePassage,
   useVersionCopyright,
 } from './scripture/use-passage'
+import { ReadAlongBar } from './read-along-bar'
+import { probeVersesForReadAlong, readAlongVerseFrame, type ReadAlongBox } from './read-along'
+import { useReadAlongScroll } from './use-read-along-scroll'
 
 type BibleReaderNativeProps = BibleReaderBodyProps &
   InternalVersionFilterProps &
@@ -118,6 +121,7 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
     hasNote,
     onNoteIndicatorPress,
     onChapterVerses,
+    readAlong = null,
   } = props
   const tokens = useTokens()
   const { t } = useSdkTranslation()
@@ -375,6 +379,9 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
   const scrollRef = useRef<ScrollView>(null)
   const viewportHeight = useRef(0)
   const passageTop = useRef(0)
+  const scrollY = useRef(0)
+  const [layoutEpoch, setLayoutEpoch] = useState(0)
+  const readAlongOn = readAlong !== null
   // Tagged with the passage they measured, so a focus never lands on the last chapter's positions.
   const blockLayouts = useRef<BlockLayouts>({ key: null, byIndex: new Map() })
   const verseLines = useRef<VerseLineStore>({ token: '', byIndex: new Map() })
@@ -388,8 +395,11 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
         blockLayouts.current = { key: layoutKey, byIndex: new Map() }
       }
       blockLayouts.current.byIndex.set(index, { y, height })
+      if (readAlongOn) {
+        setLayoutEpoch((epoch) => epoch + 1)
+      }
     },
-    [layoutKey],
+    [layoutKey, readAlongOn],
   )
   const onVerseLines = useCallback(
     (index: number, boxes: ReadonlyMap<number, LineBox> | null): void => {
@@ -401,8 +411,11 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
         verseLines.current = { token, byIndex: new Map() }
       }
       verseLines.current.byIndex.set(index, boxes)
+      if (readAlongOn) {
+        setLayoutEpoch((epoch) => epoch + 1)
+      }
     },
-    [],
+    [readAlongOn],
   )
   const onBlockRef = useCallback((index: number, node: RNTextInstance | null): void => {
     if (node === null) {
@@ -431,6 +444,13 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
     focusTarget.chapter === chapter
   ) {
     probeVerses = focusTarget.verses
+  }
+  if (readAlongOn && passage !== null && isCurrent) {
+    const chapterVerses: number[] = []
+    for (const verse of passage.parsed.verses.keys()) {
+      chapterVerses.push(verse)
+    }
+    probeVerses = probeVersesForReadAlong(probeVerses, chapterVerses)
   }
   useEffect(() => {
     if (renderedKey === null) {
@@ -561,6 +581,43 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
   }, [currentKey])
   const clearDim = useCallback((): void => setFocusDim(null), [])
 
+  const readAlongLocal = useMemo((): ReadAlongBox | null => {
+    if (
+      readAlong === null ||
+      passage === null ||
+      !isCurrent ||
+      blockLayouts.current.key !== passage.key
+    ) {
+      return null
+    }
+    const blocks = passage.parsed.blocks.flatMap((block, index) => {
+      const layout = blockLayouts.current.byIndex.get(index)
+      if (layout === undefined) {
+        return []
+      }
+      return [{ index, verses: block.verses, y: layout.y, height: layout.height }]
+    })
+    const lines =
+      verseLines.current.token === lineTokenRef.current
+        ? verseLines.current.byIndex
+        : new Map<number, ReadonlyMap<number, LineBox>>()
+    return readAlongVerseFrame(readAlong.verses, blocks, lines)
+  }, [isCurrent, layoutEpoch, passage, readAlong])
+  const readAlongFrame = useMemo((): ReadAlongBox | null => {
+    if (readAlongLocal === null) {
+      return null
+    }
+    return { y: passageTop.current + readAlongLocal.y, height: readAlongLocal.height }
+  }, [layoutEpoch, readAlongLocal])
+  const readAlongScroll = useReadAlongScroll({
+    readAlong,
+    frame: readAlongFrame,
+    scrollRef,
+    scrollY,
+    viewportHeight,
+    topPadding: TOP_PADDING,
+  })
+
   // ---- Loading spinner, delayed so cache hits do not flash ----
   const [showSpinner, setShowSpinner] = useState(false)
   useEffect(() => {
@@ -587,9 +644,26 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
         ref={scrollRef}
         onLayout={(event) => {
           viewportHeight.current = event.nativeEvent.layout.height
+          if (readAlongOn) {
+            setLayoutEpoch((epoch) => epoch + 1)
+          }
         }}
+        onScroll={(event) => {
+          readAlongScroll.onScroll(event.nativeEvent.contentOffset.y)
+        }}
+        scrollEventThrottle={16}
         onTouchStart={focusDim === null ? undefined : clearDim}
-        onScrollBeginDrag={focusDim === null ? undefined : clearDim}
+        onScrollBeginDrag={() => {
+          readAlongScroll.onScrollBeginDrag()
+          if (focusDim !== null) {
+            clearDim()
+          }
+        }}
+        onScrollEndDrag={(event) => {
+          readAlongScroll.onScrollEndDrag(event.nativeEvent.velocity?.y ?? 0)
+        }}
+        onMomentumScrollBegin={readAlongScroll.onMomentumScrollBegin}
+        onMomentumScrollEnd={readAlongScroll.onMomentumScrollEnd}
         contentContainerStyle={{ paddingBottom: bottomScrollPadding }}
       >
         <View
@@ -632,9 +706,12 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
             <View
               onLayout={(event: LayoutChangeEvent) => {
                 passageTop.current = event.nativeEvent.layout.y
+                if (readAlongOn) {
+                  setLayoutEpoch((epoch) => epoch + 1)
+                }
               }}
               pointerEvents={isCurrent ? 'auto' : 'none'}
-              style={{ opacity: isCurrent ? 1 : 0.4 }}
+              style={{ opacity: isCurrent ? 1 : 0.4, overflow: 'visible' }}
             >
               <Passage
                 key={passage.key}
@@ -652,6 +729,9 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
                 probeVerses={probeVerses}
                 onVerseLines={onVerseLines}
               />
+              {readAlongLocal !== null ? (
+                <ReadAlongBar frame={readAlongLocal} rtl={look.rtl} color={ink} />
+              ) : null}
             </View>
           )}
 

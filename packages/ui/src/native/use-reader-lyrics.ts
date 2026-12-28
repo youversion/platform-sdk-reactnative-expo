@@ -55,6 +55,7 @@ export type ReaderLyricsApi = {
   narratorsPending: boolean
   canPreviousChapter: boolean
   canNextChapter: boolean
+  seekCount: number
   /** Feeds `useReaderLyricsLive`; only the view that shows playback should subscribe. */
   live: ReaderLyricsLiveSource
   openLyrics: () => void
@@ -417,6 +418,7 @@ export function useReaderLyrics({
     narratorsPending: snapshot.narratorsPending,
     canPreviousChapter: previousChapter !== null,
     canNextChapter: nextChapter !== null,
+    seekCount: snapshot.seekCount,
     live: liveSource,
     openLyrics(): void {
       const play = controller.open()

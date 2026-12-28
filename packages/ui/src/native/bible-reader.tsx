@@ -43,6 +43,7 @@ import type { AudioBibleSelection } from './bible-audio-types'
 import type { ChapterTextFailure, ChapterVerseText } from './bible-reader-body-props'
 import { ReaderLyricsLiveView } from './reader-lyrics-view'
 import { useReaderLyrics } from './use-reader-lyrics'
+import { useReaderReadAlong } from './use-reader-read-along'
 import { DEFAULT_BIBLE_VERSION_ID } from '../lib/constants'
 import {
   computeReaderBottomScrollPadding,
@@ -201,6 +202,8 @@ export type BibleReaderProps = Omit<
   | 'onNoteIndicatorPress'
   // The reader feeds Lyrics its own chapter text.
   | 'onChapterVerses'
+  // Read Along is driven by drawer-mode playback, not by the host.
+  | 'readAlong'
   // `onVerseSelect` and `clearSelectionSignal` are deliberately kept. They are
   // the consumer's only handle on a selection. The reader taps both on the way
   // past: it mirrors the payload to raise the native verse action sheet, and it
@@ -575,6 +578,9 @@ export function BibleReader({
     previousChapter,
     onChapterChange: applyReaderLocation,
   })
+  // TODO(YPE-7190): pass the open drawer's covered height and open state from
+  // the reader's audio drawer. Until that branch lands, Read Along stays off.
+  const readAlong = useReaderReadAlong(lyrics, null)
 
   const highlightPermissionFlow = useHighlightPermissionFlow({
     versionId: appliedVersionId,
@@ -1331,6 +1337,7 @@ export function BibleReader({
               hasNote={hasNote}
               onNoteIndicatorPress={handleNoteIndicatorPress}
               onChapterVerses={onChapterVerses}
+              readAlong={readAlong}
             />
           </View>
           {lyrics.showsLyrics && (

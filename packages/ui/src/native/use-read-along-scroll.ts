@@ -1,0 +1,133 @@
+import { useLayoutEffect, useRef, type RefObject } from 'react'
+import type { ScrollView } from 'react-native'
+import { useReducedMotion } from 'react-native-reanimated'
+
+import {
+  ReadAlongFollow,
+  readAlongBarIsVisible,
+  readAlongScrollTarget,
+  type ReadAlongBox,
+  type ReaderReadAlong,
+} from './read-along'
+
+type UseReadAlongScrollOptions = {
+  readAlong: ReaderReadAlong | null
+  /** Verse box in scroll-content coordinates. */
+  frame: ReadAlongBox | null
+  scrollRef: RefObject<ScrollView | null>
+  scrollY: RefObject<number>
+  viewportHeight: RefObject<number>
+  topPadding: number
+}
+
+export type ReadAlongScrollHandlers = {
+  onScroll: (offsetY: number) => void
+  onScrollBeginDrag: () => void
+  onScrollEndDrag: (velocityY: number) => void
+  onMomentumScrollBegin: () => void
+  onMomentumScrollEnd: () => void
+}
+
+/** Auto-scrolls the narrated verse when it would sit under the drawer or off screen. */
+export function useReadAlongScroll({
+  readAlong,
+  frame,
+  scrollRef,
+  scrollY,
+  viewportHeight,
+  topPadding,
+}: UseReadAlongScrollOptions): ReadAlongScrollHandlers {
+  const reduceMotion = useReducedMotion()
+  const follow = useRef(new ReadAlongFollow()).current
+  const cueRef = useRef<string | null>(null)
+  const frameRef = useRef(frame)
+  frameRef.current = frame
+  const readAlongRef = useRef(readAlong)
+  readAlongRef.current = readAlong
+
+  const versesKey = readAlong === null ? null : readAlong.verses.join(',')
+  const seekCount = readAlong?.seekCount ?? 0
+  const drawerOpen = readAlong?.drawerOpen ?? false
+  const coveredHeight = readAlong?.drawerCoveredHeight ?? 0
+  const frameY = frame?.y ?? null
+  const frameHeight = frame?.height ?? null
+
+  const viewport = () => ({
+    scrollY: scrollY.current,
+    height: viewportHeight.current,
+    topPadding,
+    coveredHeight: readAlongRef.current?.drawerCoveredHeight ?? 0,
+  })
+
+  const visibleNow = (): boolean => {
+    const bar = frameRef.current
+    if (bar === null) {
+      return false
+    }
+    return readAlongBarIsVisible(bar, viewport())
+  }
+
+  useLayoutEffect(() => {
+    const current = readAlongRef.current
+    const bar = frameRef.current
+    if (current === null) {
+      follow.reset()
+      cueRef.current = null
+      return
+    }
+    if (bar === null) {
+      return
+    }
+    const cue = `${current.verses.join(',')}|${current.drawerOpen ? '1' : '0'}|${current.drawerCoveredHeight}|${bar.y}|${bar.height}`
+    const cueChanged = cueRef.current !== cue
+    cueRef.current = cue
+    const target = readAlongScrollTarget(
+      follow,
+      bar,
+      viewport(),
+      cueChanged,
+      current.seekCount,
+      Date.now(),
+    )
+    if (target === null) {
+      return
+    }
+    scrollY.current = target
+    scrollRef.current?.scrollTo({ y: target, animated: !reduceMotion })
+  }, [
+    coveredHeight,
+    drawerOpen,
+    follow,
+    frameHeight,
+    frameY,
+    reduceMotion,
+    scrollRef,
+    scrollY,
+    seekCount,
+    topPadding,
+    versesKey,
+    viewportHeight,
+  ])
+
+  return {
+    onScroll: (offsetY: number) => {
+      scrollY.current = offsetY
+      follow.trackDeceleration(Date.now())
+    },
+    onScrollBeginDrag: () => {
+      follow.beginDrag()
+    },
+    onScrollEndDrag: (velocityY: number) => {
+      follow.endDrag(Date.now())
+      if (Math.abs(velocityY) < 0.05) {
+        follow.settled(visibleNow())
+      }
+    },
+    onMomentumScrollBegin: () => {
+      follow.beginDrag()
+    },
+    onMomentumScrollEnd: () => {
+      follow.settled(visibleNow())
+    },
+  }
+}

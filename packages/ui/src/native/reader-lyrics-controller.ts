@@ -19,6 +19,8 @@ export type ReaderLyricsSnapshot = {
   available: boolean
   /** Where playback resumes while the player holds no position. Published so a paused step redraws. */
   idlePosition: number | null
+  /** Bumps on every seek, skip, and narrator jump so Read Along can resume following. */
+  seekCount: number
 }
 
 type ChapterIntent = {
@@ -43,6 +45,7 @@ const EMPTY: ReaderLyricsSnapshot = {
   sleepUntil: null,
   available: false,
   idlePosition: null,
+  seekCount: 0,
 }
 
 /** Reader Lyrics presentation. Playback stays in the shared audio player. */
@@ -109,6 +112,7 @@ export class ReaderLyricsController {
       changingChapter: false,
       sleepMinutes: null,
       sleepUntil: null,
+      seekCount: 0,
     })
   }
 
@@ -243,7 +247,7 @@ export class ReaderLyricsController {
       return null
     }
     const target = Math.min(Math.max(seconds, clip.startSeconds), clip.endSeconds)
-    this.patch({ idlePosition: target })
+    this.patch({ idlePosition: target, seekCount: this.snapshot.seekCount + 1 })
     return target
   }
 
@@ -338,6 +342,7 @@ export class ReaderLyricsController {
       available: false,
       sleepMinutes: null,
       sleepUntil: null,
+      seekCount: 0,
     })
   }
 
