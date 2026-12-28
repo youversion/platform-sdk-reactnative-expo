@@ -33,8 +33,7 @@ function rawColorDiagnostics(report, fileSuffix) {
   return diagnostics.filter((diagnostic) => {
     const code = diagnostic.code ?? ''
     const isRawColor =
-      code === 'design-tokens(no-raw-color)' ||
-      code === 'eslint(design-tokens/no-raw-color)'
+      code === 'design-tokens(no-raw-color)' || code === 'eslint(design-tokens/no-raw-color)'
     return isRawColor && diagnostic.filename?.endsWith(fileSuffix)
   })
 }
@@ -107,7 +106,7 @@ test('no-raw-color oxlint ignores __tests__ and *.test.tsx under ui scope', () =
 test('no-raw-color oxlint does not apply outside packages/ui/src', () => {
   const report = runOxlint([
     '--config',
-    'oxlint.config.ts',
+    'oxlint.config.mts',
     'packages/ui/outside-ui-src-scope.fixture.tsx',
   ])
   assert.ok(
@@ -139,7 +138,7 @@ test('no-raw-color oxlint production excludeFiles suppress theme, logos, and tes
     )
   }
 
-  const report = runOxlint(['--config', 'oxlint.config.ts', ...PRODUCTION_EXCLUDED_HEX_FILES])
+  const report = runOxlint(['--config', 'oxlint.config.mts', ...PRODUCTION_EXCLUDED_HEX_FILES])
   assert.ok(
     report.number_of_files >= PRODUCTION_EXCLUDED_HEX_FILES.length,
     'oxlint must inspect the production allow-listed files; an ignored path hides an excludeFiles regression',

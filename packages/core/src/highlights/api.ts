@@ -10,6 +10,7 @@ import {
 
 import { createApiClient } from '../api-client'
 import { toMessage } from '../error-message'
+import { toError } from '../to-error'
 import { err, ok, type Result } from '../result'
 import { ensureCryptoRandomUUID } from './ensure-crypto-uuid'
 
@@ -74,7 +75,7 @@ async function catchAsResult<Value>(
   try {
     return ok(await run())
   } catch (caught) {
-    return err(toHighlightsApiError(caught instanceof Error ? caught : new Error(String(caught))))
+    return err(toHighlightsApiError(toError(caught)))
   }
 }
 

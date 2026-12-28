@@ -8,6 +8,7 @@ import { useTokens } from '../../hooks'
 import { useBibleVersionAbbreviation } from '../../hooks/use-bible-version-abbreviation'
 import { useSdkTranslation } from '../../i18n/use-sdk-translation'
 import { INTER_FONT } from '../../lib/reader-fonts'
+import { logSdkError } from '../../lib/sdk-log'
 import type { InternalVersionFilterProps } from '../../lib/version-filter-props'
 import { isVersionIdDecidablyUnusable, versionGate } from '../../lib/version-usability'
 import { READER_LINE_SPACING } from '../../stores/types/reader-line-spacing'
@@ -101,7 +102,9 @@ export function PassageEmbed({
       if (onFootnotePress === undefined) {
         return
       }
-      Promise.resolve(onFootnotePress(footnoteFor(load.passage, verse, html))).catch(console.error)
+      Promise.resolve(onFootnotePress(footnoteFor(load.passage, verse, html))).catch((cause) =>
+        logSdkError('Footnote handler failed', cause),
+      )
     },
     [load.passage, onFootnotePress],
   )

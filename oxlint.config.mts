@@ -1,5 +1,5 @@
 import { defineConfig } from 'oxlint'
-import { NATIVE_I18N_JSX_ATTRIBUTES } from './scripts/native-i18n-attributes.ts'
+import { NATIVE_I18N_JSX_ATTRIBUTES } from './scripts/native-i18n-attributes.mts'
 
 const antiSlopRules = {
   'anti-slop/no-chained-type-assertions': 'error',
@@ -55,6 +55,7 @@ export default defineConfig({
     '**/*.config.cjs',
     '**/*.config.mjs',
     '**/*.config.ts',
+    '**/*.config.mts',
   ],
   jsPlugins: [
     { name: 'anti-slop', specifier: './tools/oxlint/anti-slop/index.ts' },

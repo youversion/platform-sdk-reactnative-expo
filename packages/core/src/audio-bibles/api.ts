@@ -11,6 +11,7 @@ import {
 
 import { createApiClient } from '../api-client'
 import { toMessage } from '../error-message'
+import { toError } from '../to-error'
 import { err, ok } from '../result'
 import { isZodError } from '../zod-error'
 import type { AudioBiblesApiError, AudioBiblesApiResult, YouVersionAudioBiblePage } from './types'
@@ -89,9 +90,7 @@ async function catchAsResult<Value>(
   try {
     return ok(await run())
   } catch (caught) {
-    return err(
-      toAudioBiblesApiError(caught instanceof Error ? caught : new Error(String(caught))),
-    )
+    return err(toAudioBiblesApiError(toError(caught)))
   }
 }
 

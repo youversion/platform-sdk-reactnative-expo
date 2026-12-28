@@ -4,6 +4,9 @@ export const READER_SETTINGS_PERSIST_KEY = 'yv-reader:settings'
 /** Zustand `persist` name / MMKV key for persisted Reader Location blob. */
 export const READER_LOCATION_PERSIST_KEY = 'yv-reader:location'
 
+/** MMKV key for the Reader's explicitly chosen Audio Bible `stable_id`. */
+export const READER_AUDIO_BIBLE_STABLE_ID_PERSIST_KEY = 'yv-reader:audio-bible-stable-id'
+
 /** Zustand `persist` name / MMKV key for persisted Bible Card version blob. */
 export const BIBLE_CARD_VERSION_PERSIST_KEY = 'yv-bible-card:version'
 
