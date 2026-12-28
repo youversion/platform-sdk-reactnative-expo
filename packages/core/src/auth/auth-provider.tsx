@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { AppState, type AppStateStatus } from 'react-native'
 import { z } from 'zod'
 import { toMessage } from '../error-message'
+import { toError } from '../to-error'
 import { clearHighlightQueue, clearHighlightsCache } from '../highlights'
 import { getOrSetInstallationId } from '../installation-id'
 import { mmkvStorage } from '../storage/mmkv-storage'
@@ -281,7 +282,7 @@ export function AuthProvider({ config, appKey, apiHost, children }: AuthProvider
           }
           // After `clearAuthState`, which nulls `error`. One write for both
           // branches so a revoke and a failed mint report the same way.
-          setError(e instanceof Error ? e : new Error(String(e)))
+          setError(toError(e))
           return revoked ? 'signed-out' : 'failed'
         }
       })()
@@ -330,7 +331,7 @@ export function AuthProvider({ config, appKey, apiHost, children }: AuthProvider
         }
       } catch (e) {
         if (!cancelled) {
-          setError(e instanceof Error ? e : new Error(String(e)))
+          setError(toError(e))
         }
       } finally {
         if (!cancelled) {
@@ -415,7 +416,7 @@ export function AuthProvider({ config, appKey, apiHost, children }: AuthProvider
         setGrantedScopes(nextScopes)
       }
     } catch (e) {
-      const err = e instanceof Error ? e : new Error(String(e))
+      const err = toError(e)
       setError(err)
       throw err
     }
@@ -589,7 +590,7 @@ export function AuthProvider({ config, appKey, apiHost, children }: AuthProvider
           return {
             status: 'failure',
             reason: 'transient',
-            message: toMessage(caught instanceof Error ? caught : new Error(String(caught))),
+            message: toMessage(toError(caught)),
           }
         }
 

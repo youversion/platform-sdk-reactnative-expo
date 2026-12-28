@@ -29,6 +29,8 @@ import {
   type FontFace,
 } from './fonts'
 import { fontFamily } from './scales'
+import { logSdkError } from '../lib/sdk-log'
+import { toError } from '../lib/to-error'
 
 export const bundledSans = {
   Inter: Inter_400Regular,
@@ -69,7 +71,7 @@ async function loadSerifFallbackBestEffort(scope: FontLoadScope): Promise<void> 
   try {
     await Font.loadAsync(bundledSerif)
   } catch (cause) {
-    console.error('[YouVersion SDK] serif fallback failed to load:', cause)
+    logSdkError('serif fallback failed to load:', cause)
   }
 }
 
@@ -115,8 +117,8 @@ async function loadUntitledSerif(
     if (!scope.isActive()) {
       return
     }
-    const nextError = cause instanceof Error ? cause : new Error(String(cause))
-    console.error('[YouVersion SDK] brand fonts failed to load:', nextError)
+    const nextError = toError(cause)
+    logSdkError('brand fonts failed to load:', nextError)
     await loadSerifFallbackBestEffort(scope)
   }
 }
@@ -212,7 +214,7 @@ export function useBrandFonts(appKey: string, apiHost?: string): BrandFontReadin
         }
       },
       (cause: unknown) => {
-        console.error('[YouVersion SDK] sans faces failed to load:', cause)
+        logSdkError('sans faces failed to load:', cause)
         if (!cancelled) {
           setSansReady(true)
         }
