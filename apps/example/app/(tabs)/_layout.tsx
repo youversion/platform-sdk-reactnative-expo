@@ -1,8 +1,6 @@
+import { useTokens } from '@youversion/platform-react-native-expo-ui'
 import { Platform } from 'react-native'
 import { NativeTabs } from 'expo-router/unstable-native-tabs'
-
-// Matches SampleApp.swift tab bar selected color in platform-sdk-swift.
-const TAB_TINT = '#F23B22'
 
 // iOS 26+ renders the tab bar with Liquid Glass automatically when no explicit
 // appearance is set. On iOS < 26 that same "no appearance" state leaves the tab
@@ -20,8 +18,10 @@ const legacyTabBarProps = needsLegacyTabBarBackground
   : {}
 
 export default function Layout() {
+  const { foreground } = useTokens()
+
   return (
-    <NativeTabs tintColor={TAB_TINT} {...legacyTabBarProps}>
+    <NativeTabs tintColor={foreground} {...legacyTabBarProps}>
       <NativeTabs.Trigger name="index">
         <NativeTabs.Trigger.Label>Bible</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon

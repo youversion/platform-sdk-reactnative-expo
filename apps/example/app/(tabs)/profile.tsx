@@ -1,11 +1,7 @@
 import { useYVAuthOptional } from '@youversion/platform-react-native-expo-core'
-import {
-  useSignOutGuard,
-  useTokens,
-  YouVersionAuthButton,
-} from '@youversion/platform-react-native-expo-ui'
+import { useSignOutGuard, useTokens } from '@youversion/platform-react-native-expo-ui'
 import { useState } from 'react'
-import { Image, Pressable, ScrollView, StyleSheet, Text, useColorScheme, View } from 'react-native'
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { grantedPermissionLabels } from '../../src/lib/profile-permissions'
@@ -32,8 +28,7 @@ export default function ProfileScreen() {
 function ProfileContent() {
   const auth = useYVAuthOptional()
   const signOut = useSignOutGuard(auth)
-  const colorScheme = useColorScheme() === 'dark' ? 'dark' : 'light'
-  const { foreground, mutedForeground, border } = useTokens()
+  const { background, foreground, mutedForeground, border } = useTokens()
 
   if (auth === null || auth.isLoading) {
     return (
@@ -46,6 +41,14 @@ function ProfileContent() {
   }
 
   if (!auth.isAuthenticated) {
+    const signIn = async () => {
+      try {
+        await auth.signIn()
+      } catch (error) {
+        console.error('Sign in failed', error)
+      }
+    }
+
     return (
       <View style={styles.centered}>
         <Avatar size={96} />
@@ -57,7 +60,20 @@ function ProfileContent() {
             Sign in with your YouVersion account to see your profile here.
           </Text>
         </View>
-        <YouVersionAuthButton mode="signIn" background={colorScheme} />
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            void signIn()
+          }}
+          style={({ pressed }) => [
+            styles.button,
+            styles.signIn,
+            { backgroundColor: foreground },
+            pressed && styles.pressed,
+          ]}
+        >
+          <Text style={[styles.label, { color: background }]}>Sign in with YouVersion</Text>
+        </Pressable>
       </View>
     )
   }
@@ -79,7 +95,10 @@ function ProfileContent() {
         </View>
       </View>
       <View style={styles.permissions}>
-        <Text accessibilityRole="header" style={[styles.label, { color: foreground }]}>
+        <Text
+          accessibilityRole="header"
+          style={[styles.label, styles.sectionLabel, { color: foreground }]}
+        >
           Granted permissions
         </Text>
         {permissions.length === 0 && (
@@ -99,6 +118,7 @@ function ProfileContent() {
           void signOut?.()
         }}
         style={({ pressed }) => [
+          styles.button,
           styles.signOut,
           { borderColor: border },
           pressed && styles.pressed,
@@ -139,8 +159,8 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 34,
     fontWeight: '700',
-    paddingHorizontal: 20,
-    paddingTop: 16,
+    paddingHorizontal: 16,
+    paddingTop: 48,
   },
   content: {
     flexGrow: 1,
@@ -151,6 +171,7 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     justifyContent: 'center',
     gap: 16,
+    paddingBottom: 48,
   },
   intro: { alignItems: 'center', gap: 6 },
   heading: { fontSize: 25, fontWeight: '700', textAlign: 'center' },
@@ -173,15 +194,17 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   person: { width: 44, height: 44 },
-  permissions: { paddingHorizontal: 8, gap: 12 },
+  permissions: { paddingHorizontal: 8, paddingTop: 6, gap: 12 },
   label: { fontSize: 16, fontWeight: '700', lineHeight: 20 },
+  sectionLabel: { marginBottom: 8 },
   permission: { fontSize: 16, lineHeight: 20 },
-  signOut: {
+  button: {
     minHeight: 48,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
     borderRadius: 24,
   },
+  signIn: { marginTop: 8 },
+  signOut: { borderWidth: 1 },
   pressed: { opacity: 0.7 },
 })
