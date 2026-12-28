@@ -79,18 +79,20 @@ export type NoteSheetView = 'create' | 'edit' | 'savedNotes'
 
 const NO_SAVED: readonly SavedNoteItem[] = []
 
-type BibleNoteComposerProps = {
+// Only the edit view can go back or gate Save, so it must supply both.
+export type NoteSheetMode =
+  | { view: 'edit'; canSave: boolean; onBack: () => void }
+  | { view: Exclude<NoteSheetView, 'edit'>; canSave?: never; onBack?: never }
+
+type BibleNoteComposerProps = NoteSheetMode & {
   isOpen: boolean
-  view: NoteSheetView
   draft: Pick<NoteDraft, 'title' | 'text' | 'visibility' | 'color'>
   saving: boolean
-  canSave?: boolean
   theme: Theme
   onChangeText: (text: string) => void
   onToggleVisibility: () => void
   onSelectColor: (color: string | null) => void
   onDismiss: () => void
-  onBack?: () => void
   onSave: () => void
   openKey: number
   savedNotes?: readonly SavedNoteItem[]
@@ -109,7 +111,7 @@ export function BibleNoteComposer({
   view,
   draft,
   saving,
-  canSave = true,
+  canSave,
   theme,
   onChangeText,
   onToggleVisibility,
@@ -146,7 +148,7 @@ export function BibleNoteComposer({
     wasEditing.current = view === 'edit'
   }, [view])
   useEffect(() => {
-    if (!isOpen || view !== 'edit' || onBack === undefined) {
+    if (!isOpen || view !== 'edit') {
       return
     }
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -270,7 +272,7 @@ export function BibleNoteComposer({
                       testID="bible-note-cancel"
                       variant="ghost"
                       size="lg"
-                      disabled={saving || onBack === undefined}
+                      disabled={saving}
                       onPress={onBack}
                     >
                       <Button.Text style={[styles.cancel, sansFace(tokens.fontFamily.sans, 700)]}>

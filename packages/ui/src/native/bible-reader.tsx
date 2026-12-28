@@ -55,7 +55,7 @@ import {
 import { buildVerseActionSwatches, type VerseActionSwatch } from '../lib/verse-action-swatches'
 import { DEFAULT_VERSE_ACTIONS, mergeVerseRanges, resolveVerseActions } from '../lib/verse-actions'
 import type { NoteDraft } from '../lib/note-draft'
-import { BibleNoteComposer, type NoteSheetView, type SavedNoteItem } from './bible-note-composer'
+import { BibleNoteComposer, type NoteSheetMode, type SavedNoteItem } from './bible-note-composer'
 import { useNoteDraft } from './hooks/use-note-draft'
 import { useNoteEditor } from './hooks/use-note-editor'
 import { useChapterNotes } from './hooks/use-chapter-notes'
@@ -798,12 +798,6 @@ export function BibleReader({
   })
   const composerOpen =
     notes.draft !== null && (notes.composing || savedVerse !== null || notes.signInPromptOpen)
-  // Changes when this composer opens, closes, or follows another verse.
-  const noteSheetTarget = composerOpen ? `open:${savedVerse ?? 'draft'}` : 'closed'
-  const noteSheetGeneration = useRef(0)
-  useLayoutEffect(() => {
-    noteSheetGeneration.current += 1
-  }, [noteSheetTarget])
   const editing = composerOpen ? editor.session : null
   // An edit never outlives the composer it was opened in.
   const cancelEdit = editor.cancel
@@ -1114,12 +1108,20 @@ export function BibleReader({
   }, [notes])
   dismissComposerRef.current = dismissComposer
 
-  const sheetView: NoteSheetView =
+  const handleBackFromEdit = () => {
+    if (!editor.requestDismiss('back')) {
+      setFocusNoteId(null)
+    }
+  }
+
+  const sheetMode: NoteSheetMode =
     editing !== null
-      ? 'edit'
-      : savedVerse !== null && (notes.draft?.text.length ?? 0) === 0
-        ? 'savedNotes'
-        : 'create'
+      ? { view: 'edit', canSave: editor.canSave, onBack: handleBackFromEdit }
+      : {
+          view:
+            savedVerse !== null && (notes.draft?.text.length ?? 0) === 0 ? 'savedNotes' : 'create',
+        }
+  const sheetView = sheetMode.view
 
   const savedNotesReference = useMemo(() => {
     if (savedVerse === null) {
@@ -1166,12 +1168,6 @@ export function BibleReader({
     if (editor.deletingId === null) {
       setFocusNoteId(item.note.id)
       editor.start(item.note, item.passage)
-    }
-  }
-
-  const handleBackFromEdit = () => {
-    if (!editor.requestDismiss('back')) {
-      setFocusNoteId(null)
     }
   }
 
@@ -1415,14 +1411,13 @@ export function BibleReader({
           // Stay mounted like the verse action sheet. Mounting already-open races
           // Gorhom after the action sheet closes and the composer never appears.
           isOpen={composerOpen}
-          view={sheetView}
+          {...sheetMode}
           draft={
             editing === null
               ? (notes.draft ?? IDLE_NOTE_DRAFT)
               : { title: editing.passage, ...editing.fields }
           }
           saving={editing === null ? notes.saving : editing.saving}
-          canSave={editing === null ? undefined : editor.canSave}
           theme={resolvedTheme}
           onChangeText={editing === null ? notes.setText : editor.setText}
           onToggleVisibility={() => {
@@ -1436,7 +1431,6 @@ export function BibleReader({
           }}
           onSelectColor={editing === null ? notes.setColor : editor.setColor}
           openKey={composerOpenKey}
-          onBack={sheetView === 'edit' ? handleBackFromEdit : undefined}
           onDismiss={handleNoteClose}
           onSave={() => {
             if (editing !== null) {
