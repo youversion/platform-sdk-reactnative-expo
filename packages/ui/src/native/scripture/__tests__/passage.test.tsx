@@ -6,7 +6,8 @@ import type { ReactTestInstance } from 'react-test-renderer'
 
 import { LocaleProvider } from '../../../i18n/locale-context'
 import { parsePassage, type Block } from '../parse-passage'
-import { Passage, sampleTop, smallCaps, tableColumnWidths, type PassageLook } from '../passage'
+import { highlightEndRoom, Passage, sampleTop, smallCaps, tableColumnWidths, type PassageLook } from '../passage'
+import { resolveBlock } from '../styles'
 
 type RunProps = { style: { fontSize: number; letterSpacing: number }; children: string }
 
@@ -274,6 +275,62 @@ describe('paragraph alignment', () => {
     renderBlock(['p'], 'In the beginning', false)
     expect(textAligns('In the beginning')).toEqual(['left'])
   })
+
+  it.each(['pi', 'pi1', 'ipi'])(
+    'indents wrapping %s prose with no top margin and a 0.6em bottom',
+    (name) => {
+      const prose =
+        'In the beginning God created the heavens and the earth, and the earth was without form'
+      render(
+        <LocaleProvider locale="en">
+          <Passage
+            blocks={[block(['q1'], 'A poetic line'), block([name], prose)]}
+            look={LOOK}
+            selected={new Set()}
+            paint={new Map()}
+            focus={null}
+            onVersePress={() => undefined}
+            onNotePress={() => undefined}
+            onBlockLayout={() => undefined}
+            onBlockRef={() => undefined}
+          />
+        </LocaleProvider>,
+      )
+      const node = screen.getByText(prose)
+      let paragraph: ReactTestInstance | null = node
+      while (
+        paragraph !== null &&
+        StyleSheet.flatten(paragraph.props.style)?.paddingStart === undefined
+      ) {
+        paragraph = paragraph.parent
+      }
+      if (paragraph === null) {
+        throw new Error(`no paragraph style for ${name}`)
+      }
+      const rule = resolveBlock([name], LOOK.fontSize)
+      expect(StyleSheet.flatten(paragraph.props.style)?.paddingStart).toBe(
+        rule.headIndent + highlightEndRoom(LOOK.fontSize),
+      )
+      const indent = paragraph.findAll(
+        (child) => StyleSheet.flatten(child.props.style)?.width === rule.firstIndent,
+      )
+      expect(indent.length).toBeGreaterThan(0)
+      let blockNode: ReactTestInstance | null = paragraph
+      while (
+        blockNode !== null &&
+        StyleSheet.flatten(blockNode.props.style)?.marginBottom === undefined
+      ) {
+        blockNode = blockNode.parent
+      }
+      if (blockNode === null) {
+        throw new Error(`no block margins for ${name}`)
+      }
+      expect(StyleSheet.flatten(blockNode.props.style)).toMatchObject({
+        marginTop: 0,
+        marginBottom: 0.6 * LOOK.fontSize,
+      })
+    },
+  )
 
   it('keeps a centred line centred in a right-to-left passage', () => {
     renderBlock(['qc'], 'סלה', true)

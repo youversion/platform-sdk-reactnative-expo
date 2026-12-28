@@ -76,7 +76,18 @@ describe('resolveBlock', () => {
 
   it('sets an embedded poetic line flush', () => {
     expect(resolveBlock(['qm'], F).headIndent).toBe(0)
-    expect(resolveBlock(['pi'], F)).toMatchObject({ firstIndent: 0, headIndent: 0 })
+  })
+
+  it('indents pi, pi1, and ipi like a first-level indented paragraph', () => {
+    for (const name of ['pi', 'pi1', 'ipi']) {
+      expect(resolveBlock([name], F)).toMatchObject({
+        firstIndent: 0.75 * F,
+        headIndent: 16,
+        top: 0,
+        bottom: 0.6,
+      })
+    }
+    expect(resolveBlock(['pi2'], F)).toMatchObject({ firstIndent: 0.75 * F, headIndent: 32 })
   })
 
   it('quotes an intro passage in italic with a full em around it', () => {

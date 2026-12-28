@@ -29,7 +29,7 @@ const BLOCK_RULES = new Map<string, BlockRule>([
   ['ip', { mB: 0.6, first: 1, head: 0 }],
   ['m', { mT: 0.5, mB: 0.5, first: 0, head: 0 }],
   ['im', { mT: 0.5, mB: 0.5, first: 0, head: 0 }],
-  ['pi', { mT: 0.5, mB: 0.5, first: 0, head: 0 }],
+  ['pi', { mB: 0.6, first: 1, head: 2 }],
   ['pi1', { mB: 0.6, first: 1, head: 2 }],
   ['ipi', { mB: 0.6, first: 1, head: 2 }],
   ['iex', { first: 1, head: 0 }],
