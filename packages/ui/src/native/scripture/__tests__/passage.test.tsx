@@ -797,12 +797,12 @@ describe('table columns', () => {
     expect(new Set(ghostWidths)).toEqual(new Set([44.87]))
   })
 
-  it('leaves blank b stanza breaks unpressable and unpainted when the preceding verse is selected and highlighted', () => {
+  it('leaves blank b and ib stanza breaks unpressable and unpainted when the preceding verse is selected and highlighted', () => {
     const onVersePress = jest.fn()
     const { blocks } = parsePassage(
       '<div><div class="q1"><span class="yv-v" v="1"></span><span class="yv-vlbl">1</span>First line</div>' +
         '<div class="b"></div>' +
-        '<div class="b"> \n </div>' +
+        '<div class="ib"> \n </div>' +
         '<div class="q1"><span class="yv-v" v="2"></span><span class="yv-vlbl">2</span>Second line</div></div>',
     )
     render(
@@ -830,6 +830,56 @@ describe('table columns', () => {
       fireEvent.press(node)
     }
     expect(onVersePress).not.toHaveBeenCalled()
+  })
+
+  it('keeps a text-bearing ib in normal flow with room for wrapped lines', () => {
+    const wrapped = 'A long intro blank-line paragraph that wraps onto a second line of text'
+    const { blocks } = parsePassage(`<div><div class="ib">${wrapped}</div></div>`)
+    render(
+      <LocaleProvider locale="en">
+        <Passage
+          blocks={blocks}
+          look={LOOK}
+          selected={new Set()}
+          paint={new Map()}
+          focus={null}
+          onVersePress={() => undefined}
+          onNotePress={() => undefined}
+          onBlockLayout={() => undefined}
+          onBlockRef={() => undefined}
+        />
+      </LocaleProvider>,
+    )
+    expect(screen.getByText(wrapped)).toBeTruthy()
+    expect(runFontSize(wrapped)).toBe(LOOK.fontSize)
+  })
+
+  it('draws text-bearing ie labels in order with surrounding iex prose', () => {
+    const { blocks } = parsePassage(
+      '<div><div class="ie">Author:</div>' +
+        '<div class="iex">Moses wrote this.</div>' +
+        '<div class="ie">Date:</div>' +
+        '<div class="iex">Around 1400 BC.</div></div>',
+    )
+    render(
+      <LocaleProvider locale="en">
+        <Passage
+          blocks={blocks}
+          look={LOOK}
+          selected={new Set()}
+          paint={new Map()}
+          focus={null}
+          onVersePress={() => undefined}
+          onNotePress={() => undefined}
+          onBlockLayout={() => undefined}
+          onBlockRef={() => undefined}
+        />
+      </LocaleProvider>,
+    )
+    expect(screen.getByText('Author:')).toBeTruthy()
+    expect(screen.getByText('Moses wrote this.')).toBeTruthy()
+    expect(screen.getByText('Date:')).toBeTruthy()
+    expect(screen.getByText('Around 1400 BC.')).toBeTruthy()
   })
 })
 

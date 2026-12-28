@@ -1,4 +1,4 @@
-import { parseNoteHtml, parsePassage, visibleBlocks, type Block } from '../parse-passage'
+import { isSpacer, parseNoteHtml, parsePassage, visibleBlocks, type Block } from '../parse-passage'
 import { blocksInSpan } from '../reference-passage'
 import { resolveBlock } from '../styles'
 
@@ -86,6 +86,60 @@ describe('parsePassage', () => {
     expect(blocks[1] && lineTexts(blocks[1])).toEqual(['but whose delight'])
     expect(blocks[1]?.verses).toEqual([2])
     expect(verses.get(2)?.text).toBe('but whose delight')
+  })
+
+  it('keeps empty and whitespace-only ib blocks as unlinked no-break-space lines', () => {
+    const html =
+      '<div><div class="ib"></div>' +
+      '<div class="ip">Intro prose.</div>' +
+      '<div class="ib"> \n </div>' +
+      '<div class="ib"></div>' +
+      '<div class="ip">More intro.</div>' +
+      '<div class="p"></div></div>'
+    const { blocks } = parsePassage(html)
+    expect(blocks.map((block) => block.classes)).toEqual([['ib'], ['ip'], ['ib'], ['ib'], ['ip']])
+    for (const spacer of [blocks[0], blocks[2], blocks[3]]) {
+      expect(spacer && lineTexts(spacer)).toEqual([' '])
+      expect(spacer?.verses).toEqual([])
+      expect(spacer?.segments.every((segment) => segment.verse === null)).toBe(true)
+    }
+  })
+
+  it('keeps the text of an ib that carries words', () => {
+    const html =
+      '<div><div class="ib">A wrapped intro line that stays in normal flow.</div>' +
+      '<div class="ip">Following intro prose.</div></div>'
+    const { blocks } = parsePassage(html)
+    expect(blocks.map((block) => block.classes)).toEqual([['ib'], ['ip']])
+    expect(blocks[0] && lineTexts(blocks[0])).toEqual([
+      'A wrapped intro line that stays in normal flow.',
+    ])
+    expect(blocks[0] && isSpacer(blocks[0])).toBe(false)
+  })
+
+  it('keeps text-bearing ie labels in order with surrounding iex prose', () => {
+    const html =
+      '<div><div class="ie">Author:</div>' +
+      '<div class="iex">Moses wrote this.</div>' +
+      '<div class="ie">Date:</div>' +
+      '<div class="iex">Around 1400 BC.</div></div>'
+    const { blocks } = parsePassage(html)
+    expect(blocks.map((block) => [block.classes[0], lineTexts(block).join('')])).toEqual([
+      ['ie', 'Author:'],
+      ['iex', 'Moses wrote this.'],
+      ['ie', 'Date:'],
+      ['iex', 'Around 1400 BC.'],
+    ])
+  })
+
+  it('drops empty and whitespace-only ie markers', () => {
+    const html =
+      '<div><div class="ie"></div>' +
+      '<div class="iex">Visible intro.</div>' +
+      '<div class="ie"> \n </div>' +
+      '<div class="ip">More intro.</div></div>'
+    const { blocks } = parsePassage(html)
+    expect(blocks.map((block) => block.classes)).toEqual([['iex'], ['ip']])
   })
 
   it('keeps an intro ending title visible with nested emphasis', () => {

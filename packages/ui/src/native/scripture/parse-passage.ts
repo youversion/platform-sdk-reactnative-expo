@@ -207,11 +207,20 @@ function walk(doc: Document): Block[] {
     }
 
     function flush(): void {
-      // Swift draws a blank `b` (a stanza break, or NIV's line around a table) as an
+      // Swift draws a blank `b` or `ib` (a stanza break, or NIV's line around a table) as an
       // unlinked no-break-space line, and emits no block for any other empty paragraph.
       // Empty cells stay: they hold their column.
-      if (table === undefined && classes.includes('b') && segments.every(isBlankSegment)) {
+      if (table === undefined && isBlankLineClass(classes) && segments.every(isBlankSegment)) {
         segments = [{ verse: null, inlines: [{ kind: 'text', text: ' ', classes: [] }] }]
+      }
+      // Empty and whitespace-only `ie` markers take no height.
+      if (
+        table === undefined &&
+        classes.includes('ie') &&
+        (segments.length === 0 || segments.every(isBlankSegment))
+      ) {
+        movedSpace = null
+        return
       }
       if (table === undefined && segments.length === 0) {
         movedSpace = null
@@ -311,10 +320,16 @@ function sameSelahSpan(inline: Inline, span: number | undefined): boolean {
   return isSelahText(inline) && inline.kind === 'text' && inline.qsSpan === span
 }
 
-/** A blank `b` line: a stanza break, or NIV's line around a table. */
+function isBlankLineClass(classes: readonly string[]): boolean {
+  return classes.includes('b') || classes.includes('ib')
+}
+
+/** A blank `b` or `ib` line: a stanza break, or NIV's line around a table. */
 export function isSpacer(block: Block): boolean {
   return (
-    block.table === undefined && block.classes.includes('b') && block.segments.every(isBlankSegment)
+    block.table === undefined &&
+    isBlankLineClass(block.classes) &&
+    block.segments.every(isBlankSegment)
   )
 }
 
