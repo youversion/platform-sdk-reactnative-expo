@@ -7,7 +7,8 @@ import { fireEvent, render, waitFor } from '@testing-library/react-native'
 import type { Highlight, UseHighlightsOptions } from '@youversion/platform-react-native-expo-core'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { Platform, Share, StyleSheet, Text } from 'react-native'
+import { Platform, Share, Text } from 'react-native'
+import { Path } from 'react-native-svg'
 import type { ReactTestInstance } from 'react-test-renderer'
 
 import en from '../../i18n/locales/en.json'
@@ -68,9 +69,7 @@ function paintHighlight(sentence: string, root: Rendered): void {
 }
 
 function hasPaint(root: Rendered, color: string): boolean {
-  return root.UNSAFE_getAllByType(Text).some((node) => {
-    return StyleSheet.flatten(node.props.style)?.backgroundColor === color
-  })
+  return root.UNSAFE_queryAllByType(Path).some((node) => node.props.fill === color)
 }
 
 const useHighlightsMock = jest.fn(emptyHighlights)

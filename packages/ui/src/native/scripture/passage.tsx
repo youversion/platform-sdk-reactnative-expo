@@ -3,6 +3,7 @@ import {
   memo,
   useCallback,
   useEffect,
+  useId,
   useImperativeHandle,
   useMemo,
   useRef,
@@ -24,7 +25,7 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native'
-import Svg, { Path } from 'react-native-svg'
+import Svg, { Defs, Mask, Path } from 'react-native-svg'
 
 import { useSdkTranslation } from '../../i18n/use-sdk-translation'
 import type { VerseIndicatorStyle } from '../../types/verse-hook-types'
@@ -33,6 +34,17 @@ import { palette } from '../../theme/palette'
 import { READER_LINE_SPACING } from '../../stores/types/reader-line-spacing'
 import { directionMark } from './direction-mark'
 import type { HighlightPaint } from './highlight-colors'
+import { highlightRegions, rectsPath, type HighlightLine } from './highlight-outline'
+import {
+  BAND_ASCENT,
+  BAND_DESCENT,
+  baselineOf,
+  blockHighlightLines,
+  lineSpan,
+  probeBoundaries,
+  type BlockFrame,
+  type SegmentPaint,
+} from './highlight-runs'
 import { leftEdge } from './left-edge'
 import type { Block, Inline } from './parse-passage'
 import { passageRuns, type TableRow } from './table'
@@ -123,30 +135,32 @@ const CAP_BOX = Platform.OS === 'android'
 // Underline top, in em below the baseline, and its thickness in points.
 const UNDERLINE_OFFSET = 0.37
 const UNDERLINE_THICKNESS = 1
-// How far a highlight runs past each end of its line. 0.1em fits in a verse's
-// trailing space, so the paint stops short of the next verse number.
-// Nested text takes no padding, so the backdrop shifts by this. The reader gives
-// the column this much extra width and the paragraph pads the words back.
+// Room the reader gives the column past each end of the text, which the paragraph pads back.
 const HIGHLIGHT_PAD = 0.1
 
 export function highlightEndRoom(size: number): number {
   return HIGHLIGHT_PAD * size
 }
-const BAND_ASCENT = 0.98
-const BAND_DESCENT = 0.26
+// Swift's outline: corner radius and horizontal padding in em.
+const HIGHLIGHT_RADIUS = 0.25
+const HIGHLIGHT_OUTLINE_PAD = 0.2
 // Figma verse-marker chip (Utility/Info @ 50%, 13×22) uses a 2pt corner. Vertical pad
 // grows the painted chip; the label transform drops by the same amount so the extra
 // height falls into the highlight band instead of above it.
 const INDICATOR_RADIUS = 2
 const INDICATOR_PAD_Y = 3
+// Under RTL, iOS reports a wrapped line's trailing spaces on its left; Android on its right
+// (measured).
+const SPACES_LEFT_IN_RTL = Platform.OS === 'ios'
 const NBSP = '\u00a0'
 // An inline view is a break opportunity on both sides; this keeps a verse label on the
 // line of its first word, and a note marker on the line of its last, as Swift does.
 const WORD_JOINER = '\u2060'
 
-// The real text, the selection underline, and the highlight backdrop. Bright and
-// dimmed highlights paint in separate backdrops so the dimmed one can fade as a group.
-type Layer = 'text' | 'underline' | 'fill' | 'dimFill'
+// The real text, the selection underline, and a prefix laid out alone to find where a
+// highlighted verse starts or ends on its line.
+type Layer = 'text' | 'underline' | 'probe'
+const PROBE: Layer = 'probe'
 
 export function Passage({ blocks, ...rest }: PassageProps): ReactNode {
   const { fontSize } = rest.look
@@ -157,8 +171,33 @@ export function Passage({ blocks, ...rest }: PassageProps): ReactNode {
   )
   const runs = useMemo(() => passageRuns(blocks), [blocks])
   const plain = useMemo(() => resolveBlock([], fontSize), [fontSize])
+  // Highlight lines per block, in passage coordinates, so one outline can join blocks.
+  const [highlights, setHighlights] = useState<ReadonlyMap<number, readonly HighlightLine[]>>(
+    () => new Map(),
+  )
+  const onHighlightLines = useCallback(
+    (index: number, lines: readonly HighlightLine[] | null) =>
+      setHighlights((current) => {
+        if (lines === null && !current.has(index)) return current
+        const next = new Map(current)
+        if (lines === null) next.delete(index)
+        else next.set(index, lines)
+        return next
+      }),
+    [],
+  )
+  const highlightBlocks = useMemo(() => {
+    const indices = [...highlights.keys()].sort((a, b) => a - b)
+    // An empty block between non-neighbours keeps their edges from joining.
+    return indices.flatMap((index, at) => {
+      const lines = highlights.get(index) ?? []
+      const previous = indices[at - 1]
+      return previous === undefined || previous === index - 1 ? [lines] : [[], lines]
+    })
+  }, [highlights])
   return (
     <View style={{ direction: rest.look.rtl ? 'rtl' : 'ltr' }}>
+      <HighlightCanvas blocks={highlightBlocks} look={rest.look} />
       {runs.map((run, at) => {
         if (run.kind === 'table') {
           return (
@@ -193,10 +232,72 @@ export function Passage({ blocks, ...rest }: PassageProps): ReactNode {
             rule={resolved[index] ?? plain}
             previous={previous}
             {...rest}
+            onHighlightLines={onHighlightLines}
           />
         )
       })}
     </View>
+  )
+}
+
+const DIM_MASK_INK = palette.white
+
+/** Swift's HighlightLayer: one rounded fill per colour, under the text, fading dimmed verses. */
+function HighlightCanvas({
+  blocks,
+  look,
+}: {
+  blocks: readonly (readonly HighlightLine[])[]
+  look: PassageLook
+}): ReactNode {
+  const id = useId().replace(/[^\w-]/g, '')
+  const { fontSize } = look
+  // Half the space between glyph bands, which the outer lines extend by (Swift's lineSpacing / 2).
+  const outer = Math.max(0, (look.lineMultiple - BAND_ASCENT - BAND_DESCENT) * fontSize) / 2
+  const padding = HIGHLIGHT_OUTLINE_PAD * fontSize
+  const scale = PixelRatio.get()
+  const regions = useMemo(
+    () => highlightRegions(blocks, outer, padding, HIGHLIGHT_RADIUS * fontSize, scale),
+    [blocks, outer, padding, fontSize, scale],
+  )
+  return regions.flatMap(({ fills, tiles }, region) =>
+    tiles.map(({ x, y, width, height }, tile) => (
+      // Svg truncates numeric sizes to whole points, so the View holds the tile's exact frame.
+      <View
+        key={`${region}-${tile}`}
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={{ position: 'absolute', top: y, ...leftEdge(x, look.rtl), width, height }}
+      >
+        <Svg width="100%" height="100%" viewBox={`${x} ${y} ${width} ${height}`}>
+          {fills.map((fill, i) => {
+            if (fill.dimmed.length === 0) {
+              return <Path key={i} d={fill.d} fill={fill.style} />
+            }
+            const mask = `${id}-dim-${region}-${tile}-${i}`
+            return (
+              <Fragment key={i}>
+                <Defs>
+                  <Mask
+                    id={mask}
+                    maskUnits="userSpaceOnUse"
+                    x={x}
+                    y={y}
+                    width={width}
+                    height={height}
+                  >
+                    <Path d={rectsPath(fill.dimmed)} fill={DIM_MASK_INK} fillOpacity={DIM_ALPHA} />
+                    <Path d={rectsPath(fill.undimmed)} fill={DIM_MASK_INK} />
+                  </Mask>
+                </Defs>
+                <Path d={fill.d} fill={fill.style} mask={`url(#${mask})`} />
+              </Fragment>
+            )
+          })}
+        </Svg>
+      </View>
+    )),
   )
 }
 
@@ -528,6 +629,8 @@ type BlockViewProps = Omit<PassageProps, 'blocks'> & {
   block: Block
   rule: ResolvedBlock
   previous: ResolvedBlock | null
+  /** Reports highlight lines in passage coordinates. Absent in a table cell, which draws its own. */
+  onHighlightLines?: (index: number, lines: readonly HighlightLine[] | null) => void
 }
 
 const BlockView = memo(function BlockView({
@@ -547,6 +650,7 @@ const BlockView = memo(function BlockView({
   onBlockRef,
   probeVerses = null,
   onVerseLines,
+  onHighlightLines,
 }: BlockViewProps): ReactNode {
   const { t } = useSdkTranslation()
   const { fontSize } = look
@@ -561,11 +665,20 @@ const BlockView = memo(function BlockView({
   const [measure, setMeasure] = useState<Measure>(() => {
     const kept = measures.get(block)
     if (kept?.look === look) {
-      return { ...kept, originX: kept.originX ?? 0, textWidth: kept.textWidth ?? null }
+      return kept
     }
-    return { look, lines: [], size: { width: 0, height: 0 }, space: 0, originX: 0, textWidth: null }
+    return {
+      look,
+      lines: [],
+      size: { width: 0, height: 0 },
+      y: 0,
+      space: 0,
+      originX: 0,
+      textWidth: null,
+      probes: new Map(),
+    }
   })
-  const { lines, size, space, originX, textWidth } = measure
+  const { lines, size, y: blockY, space, originX, textWidth, probes } = measure
   const endAligned = rule.align === 'end'
   const blockRef = useRef<View>(null)
   const inlineNotes = useRef(new Map<string, View>())
@@ -573,12 +686,14 @@ const BlockView = memo(function BlockView({
   const measureNotes =
     Platform.OS === 'ios' &&
     block.segments.some(({ inlines }) => inlines.some(({ kind }) => kind === 'note'))
-  const update = (change: Partial<Omit<Measure, 'look'>>): void =>
+  const remember = (change: (current: Measure) => Measure): void =>
     setMeasure((current) => {
-      const next = { ...current, ...change }
+      const next = change(current)
       measures.set(block, next)
       return next
     })
+  const update = (change: Partial<Omit<Measure, 'look'>>): void =>
+    remember((current) => ({ ...current, ...change }))
   const measured = hasSelection || hasPaint
   const reportLines = onVerseLines !== undefined && blockProbed(block, probeVerses)
   const onParagraphLayout = (event: TextLayoutEvent): void => {
@@ -597,15 +712,77 @@ const BlockView = memo(function BlockView({
     // keeps it and only scales it when dimming.
     return scale === 1 ? value : scaleAlpha(value, scale)
   }
+  const isDimmed = (verse: number | null): boolean =>
+    blockDimmed || (focus !== null && (verse === null || !focus.has(verse)))
 
-  // A ghost lays out exactly like the real text but paints only its layer.
+  const paddingStart = rule.headIndent + rule.alignInset.start + highlightEndRoom(fontSize)
+  const paddingEnd = rule.alignInset.end + highlightEndRoom(fontSize)
+  const segmentPaints = useMemo(
+    (): SegmentPaint[] =>
+      block.segments.map((segment) => {
+        const last = segment.inlines.at(-1)
+        return {
+          style:
+            (segment.verse === null ? undefined : paint.get(segment.verse))?.background ?? null,
+          dimmed:
+            blockDimmed ||
+            (focus !== null && (segment.verse === null || !focus.has(segment.verse))),
+          trailing: last?.kind === 'text' ? (/\s+$/.exec(last.text)?.[0].length ?? 0) : 0,
+        }
+      }),
+    [block, paint, focus, blockDimmed],
+  )
+  const boundaries = hasPaint ? probeBoundaries(segmentPaints) : []
+  const highlightLines = useMemo((): HighlightLine[] | null => {
+    if (!hasPaint) return null
+    const frame: BlockFrame = {
+      rtl: look.rtl,
+      paddingStart,
+      paddingEnd,
+      originX,
+      firstIndent: rule.firstIndent,
+      space,
+      size: rule.size,
+      spacesLeftInRtl: SPACES_LEFT_IN_RTL,
+    }
+    return blockHighlightLines(lines, probes, segmentPaints, frame)
+  }, [
+    hasPaint,
+    look.rtl,
+    paddingStart,
+    paddingEnd,
+    originX,
+    rule,
+    space,
+    lines,
+    probes,
+    segmentPaints,
+  ])
+  const local = onHighlightLines === undefined
+  useEffect(() => {
+    onHighlightLines?.(
+      index,
+      highlightLines?.map((line) => ({
+        ...line,
+        top: line.top + blockY,
+        bottom: line.bottom + blockY,
+      })) ?? null,
+    )
+  }, [onHighlightLines, index, highlightLines, blockY])
+  useEffect(() => () => onHighlightLines?.(index, null), [onHighlightLines, index])
+  const localHighlights = useMemo(
+    () => (local && highlightLines !== null ? [highlightLines] : []),
+    [local, highlightLines],
+  )
+
+  // A probe or underline ghost lays out exactly like the real text but paints only its layer.
   const renderInline = (
     inline: Inline,
     key: number,
     verse: number | null,
     dimmed: boolean,
     layer: Layer,
-    last: boolean,
+    dropTrailing: boolean,
     noteKey: string,
     after: Inline['kind'] | undefined,
   ): ReactNode => {
@@ -613,29 +790,11 @@ const BlockView = memo(function BlockView({
     const fill = verse === null ? undefined : paint.get(verse)
     const overInk = ghost ? null : (fill?.text ?? null)
     const pressable = !ghost && verse !== null && onVersePress !== undefined
-    // Inline views fill the line box (Android: the band's ascent) so a highlight runs
-    // through them; the content shifts back by the same amount to stay where it was.
-    const background = backdrop(layer, fill, dimmed)
     const box = {
       height: CAP_BOX ? Math.min(lineBox, BAND_ASCENT * rule.size) : lineBox,
       justifyContent: 'flex-end',
       transform: [{ translateY: BOX_SHIFT }],
-      backgroundColor: CAP_BOX ? undefined : background,
     } as const
-    // The capped box stops at the baseline, so its fill reaches on through the band's
-    // descent; each line's band window trims the rest.
-    const boxFill = CAP_BOX && background !== undefined && (
-      <View
-        style={{
-          position: 'absolute',
-          top: -BOX_SHIFT,
-          bottom: -BAND_DESCENT * rule.size,
-          left: 0,
-          right: 0,
-          backgroundColor: background,
-        }}
-      />
-    )
     const indicator = verse === null ? undefined : indicators?.get(verse)
     if (inline.kind === 'label' && indicator !== undefined && verse !== null) {
       const live = !ghost && onIndicatorPress !== undefined
@@ -648,7 +807,6 @@ const BlockView = memo(function BlockView({
           live={live}
           onPress={live ? onIndicatorPress : pressable ? onVersePress : undefined}
           style={{ ...box, paddingEnd: fontSize * 0.25 }}
-          boxFill={boxFill}
           textStyle={{
             ...look.labelFace,
             fontSize: fontSize * LABEL_SCALE,
@@ -663,9 +821,7 @@ const BlockView = memo(function BlockView({
           // Marker fill is its own; do not borrow highlight ink or a light number
           // disappears on a light chip over a dark swatch.
           foreground={
-            ghost
-              ? TRANSPARENT
-              : color(indicator.foregroundColor ?? look.label, 1, dimmed)
+            ghost ? TRANSPARENT : color(indicator.foregroundColor ?? look.label, 1, dimmed)
           }
           background={ghost ? undefined : color(indicator.backgroundColor, 1, dimmed)}
         />
@@ -680,7 +836,6 @@ const BlockView = memo(function BlockView({
           onPress={pressable ? () => onVersePress(verse) : undefined}
           style={{ ...box, paddingEnd: fontSize * 0.25 }}
         >
-          {boxFill}
           <RNText
             allowFontScaling={false}
             style={{
@@ -723,7 +878,6 @@ const BlockView = memo(function BlockView({
               paddingEnd: fontSize * NOTE_TRAIL,
             }}
           >
-            {boxFill}
             <View
               style={{
                 width: size,
@@ -755,7 +909,6 @@ const BlockView = memo(function BlockView({
           onPress={pressable ? () => onVersePress(verse) : undefined}
           style={box}
         >
-          {boxFill}
           <RNText
             allowFontScaling={false}
             style={{
@@ -771,10 +924,7 @@ const BlockView = memo(function BlockView({
         </Pressable>
       )
     }
-    // A verse's trailing space stays unpainted, so its padded highlight stops short
-    // of the next verse label.
-    const trailing = last ? (/\s+$/.exec(inline.text)?.[0] ?? '') : ''
-    const text = inline.text.slice(0, inline.text.length - trailing.length)
+    const text = dropTrailing ? inline.text.trimEnd() : inline.text
     return (
       <Fragment key={key}>
         {after === 'label' && <RNText>{WORD_JOINER}</RNText>}
@@ -786,17 +936,13 @@ const BlockView = memo(function BlockView({
           }}
         >
           {chars.smallCaps || rule.smallCaps ? smallCaps(text, size) : text}
-          {trailing !== '' && (
-            <RNText style={{ backgroundColor: isFill(layer) ? TRANSPARENT : undefined }}>
-              {trailing}
-            </RNText>
-          )}
         </RNText>
       </Fragment>
     )
   }
 
-  const paragraph = (layer: Layer): ReactNode => {
+  // `cut` keeps segments 0..cut-1, without the last one's trailing space.
+  const paragraph = (layer: Layer, cut = block.segments.length): ReactNode => {
     const ghost = layer !== 'text'
     // textAlign is start-relative under RTL; see ADR 0023.
     let textAlign: 'left' | 'center' | 'right' = 'left'
@@ -814,8 +960,8 @@ const BlockView = memo(function BlockView({
       ...look.face(rule.weight, rule.italic),
       textAlign,
       writingDirection: look.rtl ? 'rtl' : 'ltr',
-      paddingStart: rule.headIndent + rule.alignInset.start + highlightEndRoom(look.fontSize),
-      paddingEnd: rule.alignInset.end + highlightEndRoom(look.fontSize),
+      paddingStart,
+      paddingEnd,
     }
     if (ghost && textWidth !== null) {
       // A shrink-wrapped block (a table cell) can round a fraction under its text, which
@@ -825,12 +971,19 @@ const BlockView = memo(function BlockView({
       paragraphStyle.flexShrink = 1
       paragraphStyle.maxWidth = '100%'
     }
+    let onTextLayout: ((event: TextLayoutEvent) => void) | undefined
+    if (layer === 'probe') {
+      onTextLayout = (event) => {
+        const laidOut = event.nativeEvent.lines
+        remember((current) => ({ ...current, probes: new Map(current.probes).set(cut, laidOut) }))
+      }
+    } else if (!ghost && (measured || reportLines || measureNotes)) {
+      onTextLayout = onParagraphLayout
+    }
     const node = (
       <RNText
         ref={ghost || onBlockRef === undefined ? undefined : (node) => onBlockRef(index, node)}
-        onTextLayout={
-          ghost || (!measured && !reportLines && !measureNotes) ? undefined : onParagraphLayout
-        }
+        onTextLayout={onTextLayout}
         onLayout={
           ghost || (!endAligned && !measured)
             ? undefined
@@ -843,6 +996,9 @@ const BlockView = memo(function BlockView({
               }
         }
         allowFontScaling={false}
+        // Greedy breaking, as on iOS: Android's default optimizes the whole paragraph, so a
+        // highlight probe (a prefix of it) could wrap differently.
+        textBreakStrategy="simple"
         style={paragraphStyle}
       >
         {/* iOS reads paragraph style (lineHeight) from the first character; an
@@ -850,10 +1006,10 @@ const BlockView = memo(function BlockView({
         {PARAGRAPH_ANCHOR}
         {directionMark(look.rtl)}
         {rule.firstIndent > 0 && <View style={{ width: rule.firstIndent }} />}
-        {block.segments.map((segment, segmentIndex) => {
+        {block.segments.slice(0, cut).map((segment, segmentIndex) => {
           const verse = segment.verse
           const fill = verse === null ? undefined : paint.get(verse)
-          const dimmed = blockDimmed || (focus !== null && (verse === null || !focus.has(verse)))
+          const dimmed = isDimmed(verse)
           const isSelected = verse !== null && selected.has(verse)
           const ink = fill?.text ?? look.ink
           const renderAt = (inline: Inline, i: number): ReactNode =>
@@ -863,7 +1019,7 @@ const BlockView = memo(function BlockView({
               verse,
               dimmed,
               layer,
-              i === segment.inlines.length - 1,
+              layer === 'probe' && segmentIndex === cut - 1 && i === segment.inlines.length - 1,
               `${segmentIndex}:${i}`,
               segment.inlines[i - 1]?.kind,
             )
@@ -878,12 +1034,7 @@ const BlockView = memo(function BlockView({
               }
               style={{
                 color: ghost ? TRANSPARENT : color(ink, 1, dimmed),
-                backgroundColor:
-                  layer === 'underline'
-                    ? isSelected
-                      ? look.underline
-                      : undefined
-                    : backdrop(layer, fill, dimmed),
+                backgroundColor: layer === 'underline' && isSelected ? look.underline : undefined,
               }}
             >
               {segment.inlines
@@ -916,96 +1067,22 @@ const BlockView = memo(function BlockView({
 
   const onLayout = (event: LayoutChangeEvent): void => {
     if (measureNotes) noteButtons.current?.measure()
-    onBlockLayout?.(index, event.nativeEvent.layout.y, event.nativeEvent.layout.height)
-    const { width, height } = event.nativeEvent.layout
-    if (size.width !== width || size.height !== height) {
-      update({ size: { width, height } })
+    const { y, width, height } = event.nativeEvent.layout
+    onBlockLayout?.(index, y, height)
+    if (size.width !== width || size.height !== height || blockY !== y) {
+      update({ size: { width, height }, y })
     }
   }
 
-  // Nested text takes no padding, so the backdrop paints highlights from shifted
-  // copies whose union reaches the end room past each end without reflowing. The
-  // centred copy is last so it wins where two colours meet. One ghost per block;
-  // a line whose sample is not its band top keeps its own clipped copy so the
-  // window still shows the translated sample, not the natural pixels at that y.
-  const room = highlightEndRoom(look.fontSize)
-  const pad = highlightEndRoom(rule.size)
-  const paddingStart = rule.headIndent + rule.alignInset.start + room
-  const paddingEnd = rule.alignInset.end + room
-  const windows: LineWindow[] = hasPaint
-    ? lines.map((line, lineIndex) => {
-        const last = lineIndex === lines.length - 1
-        const opening = lineWindow(
-          line,
-          space,
-          look.rtl,
-          paddingStart,
-          paddingEnd,
-          pad,
-          rule.size,
-          last,
-        )
-        // End-aligned text is shrink-wrapped and shifted by the row; line metrics stay
-        // local to that text, so slide the window by the text's origin in the block.
-        if (originX === 0) {
-          return opening
-        }
-        return { ...opening, left: opening.left + originX }
-      })
-    : []
-  const underlineWindows: LineWindow[] = hasSelection
-    ? lines.map((line, lineIndex) => {
-        const last = lineIndex === lines.length - 1
-        const opening = underlineWindow(
-          line,
-          space,
-          look.rtl,
-          paddingStart,
-          paddingEnd,
-          rule.size,
-          last,
-        )
-        if (originX === 0) {
-          return opening
-        }
-        return { ...opening, left: opening.left + originX }
-      })
-    : []
-  const paintUnderline = (): ReactNode => paragraph('underline')
-  const paintBackdrop = (): ReactNode =>
-    (focus === null ? FILL_LAYERS.slice(0, 1) : FILL_LAYERS).map((layer) => (
-      <View
-        key={layer}
-        needsOffscreenAlphaCompositing={layer === 'dimFill'}
-        style={{
-          position: 'absolute',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          opacity: layer === 'dimFill' ? DIM_ALPHA : 1,
-        }}
-      >
-        {[-1, 1, 0].map((side) => (
-          <View
-            key={side}
-            style={{
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              right: 0,
-              transform: [{ translateX: side * pad }],
-            }}
-          >
-            {paragraph(layer)}
-          </View>
-        ))}
-      </View>
-    ))
-
   const text = paragraph('text')
   // A text underline breaks around descenders on iOS, so the ghost paints selected
-  // verses as a fill and the block clips it to a strip under each baseline.
+  // verses as a fill and each line clips it to a strip under its baseline.
+  const underline = hasSelection ? paragraph('underline') : null
+  const hidden = {
+    pointerEvents: 'none',
+    accessibilityElementsHidden: true,
+    importantForAccessibility: 'no-hide-descendants',
+  } as const
   return (
     <View
       ref={measureNotes ? blockRef : undefined}
@@ -1015,7 +1092,16 @@ const BlockView = memo(function BlockView({
         marginBottom: blockMarginBottom(rule, fontSize),
       }}
     >
-      {clipGhosts(windows, size, look.rtl, look.background, paintBackdrop)}
+      {local && <HighlightCanvas blocks={localHighlights} look={look} />}
+      {boundaries.map((cut) => (
+        <View
+          key={`probe-${cut}`}
+          {...hidden}
+          style={{ position: 'absolute', top: 0, left: 0, right: 0, opacity: 0 }}
+        >
+          {paragraph(PROBE, cut)}
+        </View>
+      ))}
       {text}
       {measureNotes && (
         <FootnoteButtons
@@ -1027,13 +1113,53 @@ const BlockView = memo(function BlockView({
           onNotePress={onNotePress}
         />
       )}
-      {stripGhosts(underlineWindows, size, look.rtl, paintUnderline)}
+      {hasSelection &&
+        lines.map((line, lineIndex) => {
+          const top = underlineTop(line, rule.size)
+          const sample = sampleTop(line, top, UNDERLINE_THICKNESS)
+          const span = lineSpan(
+            line,
+            {
+              rtl: look.rtl,
+              paddingStart,
+              paddingEnd,
+              space,
+              spacesLeftInRtl: SPACES_LEFT_IN_RTL,
+            },
+            lineIndex === lines.length - 1,
+          )
+          const left = span.x + originX
+          return (
+            <View
+              key={lineIndex}
+              {...hidden}
+              style={{
+                position: 'absolute',
+                top,
+                ...leftEdge(left, look.rtl),
+                width: span.width,
+                height: UNDERLINE_THICKNESS,
+                overflow: 'hidden',
+              }}
+            >
+              <View
+                style={{
+                  position: 'absolute',
+                  top: -sample,
+                  ...leftEdge(-left, look.rtl),
+                  width: size.width,
+                }}
+              >
+                {underline}
+              </View>
+            </View>
+          )
+        })}
       {measured && (
         // One space in the block's face, to trim trailing spaces off each line.
         <RNText
           allowFontScaling={false}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
+          {...hidden}
           onTextLayout={(event) => update({ space: event.nativeEvent.lines[0]?.width ?? 0 })}
           style={{
             position: 'absolute',
@@ -1055,292 +1181,33 @@ type Measure = {
   look: PassageLook
   lines: readonly TextLine[]
   size: { width: number; height: number }
+  /** The block's top inside its parent. */
+  y: number
   space: number
   /** Left edge of shrink-wrapped end-aligned text inside the block; 0 when full width. */
   originX: number
   /** Laid-out width of the real paragraph, which its ghosts copy; null until measured. */
   textWidth: number | null
+  /** Lines of each prefix probe, by segment boundary. They do not depend on the paint. */
+  probes: ReadonlyMap<number, readonly TextLine[]>
 }
 
 // Last layout per parsed block, valid while its look holds.
 const measures = new WeakMap<Block, Measure>()
 
-// Both platforms centre the glyphs in a line box enlarged by lineHeight.
-function baselineOf(line: TextLine): number {
-  return line.y + (line.height + line.ascender - Math.abs(line.descender)) / 2
-}
-
 function underlineTop(line: TextLine, size: number): number {
   return baselineOf(line) + UNDERLINE_OFFSET * size
 }
 
-function underlineWindow(
-  line: TextLine,
-  space: number,
-  rtl: boolean,
-  paddingStart: number,
-  paddingEnd: number,
-  size: number,
-  last: boolean,
-): LineWindow {
-  const span = lineSpan(line, space, rtl, paddingStart, paddingEnd, last)
-  const top = underlineTop(line, size)
-  return {
-    left: span.x,
-    top,
-    width: span.width,
-    height: UNDERLINE_THICKNESS,
-    sample: sampleTop(line, top, UNDERLINE_THICKNESS),
-  }
-}
-
-const GHOST_CHROME = {
-  pointerEvents: 'none',
-  accessibilityElementsHidden: true,
-  importantForAccessibility: 'no-hide-descendants',
-} as const
-
-// Highlight sits under the words. One ghost fills the block; covers hide everything
-// except windows whose sample is their top. Lines that must read a different y keep
-// a clipped copy so the window still shows the translated sample.
-function clipGhosts(
-  windows: readonly LineWindow[],
-  size: { width: number; height: number },
-  rtl: boolean,
-  coverColor: string,
-  ghost: () => ReactNode,
-): ReactNode {
-  if (windows.length === 0) {
-    return null
-  }
-  const shared: LineWindow[] = []
-  const shifted: LineWindow[] = []
-  windows.forEach((opening) => {
-    if (opening.sample === opening.top) {
-      shared.push(opening)
-    } else {
-      shifted.push(opening)
-    }
-  })
-  const seam = 1 / PixelRatio.get()
-  return (
-    <>
-      {shared.length > 0 && (
-        <>
-          <View
-            {...GHOST_CHROME}
-            style={{
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              width: size.width,
-              height: size.height,
-              overflow: 'hidden',
-            }}
-          >
-            {ghost()}
-          </View>
-          {coverRects(size, shared, seam).map((rect, coverIndex) => (
-            <View
-              key={coverIndex}
-              {...GHOST_CHROME}
-              style={{
-                position: 'absolute',
-                ...leftEdge(rect.x, rtl),
-                top: rect.y,
-                width: rect.width,
-                height: rect.height,
-                backgroundColor: coverColor,
-              }}
-            />
-          ))}
-        </>
-      )}
-      {stripGhosts(shifted, size, rtl, ghost)}
-    </>
-  )
-}
-
-// Underline sits over the words. Clip each strip with overflow so page-colored
-// covers cannot hide the paragraph.
-function stripGhosts(
-  windows: readonly LineWindow[],
-  size: { width: number; height: number },
-  rtl: boolean,
-  ghost: () => ReactNode,
-): ReactNode {
-  if (windows.length === 0) {
-    return null
-  }
-  return windows.map((opening, key) => (
-    <View
-      key={key}
-      {...GHOST_CHROME}
-      style={{
-        position: 'absolute',
-        top: opening.top,
-        ...leftEdge(opening.left, rtl),
-        width: opening.width,
-        height: opening.height,
-        overflow: 'hidden',
-      }}
-    >
-      <View
-        style={{
-          position: 'absolute',
-          top: -opening.sample,
-          ...leftEdge(-opening.left, rtl),
-          width: size.width,
-          height: size.height,
-        }}
-      >
-        {ghost()}
-      </View>
-    </View>
-  ))
-}
-
-// Where a window at `top` reads the ghost's fill. A band or underline strip that spills
-// past its line box (Android at tight spacing) would show the next line's fill, so it
-// reads from the middle of its own line instead.
+// Where an underline strip at `top` reads the ghost's fill. A strip that spills past its
+// line box (Android at tight spacing) would show the next line's fill, so it reads from
+// the middle of its own line instead.
 export function sampleTop(
   line: { y: number; height: number },
   top: number,
   height: number,
 ): number {
   return top + height <= line.y + line.height ? top : line.y + (line.height - height) / 2
-}
-
-type Band = { top: number; height: number }
-
-// Swift fills a line's typographic bounds, so line spacing shows as a gap between
-// highlighted lines. iOS line metrics span the whole line box, so the font's ascent
-// and descent are em values measured off Swift's serif.
-function glyphBand(line: TextLine, size: number): Band {
-  return {
-    top: baselineOf(line) - BAND_ASCENT * size,
-    height: (BAND_ASCENT + BAND_DESCENT) * size,
-  }
-}
-
-type LineSpan = { x: number; width: number }
-
-// The line's text without its trailing spaces. Both platforms count a wrapped line's
-// trailing spaces in its width (measured). Under RTL, iOS puts them on the left of the
-// box. Android puts a wrapped line's spaces on the right, past the line's start
-// (measured). Android's last line counts those spaces in getLineMax, so right alignment
-// moves the left edge and the spaces sit on the left, like iOS.
-// Line x is measured inside the padding, so each side shifts back out to the block.
-function lineSpan(
-  line: TextLine,
-  space: number,
-  rtl: boolean,
-  paddingStart: number,
-  paddingEnd: number,
-  last: boolean,
-): LineSpan {
-  const trailing = /[ \u00a0]*$/.exec(line.text)?.[0].length ?? 0
-  const trim = Math.min(trailing * space, line.width)
-  let shift = 0
-  if (rtl && (Platform.OS === 'ios' || last)) {
-    shift = trim
-  }
-  const x = (rtl ? line.x + paddingEnd : line.x + paddingStart) + shift
-  return { x, width: line.width - trim }
-}
-
-export type LineWindow = {
-  left: number
-  top: number
-  width: number
-  height: number
-  sample: number
-}
-
-export type CoverRect = {
-  x: number
-  y: number
-  width: number
-  height: number
-}
-
-export function lineWindow(
-  line: TextLine,
-  space: number,
-  rtl: boolean,
-  paddingStart: number,
-  paddingEnd: number,
-  pad: number,
-  size: number,
-  last: boolean,
-): LineWindow {
-  const span = lineSpan(line, space, rtl, paddingStart, paddingEnd, last)
-  const band = glyphBand(line, size)
-  const left = span.x - pad
-  const top = band.top
-  const width = span.width + 2 * pad
-  const height = band.height
-  return {
-    left,
-    top,
-    width,
-    height,
-    sample: sampleTop(line, top, height),
-  }
-}
-
-// Covers that share a fractional edge can each round away from it and leave a pixel
-// row of backdrop showing, so side covers and the last cover overlap by `seam`.
-export function coverRects(
-  box: { width: number; height: number },
-  windows: readonly LineWindow[],
-  seam = 0,
-): CoverRect[] {
-  const covers: CoverRect[] = []
-  const push = (x: number, y: number, width: number, height: number): void => {
-    const left = Math.max(x, 0)
-    const top = Math.max(y, 0)
-    const right = Math.min(x + width, box.width)
-    const bottom = Math.min(y + height, box.height + seam)
-    const nextWidth = right - left
-    const nextHeight = bottom - top
-    if (nextWidth <= 0 || nextHeight <= 0) {
-      return
-    }
-    covers.push({ x: left, y: top, width: nextWidth, height: nextHeight })
-  }
-
-  let y = 0
-  for (const opening of windows) {
-    push(0, y, box.width, opening.top - y)
-    y = opening.top + opening.height
-  }
-  push(0, y, box.width, box.height + seam - y)
-
-  for (const opening of windows) {
-    const top = opening.top - seam
-    const height = opening.height + 2 * seam
-    push(0, top, opening.left, height)
-    push(opening.left + opening.width, top, box.width - (opening.left + opening.width), height)
-  }
-
-  return covers
-}
-
-const FILL_LAYERS = ['fill', 'dimFill'] as const
-
-function isFill(layer: Layer): boolean {
-  return layer === 'fill' || layer === 'dimFill'
-}
-
-// Opaque in both backdrops; the dimmed backdrop fades as a whole, so copies never stack.
-function backdrop(
-  layer: Layer,
-  fill: HighlightPaint | undefined,
-  dimmed: boolean,
-): string | undefined {
-  const painted = layer === (dimmed ? 'dimFill' : 'fill')
-  return painted ? fill?.background : undefined
 }
 
 // Fabric iOS misplaces inline-View attachments (labels, note icons) when a
@@ -1384,6 +1251,7 @@ function sameBlockState(a: BlockViewProps, b: BlockViewProps): boolean {
     a.onBlockLayout !== b.onBlockLayout ||
     a.onBlockRef !== b.onBlockRef ||
     a.onVerseLines !== b.onVerseLines ||
+    a.onHighlightLines !== b.onHighlightLines ||
     blockProbed(a.block, a.probeVerses) !== blockProbed(b.block, b.probeVerses) ||
     (a.focus === null) !== (b.focus === null)
   ) {
@@ -1417,7 +1285,6 @@ type IndicatorLabelProps = {
   live: boolean
   onPress: ((verse: number) => void) | undefined
   style: ViewStyle
-  boxFill: ReactNode
   textStyle: TextStyle
   foreground: string
   background: string | undefined
@@ -1430,7 +1297,6 @@ function IndicatorLabel({
   live,
   onPress,
   style,
-  boxFill,
   textStyle,
   foreground,
   background,
@@ -1446,7 +1312,6 @@ function IndicatorLabel({
       accessibilityLabel={live ? (indicator.accessibilityLabel ?? text.trim()) : undefined}
       style={style}
     >
-      {boxFill}
       <RNText
         allowFontScaling={false}
         style={{
