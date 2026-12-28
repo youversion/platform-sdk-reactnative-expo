@@ -136,10 +136,22 @@ function walk(doc: Document): Block[] {
       }
     }
 
+    // Core wraps a verse in a `yv-v` span, but stops at an element that holds the next
+    // marker. What it leaves bare (a `qs` that runs over a verse boundary) belongs to the
+    // verse opened last, as in Swift. A bare count cell carries its row's verse the same
+    // way, so it highlights with the name (unlike web). A heading takes no verse.
+    const verseOf = (wrapped: number | null): number | null => {
+      if (wrapped !== null || heading) {
+        return wrapped
+      }
+      return carried
+    }
+
     let qsSpans = 0
     const visit = (
       node: Node,
-      verse: number | null,
+      /** The enclosing `yv-v` span's verse; null outside one. */
+      wrapped: number | null,
       chars: readonly string[],
       qsSpan: number | null,
     ): void => {
@@ -147,7 +159,7 @@ function walk(doc: Document): Block[] {
         const text = (node.textContent ?? '').replace(/[ \t\n\r]+/g, ' ')
         if (text !== '') {
           push(
-            verse,
+            verseOf(wrapped),
             qsSpan === null
               ? { kind: 'text', text, classes: chars }
               : { kind: 'text', text, classes: chars, qsSpan },
@@ -177,7 +189,7 @@ function walk(doc: Document): Block[] {
       }
       const noteHtml = child.getAttribute('data-verse-footnote-content')
       if (noteHtml !== null) {
-        push(verse, { kind: 'note', html: noteHtml })
+        push(verseOf(wrapped), { kind: 'note', html: noteHtml })
         return
       }
       const childClasses = classList(child)
@@ -185,14 +197,17 @@ function walk(doc: Document): Block[] {
         return
       }
       if (childClasses.includes('yv-vlbl')) {
-        push(verse, { kind: 'label', text: (child.textContent ?? '').trim() })
+        push(verseOf(wrapped), { kind: 'label', text: (child.textContent ?? '').trim() })
         return
       }
-      let nextVerse = verse
+      let nextVerse = wrapped
       if (childClasses.includes('yv-v')) {
         const v = Number(child.getAttribute('v'))
-        nextVerse = Number.isInteger(v) && v > 0 ? v : verse
-        carried = nextVerse
+        if (Number.isInteger(v) && v > 0) {
+          nextVerse = v
+        }
+        // A marker without a usable number keeps the verse around it.
+        carried = verseOf(nextVerse)
       }
       const nextChars = childClasses.length > 0 ? [...chars, ...childClasses] : chars
       // Nested markup and entities stay in the same source span; a sibling `qs` starts a new one.
@@ -236,10 +251,8 @@ function walk(doc: Document): Block[] {
       movedSpace = null
     }
 
-    // A bare count cell carries the row's verse, so it highlights with the name (unlike web).
-    const blockVerse = heading ? null : carried
     for (const node of nodes) {
-      visit(node, blockVerse, [], null)
+      visit(node, null, [], null)
     }
     if (!split || segments.length > 0) {
       flush()

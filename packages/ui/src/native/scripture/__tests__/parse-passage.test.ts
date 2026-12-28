@@ -178,6 +178,21 @@ describe('parsePassage', () => {
     expect(verses.get(2)?.text).toBe('And the earth')
   })
 
+  it('gives words core leaves outside a verse span to the verse opened last', () => {
+    // Core stops wrapping verse 1 at the span that holds the verse 2 marker.
+    const html =
+      '<div><div class="p"><span class="yv-v" v="1"></span>One ' +
+      '<span class="wj">two <span class="yv-v" v="2"></span>three</span> four</div>' +
+      '<div class="q2">five</div></div>'
+    const { blocks, verses } = parsePassage(html)
+    expect(blocks.map((block) => block.segments.map((segment) => segment.verse))).toEqual([
+      [1, 2],
+      [2],
+    ])
+    expect(verses.get(1)?.text).toBe('One two')
+    expect(verses.get(2)?.text).toBe('three four five')
+  })
+
   it('sets a footnote against the word before it', () => {
     const html =
       '<div><div class="q1"><span class="yv-v" v="2"></span><span class="yv-vlbl">2</span>' +
@@ -684,6 +699,34 @@ describe('parsePassage', () => {
       ])
       expect(blocks[1]?.classes).toEqual(classes)
       expect(verses.get(17)?.text).toBe('Verse text. higgajon, sela')
+    },
+  )
+
+  it.each(['', 'Verse text.'])(
+    'keeps each verse of a qs that runs over a verse boundary after "%s"',
+    (prefix) => {
+      const html =
+        `<div><div class="q1"><span class="yv-v" v="1"></span>${prefix}` +
+        '<span class="qs">First direction<span class="yv-v" v="2"></span>Second direction</span>' +
+        'Following verse two.</div></div>'
+      const { blocks } = parsePassage(html)
+      const opening = prefix === '' ? [] : [[prefix, 'left', [1]]]
+      expect(blocks.map(lineSummary)).toEqual([
+        ...opening,
+        ['First directionSecond direction', 'end', [1, 2]],
+        ['Following verse two.', 'left', [2]],
+      ])
+      const only = (verse: number): readonly Block[] =>
+        blocksInSpan(
+          blocks,
+          { book: 'PSA', chapter: '9', verses: { start: verse, end: verse } },
+          true,
+        )
+      expect(only(1).map(lineSummary)).toEqual([...opening, ['First direction', 'end', [1]]])
+      expect(only(2).map(lineSummary)).toEqual([
+        ['Second direction', 'end', [2]],
+        ['Following verse two.', 'left', [2]],
+      ])
     },
   )
 
