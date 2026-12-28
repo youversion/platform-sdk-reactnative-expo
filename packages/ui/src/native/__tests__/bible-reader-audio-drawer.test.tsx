@@ -28,6 +28,10 @@ import {
 import type { BibleReaderBodyProps } from '../bible-reader-body-props'
 import { BibleReader } from '../bible-reader'
 import { useReaderAudioChrome } from '../reader-audio-chrome'
+import {
+  readerAudioDrawerDragCollapses,
+  readerAudioDrawerDragShouldCapture,
+} from '../reader-audio-drawer'
 
 type Timing = { verse: string; start: number; end: number }
 
@@ -298,7 +302,9 @@ describe('BibleReader audioMode', () => {
       fireEvent.press(screen.getByTestId('readerAudioCollapse'))
     })
     await flush()
-    expect(screen.queryByTestId('readerAudioDrawer')).toBeNull()
+    await waitFor(() => {
+      expect(screen.queryByTestId('readerAudioDrawer')).toBeNull()
+    })
     expect(transport.pauseCalls).toBe(0)
     expect(screen.getByTestId('reader-audio-drawer-open').props.children).toBe('closed')
     expect(screen.getByTestId('reader-audio-drawer-inset').props.children).toBe('0')
@@ -370,5 +376,19 @@ describe('BibleReader audioMode', () => {
     expect(screen.getByTestId('reader-toolbar-search')).toBeTruthy()
     expect(screen.getByTestId('reader-toolbar-bottom')).toBeTruthy()
     expect(screen.queryByTestId('reader-toolbar')).toBeTruthy()
+  })
+})
+
+describe('reader audio drawer drag', () => {
+  it('collapses only after a downward drag', () => {
+    expect(readerAudioDrawerDragCollapses(40, 4)).toBe(true)
+    expect(readerAudioDrawerDragCollapses(20, 0)).toBe(false)
+    expect(readerAudioDrawerDragCollapses(40, 50)).toBe(false)
+  })
+
+  it('leaves a scrubber drag with the scrubber', () => {
+    expect(readerAudioDrawerDragShouldCapture(20, 2, false)).toBe(true)
+    expect(readerAudioDrawerDragShouldCapture(20, 2, true)).toBe(false)
+    expect(readerAudioDrawerDragShouldCapture(8, 30, false)).toBe(false)
   })
 })
