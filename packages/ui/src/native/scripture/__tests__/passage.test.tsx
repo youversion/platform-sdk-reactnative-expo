@@ -1002,30 +1002,44 @@ describe('table columns', () => {
 
   it('keeps a text-bearing ib in normal flow with room for wrapped lines', () => {
     const wrapped = 'A long intro blank-line paragraph that wraps onto a second line of text'
-    const { blocks } = parsePassage(`<div><div class="ib">${wrapped}</div></div>`)
+    const { blocks } = parsePassage(
+      `<div><div class="ib"><span class="yv-v" v="1"></span>${wrapped}</div></div>`,
+    )
+    const heights: number[] = []
     render(
       <LocaleProvider locale="en">
         <Passage
           blocks={blocks}
           look={LOOK}
-          selected={new Set()}
+          selected={new Set([1])}
           paint={new Map()}
           focus={null}
           onVersePress={() => undefined}
           onNotePress={() => undefined}
-          onBlockLayout={() => undefined}
+          onBlockLayout={(_index, _y, height) => {
+            heights.push(height)
+          }}
           onBlockRef={() => undefined}
         />
       </LocaleProvider>,
     )
+    const lineHeight = LOOK.fontSize * LOOK.lineMultiple
+    fireWrappedLines([
+      { text: 'A long intro blank-line paragraph that wraps ', y: 0, height: lineHeight },
+      { text: 'onto a second line of text', y: lineHeight, height: lineHeight },
+    ])
     expect(screen.getByText(wrapped)).toBeTruthy()
     expect(runFontSize(wrapped)).toBe(LOOK.fontSize)
+    expect(textAligns(wrapped)).toEqual(['left'])
+    expect(heights.at(-1)).toBeGreaterThanOrEqual(lineHeight * 2)
   })
 
   it('draws text-bearing ie labels in order with surrounding iex prose', () => {
     const { blocks } = parsePassage(
-      '<div><div class="ie">Author:</div>' +
+      '<div><div class="ie"></div>' +
+        '<div class="ie">Author:</div>' +
         '<div class="iex">Moses wrote this.</div>' +
+        '<div class="ie"> \n </div>' +
         '<div class="ie">Date:</div>' +
         '<div class="iex">Around 1400 BC.</div></div>',
     )
@@ -1044,10 +1058,15 @@ describe('table columns', () => {
         />
       </LocaleProvider>,
     )
-    expect(screen.getByText('Author:')).toBeTruthy()
-    expect(screen.getByText('Moses wrote this.')).toBeTruthy()
-    expect(screen.getByText('Date:')).toBeTruthy()
-    expect(screen.getByText('Around 1400 BC.')).toBeTruthy()
+    const drawn = screen.root
+      .findAll((node) => node.type === Text)
+      .flatMap((node) =>
+        Children.toArray(node.props.children).flatMap((child) =>
+          isValidElement(child) || child === '\u2060' || child === '' ? [] : [child],
+        ),
+      )
+    expect(drawn).toEqual(['Author:', 'Moses wrote this.', 'Date:', 'Around 1400 BC.'])
+    expect(screen.queryByText('\u00a0')).toBeNull()
   })
 })
 

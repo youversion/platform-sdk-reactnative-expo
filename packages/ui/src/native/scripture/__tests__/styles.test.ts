@@ -87,7 +87,12 @@ describe('resolveBlock', () => {
         bottom: 0.6,
       })
     }
-    expect(resolveBlock(['pi2'], F)).toMatchObject({ firstIndent: 0.75 * F, headIndent: 32 })
+    expect(resolveBlock(['pi2'], F)).toMatchObject({
+      firstIndent: 0.75 * F,
+      headIndent: 32,
+      top: 0,
+      bottom: 0,
+    })
   })
 
   it('quotes an intro passage in italic with a full em around it', () => {
