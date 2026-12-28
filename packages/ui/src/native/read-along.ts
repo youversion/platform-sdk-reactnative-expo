@@ -27,8 +27,8 @@ export type ReadAlongViewport = {
 }
 
 /**
- * Open-drawer chrome the Read Along bar uses for auto-scroll.
- * YPE-7190 will supply the real open state and covered height.
+ * Drawer chrome Read Along uses for auto-scroll. `coveredHeight` is the open
+ * drawer's inset over the chapter, and `0` when the drawer is collapsed.
  */
 export type ReaderAudioDrawerChrome = {
   /** Drawer mode is showing the chapter, not the focused Lyrics view. */

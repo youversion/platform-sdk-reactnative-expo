@@ -594,9 +594,15 @@ export function BibleReader({
     previousChapter,
     onChapterChange: applyReaderLocation,
   })
-  // TODO(YPE-7190): pass the open drawer's covered height and open state from
-  // the reader's audio drawer. Until that branch lands, Read Along stays off.
-  const readAlong = useReaderReadAlong(lyrics, null)
+  const readAlongChrome =
+    audioMode === 'drawer' && lyrics.readerSession && !lyrics.showsLyrics
+      ? {
+          active: true,
+          open: lyrics.showsDrawer,
+          coveredHeight: lyrics.showsDrawer ? drawerCoveredHeight : 0,
+        }
+      : null
+  const readAlong = useReaderReadAlong(lyrics, readAlongChrome)
 
   const highlightPermissionFlow = useHighlightPermissionFlow({
     versionId: appliedVersionId,

@@ -133,7 +133,7 @@ class FakeAudioBibles {
 }
 
 function VerseBody(props: BibleReaderBodyProps) {
-  const { onChapterVerses, versionId, book, chapter } = props
+  const { onChapterVerses, versionId, book, chapter, readAlong } = props
   const chrome = useReaderAudioChrome()
   useEffect(() => {
     if (
@@ -156,6 +156,7 @@ function VerseBody(props: BibleReaderBodyProps) {
     <View testID="reader-body">
       <Text testID="reader-audio-drawer-open">{chrome.readerAudioDrawerOpen ? 'open' : 'closed'}</Text>
       <Text testID="reader-audio-drawer-inset">{String(chrome.readerAudioDrawerInset)}</Text>
+      <Text testID="reader-read-along">{readAlong?.verses.join(',') ?? ''}</Text>
     </View>
   )
 }
@@ -265,6 +266,9 @@ describe('BibleReader audioMode', () => {
     await flush()
     expect(screen.getByTestId('reader-lyrics')).toBeTruthy()
     expect(screen.queryByTestId('readerAudioDrawer')).toBeNull()
+    expect(
+      screen.getByTestId('reader-read-along', { includeHiddenElements: true }).props.children,
+    ).toBe('')
   })
 
   it('starts audio and opens the drawer on the first Play tap', async () => {
@@ -282,6 +286,7 @@ describe('BibleReader audioMode', () => {
     expect(screen.getByTestId('reader-body')).toBeTruthy()
     expect(transport.playCalls).toBeGreaterThan(0)
     expect(screen.getByTestId('reader-audio-drawer-open').props.children).toBe('open')
+    expect(screen.getByTestId('reader-read-along').props.children).toBe('1')
   })
 
   it('collapses the drawer without stopping playback, then reopens at the same place', async () => {
@@ -302,6 +307,7 @@ describe('BibleReader audioMode', () => {
     expect(transport.pauseCalls).toBe(0)
     expect(screen.getByTestId('reader-audio-drawer-open').props.children).toBe('closed')
     expect(screen.getByTestId('reader-audio-drawer-inset').props.children).toBe('0')
+    expect(screen.getByTestId('reader-read-along').props.children).toBe('1')
 
     await act(async () => {
       fireEvent.press(screen.getByTestId('readerAudioOpenLyrics'))
