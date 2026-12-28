@@ -178,7 +178,8 @@ export function useReaderLyrics({
     }
     const key = chapterKey(versionId, book, chapter)
     const playing = sharedPlayback()?.isOwnerPlaying(ownerId) ?? false
-    controller.followLocation(key, playing)
+    // A second chapter change can land while the first load has already stopped playback.
+    controller.followLocation(key, controller.intendsPlay(playing))
     controller.enterChapter(key)
     sharedPlayback()?.stopOwner(ownerId)
   }, [book, chapter, controller, enabled, ownerId, versionId])
