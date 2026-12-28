@@ -543,6 +543,13 @@ function selahRunEnd(placed: readonly PlacedInline[], start: number): number {
   return runEnd
 }
 
+function isBareVerseLabel(placed: readonly PlacedInline[]): boolean {
+  return (
+    placed.some((item) => item.inline.kind === 'label') &&
+    placed.every((item) => item.inline.kind === 'label' || isBlankText(item.inline))
+  )
+}
+
 function splitSelahPauses(block: Block): Block[] {
   if (block.table !== undefined) {
     return [block]
@@ -552,6 +559,7 @@ function splitSelahPauses(block: Block): Block[] {
     return [block]
   }
   const blocks: Block[] = []
+  let leadingLabel: readonly PlacedInline[] = []
   let cursor = 0
   while (cursor < placed.length) {
     const current = placed[cursor]
@@ -575,7 +583,10 @@ function splitSelahPauses(block: Block): Block[] {
       const shared = placed[end]
       let proseHead: PlacedInline | undefined
       let nextCursor = end
-      if (shared?.inline.kind === 'text' && !inOtherSelahSpan(shared.inline, placed[cursor]?.inline.qsSpan)) {
+      if (
+        shared?.inline.kind === 'text' &&
+        !inOtherSelahSpan(shared.inline, placed[cursor]?.inline.qsSpan)
+      ) {
         const split = splitLeadingPausePunctuation(shared.inline.text)
         if (split !== null) {
           const peeled = peelPausePunctBeforeOpeningQuote(split)
@@ -616,7 +627,8 @@ function splitSelahPauses(block: Block): Block[] {
           }
         }
       }
-      const pause = blockFromPlaced(pauseClasses, block.heading, pauseItems)
+      const pause = blockFromPlaced(pauseClasses, block.heading, [...leadingLabel, ...pauseItems])
+      leadingLabel = []
       if (pause !== null) {
         blocks.push(pause)
       }
@@ -650,7 +662,14 @@ function splitSelahPauses(block: Block): Block[] {
       }
       end += 1
     }
-    const prose = blockFromPlaced(block.classes, block.heading, placed.slice(cursor, end))
+    const proseItems = placed.slice(cursor, end)
+    // Every `qr` line is right-aligned, so a verse number shares the line of the pause it opens.
+    if (block.classes.includes('qr') && end < placed.length && isBareVerseLabel(proseItems)) {
+      leadingLabel = proseItems
+      cursor = end
+      continue
+    }
+    const prose = blockFromPlaced(block.classes, block.heading, proseItems)
     if (prose !== null) {
       blocks.push(prose)
     }

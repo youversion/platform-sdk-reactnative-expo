@@ -521,6 +521,23 @@ describe('parsePassage', () => {
     expect(blocks.map((block) => block.classes)).toEqual([['qr'], ['qr']])
   })
 
+  it.each([
+    ['one pause', '<span class="qs">Selah</span>', ['[16]Selah']],
+    [
+      'sibling pauses',
+      '<span class="qs">Higgaion</span><span class="qs">Selah</span>',
+      ['[16]Higgaion', 'Selah'],
+    ],
+    ['words first', 'Words. <span class="qs">Selah</span>', ['[16]Words. ', 'Selah']],
+  ])('keeps the verse number beside what it opens inside qr: %s', (_name, body, expected) => {
+    const html =
+      '<div><div class="qr"><span class="yv-v" v="16"></span>' +
+      `<span class="yv-vlbl">16</span>${body}</div></div>`
+    const { blocks } = parsePassage(html)
+    expect(blocks.map((block) => words([block]))).toEqual(expected)
+    expect(blocks.map((block) => block.classes)).toEqual(expected.map(() => ['qr']))
+  })
+
   it('leaves a qs pause inside qr on that right-aligned line', () => {
     const html =
       '<div><div class="qr"><span class="qs">Pause in his presence</span>' +
