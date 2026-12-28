@@ -1283,6 +1283,41 @@ describe('useReaderLyrics — narrators', () => {
     expect(result.current.lyrics.isPlaying).toBe(true)
   })
 
+  it('keeps the playing narrator when one host filter excludes a narrator while a catalog refresh is loading', async () => {
+    mmkvStorage.set(READER_AUDIO_BIBLE_STABLE_ID_PERSIST_KEY, 'stable-untimed')
+    audio.catalog = ['3', '3112']
+    const reverse: AudioBibleSelection = (_passage, catalog) => [...catalog].reverse()
+    const { result, rerender } = await mount('JHN.1', { selection: reverse })
+    await press(() => result.current.lyrics.openLyrics())
+    expect(result.current.lyrics.recording?.id).toBe('3112')
+    expect(result.current.lyrics.isPlaying).toBe(true)
+
+    const source = {
+      appKey: 'test-key',
+      apiHost: 'api.youversion.com',
+      installationId: mmkvStorage.getString('yvp.installationId') ?? '',
+    }
+    for (let bibleId = 200; bibleId < 200 + MAX_CACHED_AUDIO_PAGES; bibleId += 1) {
+      await loadCachedAudioBiblePage(source, audio.api.list, bibleId, 99, undefined)
+    }
+    audio.catalog = ['3', '3112', 'untimed']
+    const release = audio.hold('untimed', 'JHN.1')
+
+    const excluded = new Set<string>()
+    const selection: AudioBibleSelection = (_passage, catalog) =>
+      catalog.filter((entry) => !excluded.has(entry.id))
+    rerender({ selection })
+    await flush()
+    excluded.add('untimed')
+    rerender({ selection })
+    await flush()
+    release()
+    await flush()
+    expect(result.current.lyrics.recordings.map((entry) => entry.id)).toEqual(['3', '3112'])
+    expect(result.current.lyrics.recording?.id).toBe('3112')
+    expect(result.current.lyrics.isPlaying).toBe(true)
+  })
+
   it('uses the saved narrator while the host excludes a session-only pick', async () => {
     audio.stableIds.set('3112', '')
     const withoutPick: AudioBibleSelection = (_passage, catalog) =>

@@ -10,7 +10,12 @@ import type { TimedVerse } from './bible-audio-clip'
 import type { BibleAudioPlayback } from './bible-audio-playback'
 import { getSharedBibleAudioPlayback } from './bible-audio-session'
 import type { AudioBibleSelection } from './bible-audio-types'
-import { loadReaderRecordings, readerSelectionKey, type ReaderRecording } from './reader-audio-load'
+import {
+  loadReaderRecordings,
+  readerSelectionKey,
+  recordingIdsKey,
+  type ReaderRecording,
+} from './reader-audio-load'
 import {
   preferredRouteId,
   readPreferredAudioBibleStableId,
@@ -291,14 +296,13 @@ export function useReaderLyrics({
     }
     const generation = controller.currentGeneration()
     const abort = new AbortController()
-    const selectionUsed = selectionRef.current
     const request = { versionId, bookId: book, chapter: chapterNumber, verseNumbers }
     let refreshCatalog: readonly AudioBible[] | null = null
     let eligible: readonly AudioBible[] = []
     void loadReaderRecordings(audio, {
       ...request,
       source: { appKey, apiHost, installationId },
-      selection: selectionUsed,
+      selection: selectionRef.current,
       preferredId: controller.preferredRecordingId(),
       preferredStableId: readPreferredAudioBibleStableId(),
       signal: abort.signal,
@@ -313,7 +317,8 @@ export function useReaderLyrics({
           return
         }
         const catalog = refreshCatalog ?? applied.catalog
-        const selectionKey = readerSelectionKey(request, catalog, selectionUsed)
+        // Key what the load used: the same host function can pick differently by now.
+        const selectionKey = recordingIdsKey(eligible)
         // The host changed its selection during the load: refresh again before touching playback.
         if (selectionKey !== readerSelectionKey(request, catalog, selectionRef.current)) {
           setApplied({ loadKey: applied.loadKey, catalog, selectionKey: null })

@@ -43,9 +43,11 @@ export function readerSelectionKey(
   catalog: readonly AudioBible[],
   selection: AudioBibleSelection | undefined,
 ): string {
-  return selectRecordings(readerPassage(request), catalog, selection)
-    .map((recording) => recording.id)
-    .join(',')
+  return recordingIdsKey(selectRecordings(readerPassage(request), catalog, selection))
+}
+
+export function recordingIdsKey(recordings: readonly AudioBible[]): string {
+  return recordings.map((recording) => recording.id).join(',')
 }
 
 function readerPassage(request: ReaderPassageRequest): AudioBiblePassage {
