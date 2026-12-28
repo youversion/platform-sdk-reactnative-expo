@@ -198,6 +198,18 @@ function textAligns(sentence: string): string[] {
   })
 }
 
+function runFontSize(sentence: string): number {
+  let current: ReactTestInstance | null = screen.getByText(sentence)
+  while (current !== null) {
+    const size = StyleSheet.flatten(current.props.style)?.fontSize
+    if (typeof size === 'number') {
+      return size
+    }
+    current = current.parent
+  }
+  throw new Error(`no fontSize for ${sentence}`)
+}
+
 /** End-aligned Selah sits in a full-width row pinned with flex-end (passage direction). */
 function endEdgeJustifies(sentence: string): string[] {
   return screen.getAllByText(sentence).map((node) => {
@@ -328,6 +340,36 @@ describe('paragraph alignment', () => {
     expect(textAligns('סלה')).toEqual(['right'])
     expect(endEdgeShrinks('סלה')).toEqual([{ flexShrink: 1, maxWidth: '100%' }])
   })
+
+  it.each([20, 30])(
+    'draws an intro ending title at 1.6× body size and restores body size after it at %s',
+    (fontSize) => {
+      const html =
+        '<div><div class="imte">The <span class="it">Ending</span> <span class="bd">Title</span> ' +
+        '<span class="pn">Lord</span></div>' +
+        '<div class="p">Following prose.</div></div>'
+      render(
+        <LocaleProvider locale="en">
+          <Passage
+            blocks={parsePassage(html).blocks}
+            look={{ ...LOOK, fontSize }}
+            selected={new Set()}
+            paint={new Map()}
+            focus={null}
+            onVersePress={() => undefined}
+            onNotePress={() => undefined}
+            onBlockLayout={() => undefined}
+            onBlockRef={() => undefined}
+          />
+        </LocaleProvider>,
+      )
+      expect(screen.getByText('The ')).toBeTruthy()
+      for (const word of ['Ending', 'Title', 'Lord']) {
+        expect(runFontSize(word)).toBe(fontSize * 1.6)
+      }
+      expect(runFontSize('Following prose.')).toBe(fontSize)
+    },
+  )
 
   it('keeps the named footnote button aligned after text reflows within the block', () => {
     const html = '<span>Or</span>'

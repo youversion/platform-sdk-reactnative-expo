@@ -110,22 +110,36 @@ describe('resolveBlock', () => {
   })
 
   it('centers an intro ending title, bold, with a full em above', () => {
-    expect(resolveBlock(['imte'], F)).toMatchObject({
-      weight: 700,
-      top: 1,
-      bottom: 0.25,
-      align: 'center',
-    })
-    expect(resolveBlock(['imte1'], F)).toMatchObject(resolveBlock(['imte'], F))
+    for (const fontSize of [F, 30]) {
+      expect(resolveBlock(['imte'], fontSize)).toMatchObject({
+        size: fontSize * 1.6,
+        weight: 700,
+        top: 1,
+        bottom: 0.25,
+        align: 'center',
+      })
+      expect(resolveBlock(['imte1'], fontSize)).toMatchObject(resolveBlock(['imte'], fontSize))
+    }
   })
 
   it('centers an italic intro ending subtitle', () => {
-    expect(resolveBlock(['imte2'], F)).toMatchObject({
-      italic: true,
-      align: 'center',
-      top: 0.5,
-      bottom: 0.15,
-    })
+    for (const fontSize of [F, 30]) {
+      expect(resolveBlock(['imte2'], fontSize)).toMatchObject({
+        size: fontSize * 1.3,
+        italic: true,
+        align: 'center',
+        top: 0.5,
+        bottom: 0.15,
+      })
+    }
+  })
+
+  it('keeps an intro ending title size when nested runs change emphasis', () => {
+    expect(resolveChars(['it'])).toMatchObject({ italic: true, scale: null })
+    expect(resolveChars(['bd'])).toMatchObject({ weight: 700, scale: null })
+    expect(resolveChars(['pn'])).toMatchObject({ weight: 400, italic: false, scale: null })
+    expect(resolveBlock(['imte'], F).size).toBe(F * 1.6)
+    expect(resolveBlock(['p'], F).size).toBe(F)
   })
 
   it('indents an intro outline one step deeper at each level', () => {

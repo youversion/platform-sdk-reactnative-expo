@@ -88,6 +88,21 @@ describe('parsePassage', () => {
     expect(verses.get(2)?.text).toBe('but whose delight')
   })
 
+  it('keeps an intro ending title visible with nested emphasis', () => {
+    const html =
+      '<div><div class="imte">The <span class="it">Ending</span> <span class="bd">Title</span> ' +
+      '<span class="pn">Lord</span></div>' +
+      '<div class="p">Following prose.</div></div>'
+    const { blocks } = parsePassage(html)
+    expect(blocks.map((block) => block.classes)).toEqual([['imte'], ['p']])
+    const title = blocks[0]
+    if (title === undefined) {
+      throw new Error('expected the intro ending title')
+    }
+    expect(lineTexts(title)).toEqual(['The ', 'Ending', ' ', 'Title', ' ', 'Lord'])
+    expect(title.heading).toBe(false)
+  })
+
   it('keeps an sr section reference out of the previous verse', () => {
     const html =
       '<div><div class="p"><span class="yv-v" v="1"></span><span class="yv-vlbl">1</span>In the beginning</div>' +
