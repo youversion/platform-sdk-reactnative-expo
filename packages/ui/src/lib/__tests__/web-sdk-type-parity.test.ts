@@ -160,7 +160,10 @@ type _card = Assert<
 type _votd = Assert<Equals<VerseOfTheDayProps, ExpectedVerseOfTheDayProps>>
 type _text = Assert<Equals<BibleTextViewProps, ExpectedBibleTextViewProps>>
 type _reader = Assert<
-  Equals<Omit<BibleReaderProps, 'audioBibleSelection'>, ExpectedBibleReaderProps>
+  Equals<
+    Omit<BibleReaderProps, 'audioBibleSelection' | 'audioMode' | 'toolbarPlacement'>,
+    ExpectedBibleReaderProps
+  >
 >
 type _passageState = Assert<Equals<BibleTextViewPassageState, ExpectedPassage>>
 

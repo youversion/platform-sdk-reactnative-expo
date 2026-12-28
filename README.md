@@ -175,7 +175,7 @@ See `BibleReader` in the [component reference](https://developers.youversion.com
 
 #### Listening
 
-The Reader toolbar shows Play when the chapter has audio for the current version. Unlike `BibleCard`, there is no prop to turn it on. Play opens Lyrics: the chapter's text follows the narration, with verse and chapter skips, speed, a sleep timer, and a narrator picker. Back leaves Lyrics and stops playback. It needs the same `expo-audio` peer and config plugin as `BibleCard` audio (see [Displaying Scripture](#displaying-scripture)), and Expo web does not show it.
+The Reader toolbar shows Play when the chapter has audio for the current version. Unlike `BibleCard`, there is no prop to turn it on. Play opens Lyrics: the chapter's text follows the narration, with verse and chapter skips, speed, a sleep timer, and a narrator picker. Back leaves Lyrics and stops playback. Pass `audioMode="drawer"` to open a bottom drawer over the chapter instead. Closing that drawer keeps playback going. Omit `audioMode`, or pass `"lyrics"`, to keep Lyrics. `toolbarPlacement="bottom"` puts the chapter and version pickers on a bottom bar. It needs the same `expo-audio` peer and config plugin as `BibleCard` audio (see [Displaying Scripture](#displaying-scripture)), and Expo web does not show it.
 
 `audioBibleSelection` chooses which recordings Lyrics can play, in preference order. Return an empty list to hide Play:
 

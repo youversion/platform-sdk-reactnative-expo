@@ -45,8 +45,14 @@ type UseReaderLyricsOptions = {
 
 export type ReaderLyricsApi = {
   available: boolean
+  /** True while this chapter's audio lookup has not finished. */
+  audioChecking: boolean
+  /** Last finished lookup. Null until the first one finishes. */
+  audioConfirmed: boolean | null
   showsLyrics: boolean
   showsDrawer: boolean
+  /** Drawer mode has started. Survives collapse. */
+  readerSession: boolean
   changingChapter: boolean
   rate: number
   sleepMinutes: number | null
@@ -59,6 +65,10 @@ export type ReaderLyricsApi = {
   /** Feeds `useReaderLyricsLive`; only the view that shows playback should subscribe. */
   live: ReaderLyricsLiveSource
   openLyrics: () => void
+  /** Opens the reader drawer. The first open starts playback; a later open only shows it. */
+  openReaderDrawer: () => void
+  /** Hides the reader drawer without stopping playback. */
+  collapseReaderDrawer: () => void
   dismiss: () => void
   toggleDrawer: () => void
   togglePlay: () => void
@@ -167,7 +177,10 @@ export function useReaderLyrics({
     if (!enabled) {
       return
     }
-    controller.enterChapter(chapterKey(versionId, book, chapter))
+    const key = chapterKey(versionId, book, chapter)
+    const playing = sharedPlayback()?.isOwnerPlaying(ownerId) ?? false
+    controller.followLocation(key, playing)
+    controller.enterChapter(key)
     sharedPlayback()?.stopOwner(ownerId)
   }, [book, chapter, controller, enabled, ownerId, versionId])
 
@@ -408,8 +421,11 @@ export function useReaderLyrics({
 
   return {
     available: enabled && snapshot.available,
+    audioChecking: !enabled || snapshot.checking,
+    audioConfirmed: enabled ? snapshot.confirmed : null,
     showsLyrics: snapshot.showsLyrics,
     showsDrawer: snapshot.showsDrawer,
+    readerSession: snapshot.readerSession,
     changingChapter: snapshot.changingChapter,
     rate: snapshot.rate,
     sleepMinutes: snapshot.sleepMinutes,
@@ -425,6 +441,15 @@ export function useReaderLyrics({
       if (play) {
         playFrom(null)
       }
+    },
+    openReaderDrawer(): void {
+      const play = controller.openReaderDrawer()
+      if (play) {
+        playFrom(null)
+      }
+    },
+    collapseReaderDrawer(): void {
+      controller.collapseReaderDrawer()
     },
     dismiss(): void {
       controller.dismiss()

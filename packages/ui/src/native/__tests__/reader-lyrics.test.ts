@@ -80,6 +80,40 @@ describe('reader lyrics session', () => {
     expect(next.shouldPlay).toBe(true)
   })
 
+  it('opens the reader drawer without covering Lyrics, then collapse keeps the session', () => {
+    const session = new ReaderLyricsController()
+    session.finishLoad(session.startLoad('3034:JHN:1').generation, '3034:JHN:1', [recording()])
+    expect(session.openReaderDrawer()).toBe(true)
+    expect(session.getSnapshot().showsLyrics).toBe(false)
+    expect(session.getSnapshot().showsDrawer).toBe(true)
+    expect(session.getSnapshot().readerSession).toBe(true)
+
+    session.collapseReaderDrawer()
+    expect(session.getSnapshot().showsDrawer).toBe(false)
+    expect(session.getSnapshot().readerSession).toBe(true)
+    expect(session.getSnapshot().recording).not.toBeNull()
+
+    expect(session.openReaderDrawer()).toBe(false)
+    expect(session.getSnapshot().showsDrawer).toBe(true)
+    expect(session.getSnapshot().showsLyrics).toBe(false)
+  })
+
+  it('keeps the reader drawer session across a followed chapter change', () => {
+    const session = new ReaderLyricsController()
+    session.finishLoad(session.startLoad('3034:JHN:1').generation, '3034:JHN:1', [recording()])
+    session.openReaderDrawer()
+    session.collapseReaderDrawer()
+    session.followLocation('3034:JHN:2', true)
+    session.enterChapter('3034:JHN:2')
+    const next = session.startLoad('3034:JHN:2')
+    expect(session.getSnapshot().readerSession).toBe(true)
+    expect(session.getSnapshot().showsDrawer).toBe(false)
+    expect(session.getSnapshot().showsLyrics).toBe(false)
+    expect(session.getSnapshot().checking).toBe(true)
+    expect(session.getSnapshot().confirmed).toBe(true)
+    expect(next.shouldPlay).toBe(true)
+  })
+
   it('does not restart playback when the sleep timer expires during a chapter change', () => {
     const session = new ReaderLyricsController()
     const first = session.startLoad('3034:JHN:1')

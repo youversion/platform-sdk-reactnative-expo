@@ -25,6 +25,9 @@ import { MoreIcon } from './icons/more-icon'
 import { PersonIcon } from './icons/person-icon'
 import { SearchIcon } from './icons/search-icon'
 import { TransportPlayIcon } from './icons/transport-icons'
+import type { ReaderPlayPresentation } from './reader-audio-availability'
+import { ReaderAudioToolbarButton } from './reader-audio-toolbar-button'
+import type { ReaderLyricsLiveSource } from './use-reader-lyrics'
 
 // Swift sets the picker labels in `.subheadline` (15/20). Inter ships no
 // semibold face, so bold is the closest registered weight.
@@ -106,6 +109,23 @@ export function searchMovesToMoreMenu(rowWidth: number, showsAudio = false): boo
     return false
   }
   return chapterCapsuleWidth(rowWidth, true, true) < CHAPTER_CAPSULE_MIN
+}
+
+/** Phone drawers put Play in Search's slot. Tablets keep both. */
+export const READER_TABLET_MIN = 768
+
+export function drawerSearchMovesToMoreMenu(
+  rowWidth: number,
+  showsAudio: boolean,
+  placement: 'top' | 'bottom',
+): boolean {
+  if (!showsAudio || placement === 'bottom') {
+    return false
+  }
+  if (rowWidth >= READER_TABLET_MIN) {
+    return false
+  }
+  return true
 }
 
 /**
@@ -376,6 +396,17 @@ export type BibleReaderToolbarProps = {
   onSignInPress?: () => void
   onSignOutPress?: () => void
   onOpenAudio?: () => void
+  /** When set, Play follows this instead of showing only while `onOpenAudio` is set. */
+  audioPresentation?: ReaderPlayPresentation
+  audioDisabled?: boolean
+  /** Drawer mode uses the progress-ring Play button. */
+  audioDrawer?: boolean
+  audioLive?: ReaderLyricsLiveSource
+  audioDrawerOpen?: boolean
+  audioSessionOpen?: boolean
+  toolbarPlacement?: 'top' | 'bottom'
+  /** `actions` is the top Search/More row when the pickers sit on a bottom toolbar. */
+  chrome?: 'full' | 'actions' | 'bottom'
 }
 
 export function BibleReaderToolbar({
@@ -397,6 +428,14 @@ export function BibleReaderToolbar({
   onSignInPress,
   onSignOutPress,
   onOpenAudio,
+  audioPresentation,
+  audioDisabled = false,
+  audioDrawer = false,
+  audioLive,
+  audioDrawerOpen = false,
+  audioSessionOpen = false,
+  toolbarPlacement = 'top',
+  chrome = 'full',
 }: BibleReaderToolbarProps): ReactNode {
   const tokens = useTokens()
   const theme = useTheme()
@@ -414,30 +453,86 @@ export function BibleReaderToolbar({
   // Seeded with the window width so a full-width reader is right on its first frame.
   const { width: windowWidth } = useWindowDimensions()
   const [rowWidth, setRowWidth] = useState(windowWidth)
-  const showsAudio = onOpenAudio !== undefined
-  const searchInMore = searchMovesToMoreMenu(rowWidth, showsAudio)
+  let presentation: ReaderPlayPresentation = 'hidden'
+  if (audioPresentation !== undefined) {
+    presentation = audioPresentation
+  } else if (onOpenAudio !== undefined) {
+    presentation = 'enabled'
+  }
+  const showsAudio = presentation !== 'hidden' || audioDisabled
+  const searchInMore = audioDrawer
+    ? drawerSearchMovesToMoreMenu(rowWidth, showsAudio, toolbarPlacement)
+    : searchMovesToMoreMenu(rowWidth, showsAudio)
   const versionWidth = versionLabelWidth(rowWidth, showsAudio, !searchInMore) + 2 * VERSION_PADDING
   const onRowLayout = (event: LayoutChangeEvent): void => {
     setRowWidth(event.nativeEvent.layout.width)
   }
 
+  if (chrome === 'actions') {
+    return (
+      <View
+        testID="reader-toolbar"
+        onLayout={onRowLayout}
+        style={[styles.row, styles.actionsRow, { backgroundColor: tokens.background }]}
+      >
+        <View style={styles.headerSpacer} />
+        <ToolbarSearchAction onPress={onSearchPress} />
+        <ToolbarMoreMenu
+          showAuth={showAuth}
+          signedIn={signedIn}
+          showSearch={false}
+          onSearchPress={onSearchPress}
+          onSettingsPress={onSettingsPress}
+          onSignInPress={onSignInPress}
+          onSignOutPress={onSignOutPress}
+        />
+      </View>
+    )
+  }
+
+  const playButton =
+    audioDrawer && audioLive !== undefined ? (
+      <ReaderAudioToolbarButton
+        presentation={presentation}
+        live={audioLive}
+        drawerOpen={audioDrawerOpen}
+        sessionOpen={audioSessionOpen}
+        capsule={capsule}
+        onPress={() => {
+          onOpenAudio?.()
+        }}
+      />
+    ) : onOpenAudio !== undefined || presentation !== 'hidden' ? (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('audio.play', { defaultValue: 'Play' })}
+        accessibilityState={{ disabled: presentation === 'disabled' || audioDisabled }}
+        disabled={presentation === 'disabled' || audioDisabled}
+        testID="readerAudioOpenLyrics"
+        onPress={() => {
+          if (presentation === 'disabled' || audioDisabled) {
+            return
+          }
+          onOpenAudio?.()
+        }}
+        style={({ pressed }) => [
+          styles.audio,
+          capsule,
+          pressed && presentation !== 'disabled' && styles.searchPressed,
+          (presentation === 'disabled' || audioDisabled) && styles.audioDisabled,
+        ]}
+      >
+        <TransportPlayIcon color={tokens.foreground} size={16} />
+      </Pressable>
+    ) : null
+
   return (
     <View
-      testID="reader-toolbar"
+      testID={chrome === 'bottom' ? 'reader-toolbar-bottom' : 'reader-toolbar'}
       onLayout={onRowLayout}
       style={[styles.row, { backgroundColor: tokens.background }]}
     >
-      {onOpenAudio !== undefined && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('audio.play', { defaultValue: 'Play' })}
-          testID="readerAudioOpenLyrics"
-          onPress={onOpenAudio}
-          style={({ pressed }) => [styles.audio, capsule, pressed && styles.searchPressed]}
-        >
-          <TransportPlayIcon color={tokens.foreground} size={16} />
-        </Pressable>
-      )}
+      {playButton}
       <View testID="reader-toolbar-chapter-capsule" style={[styles.chapterCapsule, capsule]}>
         <View testID="reader-toolbar-chapter-clip" style={[styles.chapterClip, clip]}>
           <Button
@@ -499,16 +594,18 @@ export function BibleReaderToolbar({
           </Button>
         </View>
       </View>
-      {!searchInMore && <ToolbarSearchAction onPress={onSearchPress} />}
-      <ToolbarMoreMenu
-        showAuth={showAuth}
-        signedIn={signedIn}
-        showSearch={searchInMore}
-        onSearchPress={onSearchPress}
-        onSettingsPress={onSettingsPress}
-        onSignInPress={onSignInPress}
-        onSignOutPress={onSignOutPress}
-      />
+      {chrome !== 'bottom' && !searchInMore && <ToolbarSearchAction onPress={onSearchPress} />}
+      {chrome !== 'bottom' ? (
+        <ToolbarMoreMenu
+          showAuth={showAuth}
+          signedIn={signedIn}
+          showSearch={searchInMore}
+          onSearchPress={onSearchPress}
+          onSettingsPress={onSettingsPress}
+          onSignInPress={onSignInPress}
+          onSignOutPress={onSignOutPress}
+        />
+      ) : null}
     </View>
   )
 }
@@ -523,6 +620,12 @@ const styles = StyleSheet.create({
     paddingStart: TOOLBAR_PADDING_START,
     paddingEnd: TOOLBAR_PADDING_END,
     gap: CAPSULE_GAP,
+  },
+  actionsRow: {
+    justifyContent: 'flex-end',
+  },
+  headerSpacer: {
+    flex: 1,
   },
   audio: {
     width: CHEVRON_HIT,
@@ -539,6 +642,9 @@ const styles = StyleSheet.create({
   },
   searchPressed: {
     opacity: 0.8,
+  },
+  audioDisabled: {
+    opacity: 0.45,
   },
   chapterCapsule: {
     flex: 1,

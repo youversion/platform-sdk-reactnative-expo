@@ -17,6 +17,15 @@ export type ReaderLyricsSnapshot = {
   sleepMinutes: number | null
   sleepUntil: number | null
   available: boolean
+  /** True while this chapter's audio lookup has not finished. */
+  checking: boolean
+  /**
+   * Last finished lookup. Null until the first one finishes. Stays true while the
+   * next chapter is checking if the previous chapter had audio.
+   */
+  confirmed: boolean | null
+  /** Drawer mode has started. Survives collapse. Cleared when the session ends. */
+  readerSession: boolean
   /** Where playback resumes while the player holds no position. Published so a paused step redraws. */
   idlePosition: number | null
   /** Bumps on every seek, skip, and narrator jump so Read Along can resume following. */
@@ -44,6 +53,9 @@ const EMPTY: ReaderLyricsSnapshot = {
   sleepMinutes: null,
   sleepUntil: null,
   available: false,
+  checking: true,
+  confirmed: null,
+  readerSession: false,
   idlePosition: null,
   seekCount: 0,
 }
@@ -99,6 +111,49 @@ export class ReaderLyricsController {
     return play
   }
 
+  /**
+   * Opens the reader drawer over the chapter. The first open starts playback.
+   * A later open, after collapse, only shows the drawer again.
+   */
+  openReaderDrawer(): boolean {
+    if (
+      this.snapshot.recording === null ||
+      this.snapshot.changingChapter ||
+      this.snapshot.showsLyrics
+    ) {
+      return false
+    }
+    if (this.snapshot.readerSession && this.snapshot.showsDrawer) {
+      return false
+    }
+    const play = !this.snapshot.readerSession
+    this.hasOpenedAudio = true
+    this.patch({ showsLyrics: false, showsDrawer: true, readerSession: true })
+    return play
+  }
+
+  /** Hides the reader drawer. Playback and the session stay. */
+  collapseReaderDrawer(): void {
+    if (!this.snapshot.readerSession || this.snapshot.showsLyrics) {
+      return
+    }
+    this.patch({ showsDrawer: false })
+  }
+
+  /**
+   * A toolbar chapter or version change keeps a reader-drawer session, the way
+   * Lyrics keeps its session across a prepared chapter step.
+   */
+  followLocation(key: string, shouldPlay: boolean): void {
+    if (!this.snapshot.readerSession) {
+      return
+    }
+    if (this.chapterIntent?.key === key || key === this.enteredKey) {
+      return
+    }
+    this.prepareChapter(key, shouldPlay)
+  }
+
   /** Leaves Lyrics and stops the session. */
   dismiss(): void {
     // A lookup in flight still lands, so Play returns; clearing pendingPlay keeps it from auto-playing.
@@ -109,6 +164,7 @@ export class ReaderLyricsController {
       idlePosition: null,
       showsLyrics: false,
       showsDrawer: false,
+      readerSession: false,
       changingChapter: false,
       sleepMinutes: null,
       sleepUntil: null,
@@ -202,7 +258,13 @@ export class ReaderLyricsController {
         : recordings.find((recording) => recording.id === preferredId)
     if (preferred !== undefined) {
       if (current !== null && current.id === preferred.id) {
-        this.patch({ recordings, narratorsPending: false, available: true })
+        this.patch({
+          recordings,
+          narratorsPending: false,
+          available: true,
+          checking: false,
+          confirmed: true,
+        })
         return false
       }
       this.patch({
@@ -210,12 +272,20 @@ export class ReaderLyricsController {
         narratorsPending: false,
         recording: preferred,
         available: true,
+        checking: false,
+        confirmed: true,
         idlePosition: current === null ? null : this.sameVerseIn(preferred, live),
       })
       return current !== null
     }
     if (current !== null && recordings.some((recording) => recording.id === current.id)) {
-      this.patch({ recordings, narratorsPending: false, available: true })
+      this.patch({
+        recordings,
+        narratorsPending: false,
+        available: true,
+        checking: false,
+        confirmed: true,
+      })
       return false
     }
     // The narrator on screen was dropped: show the first selected one at the same verse, paused.
@@ -228,6 +298,8 @@ export class ReaderLyricsController {
       narratorsPending: false,
       recording: replacement,
       available: true,
+      checking: false,
+      confirmed: true,
       idlePosition: current === null ? null : this.sameVerseIn(replacement, live),
     })
     return current !== null
@@ -289,7 +361,7 @@ export class ReaderLyricsController {
     }
     this.enteredKey = key
     if (this.chapterIntent?.key === key) {
-      this.patch({ changingChapter: true, available: false, idlePosition: null })
+      this.patch({ changingChapter: true, available: false, checking: true, idlePosition: null })
       return
     }
     this.resetChapter()
@@ -319,6 +391,7 @@ export class ReaderLyricsController {
       this.patch({
         changingChapter: true,
         available: false,
+        checking: true,
         narratorsPending: false,
         idlePosition: null,
       })
@@ -335,11 +408,13 @@ export class ReaderLyricsController {
       idlePosition: null,
       showsLyrics: false,
       showsDrawer: false,
+      readerSession: false,
       changingChapter: false,
       recordings: [],
       narratorsPending: false,
       recording: null,
       available: false,
+      checking: true,
       sleepMinutes: null,
       sleepUntil: null,
       seekCount: 0,
@@ -364,6 +439,8 @@ export class ReaderLyricsController {
       narratorsPending: hasMore,
       changingChapter: false,
       available: true,
+      checking: false,
+      confirmed: true,
     })
     return play
   }
@@ -386,6 +463,8 @@ export class ReaderLyricsController {
       recording: this.snapshot.recording ?? recording,
       changingChapter: false,
       available: true,
+      checking: false,
+      confirmed: true,
     })
     return play
   }
@@ -399,8 +478,11 @@ export class ReaderLyricsController {
       recording: null,
       changingChapter: false,
       available: false,
+      checking: false,
+      confirmed: false,
       showsLyrics: false,
       showsDrawer: false,
+      readerSession: false,
       sleepMinutes: null,
       sleepUntil: null,
     })

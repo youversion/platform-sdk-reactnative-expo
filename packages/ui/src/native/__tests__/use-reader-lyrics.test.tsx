@@ -340,6 +340,27 @@ describe('useReaderLyrics — entry, collapse, and back', () => {
     expect(result.current.lyrics.verse?.verses).toEqual([1])
   })
 
+  it('opens the reader drawer on the first Play, then collapse and reopen keep playback', async () => {
+    const { result } = await mount()
+    await press(() => result.current.lyrics.openReaderDrawer())
+
+    expect(result.current.lyrics.showsLyrics).toBe(false)
+    expect(result.current.lyrics.showsDrawer).toBe(true)
+    expect(result.current.lyrics.readerSession).toBe(true)
+    expect(result.current.lyrics.isPlaying).toBe(true)
+    const plays = transport.playCalls
+
+    await press(() => result.current.lyrics.collapseReaderDrawer())
+    expect(result.current.lyrics.showsDrawer).toBe(false)
+    expect(result.current.lyrics.readerSession).toBe(true)
+    expect(result.current.lyrics.isPlaying).toBe(true)
+
+    await press(() => result.current.lyrics.openReaderDrawer())
+    expect(result.current.lyrics.showsDrawer).toBe(true)
+    expect(result.current.lyrics.isPlaying).toBe(true)
+    expect(transport.playCalls).toBe(plays)
+  })
+
   it('re-renders when the shown second changes, not on every status tick', async () => {
     const { result } = await mount()
     await press(() => result.current.lyrics.openLyrics())

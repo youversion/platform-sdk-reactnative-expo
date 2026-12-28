@@ -41,6 +41,9 @@ import type {
 } from '../types/bible-ui-types'
 import type { AudioBibleSelection } from './bible-audio-types'
 import type { ChapterTextFailure, ChapterVerseText } from './bible-reader-body-props'
+import { ReaderAudioChromeContext } from './reader-audio-chrome'
+import { readerPlayCanPress, readerPlayPresentation } from './reader-audio-availability'
+import { ReaderAudioDrawer } from './reader-audio-drawer'
 import { ReaderLyricsLiveView } from './reader-lyrics-view'
 import { useReaderLyrics } from './use-reader-lyrics'
 import { useReaderReadAlong } from './use-reader-read-along'
@@ -265,6 +268,16 @@ export type BibleReaderProps = Omit<
    */
   audioBibleSelection?: AudioBibleSelection
   /**
+   * How Play presents chapter audio. Omit this, or pass `"lyrics"`, to keep
+   * today's Lyrics view. `"drawer"` opens a bottom drawer over the chapter.
+   */
+  audioMode?: 'lyrics' | 'drawer'
+  /**
+   * Where the reader toolbar sits. Omit this, or pass `"top"`, to keep today's
+   * top bar. `"bottom"` puts the chapter and version pickers on a bottom bar.
+   */
+  toolbarPlacement?: 'top' | 'bottom'
+  /**
    * @deprecated Ignored. Text renders natively. Will be removed in the next major.
    */
   dom?: DOMProps
@@ -313,6 +326,8 @@ export function BibleReader({
   ref,
   navigation,
   audioBibleSelection,
+  audioMode = 'lyrics',
+  toolbarPlacement = 'top',
 }: BibleReaderProps): ReactNode {
   const context = useYouVersion()
   const { lng } = useLocale()
@@ -559,6 +574,7 @@ export function BibleReader({
   const [chapterVerses, setChapterVerses] = useState<ChapterVerseText | ChapterTextFailure | null>(
     null,
   )
+  const [drawerCoveredHeight, setDrawerCoveredHeight] = useState(0)
   const onChapterVerses = useCallback((next: ChapterVerseText | ChapterTextFailure | null) => {
     setChapterVerses(next)
   }, [])
@@ -1236,6 +1252,28 @@ export function BibleReader({
   const { bottom: bottomSafeArea } = useSafeAreaInsets()
   const bottomScrollPadding = computeReaderBottomScrollPadding(bottomSafeArea, Platform.OS)
   const lyricsBottomChromeInset = readerLyricsBottomChromeInset(bottomSafeArea, Platform.OS)
+  const readerAudioDrawerOpen =
+    audioMode === 'drawer' && lyrics.readerSession && lyrics.showsDrawer && !lyrics.showsLyrics
+  const readerAudioDrawerInset = readerAudioDrawerOpen ? drawerCoveredHeight : 0
+  const playPresentation = readerPlayPresentation({
+    confirmed: lyrics.audioConfirmed,
+    checking: lyrics.audioChecking,
+  })
+  const playEnabled = readerPlayCanPress(playPresentation)
+  const onOpenAudio = playEnabled
+    ? () => {
+        if (audioMode === 'drawer') {
+          lyrics.openReaderDrawer()
+          return
+        }
+        lyrics.openLyrics()
+      }
+    : undefined
+  const readerChrome = {
+    readerAudioDrawerInset,
+    readerAudioDrawerOpen,
+  }
+  const chapterScrollPadding = bottomScrollPadding + readerAudioDrawerInset
 
   const versionDirections = useVersionDirections(context.fetchBibleContent, appliedVersionId)
   // Same rule as the Reader's text, so tapping Play never flips the passage's direction.
@@ -1244,63 +1282,76 @@ export function BibleReader({
   const BibleReaderNative = getImpl('BibleReaderNative')
   const FootnoteContent = getImpl('FootnoteContent')
 
+  const toolbarProps = {
+    bookLabel,
+    isBookTitleLoading,
+    chapter: chapterLabel,
+    versionLabel,
+    isVersionLoading: isVersionMetaLoading,
+    showAuth: authGate === 'signed-out' || authGate === 'ready',
+    signedIn: authGate === 'ready',
+    onChapterPress: () => {
+      void handleChapterPickerPress({
+        book: resolvedBook,
+        chapter: resolvedChapter,
+        versionId: resolvedVersionId,
+      })
+    },
+    onVersionPress: () => {
+      void handleVersionPickerPress({
+        versionId: resolvedVersionId,
+        languageId: versionLanguageId ?? '',
+      })
+    },
+    canGoPrevious: previousChapter !== null,
+    canGoNext: nextChapter !== null,
+    onPreviousChapterPress: () => {
+      if (previousChapter === null) {
+        return
+      }
+      applyReaderLocation({
+        book: previousChapter.bookId,
+        chapter: previousChapter.chapterId,
+      })
+    },
+    onNextChapterPress: () => {
+      if (nextChapter === null) {
+        return
+      }
+      applyReaderLocation({
+        book: nextChapter.bookId,
+        chapter: nextChapter.chapterId,
+      })
+    },
+    onSearchPress: () => setIsSearchOpen(true),
+    onSettingsPress: handleOpenBibleThemeSettings,
+    onSignInPress: () => {
+      void signIn?.()
+    },
+    onSignOutPress: () => {
+      void guardedSignOut?.()
+    },
+    onOpenAudio,
+    audioPresentation: playPresentation,
+    audioDisabled: playPresentation === 'disabled',
+    audioDrawer: audioMode === 'drawer',
+    audioLive: lyrics.live,
+    audioDrawerOpen: readerAudioDrawerOpen,
+    audioSessionOpen: lyrics.readerSession,
+    toolbarPlacement,
+  }
+
   return (
     <>
       <View style={[lyrics.showsLyrics ? styles.lyricsHost : styles.readerHost]}>
         <ThemeContext.Provider value={resolvedTheme}>
+          <ReaderAudioChromeContext.Provider value={readerChrome}>
           {/* Lyrics covers the toolbar; unmounted, its shadow can't bleed past Lyrics' top edge or VoiceOver reach it. */}
-          {showNativeToolbar && !lyrics.showsLyrics ? (
-            <BibleReaderToolbar
-              bookLabel={bookLabel}
-              isBookTitleLoading={isBookTitleLoading}
-              chapter={chapterLabel}
-              versionLabel={versionLabel}
-              isVersionLoading={isVersionMetaLoading}
-              showAuth={authGate === 'signed-out' || authGate === 'ready'}
-              signedIn={authGate === 'ready'}
-              onChapterPress={() => {
-                void handleChapterPickerPress({
-                  book: resolvedBook,
-                  chapter: resolvedChapter,
-                  versionId: resolvedVersionId,
-                })
-              }}
-              onVersionPress={() => {
-                void handleVersionPickerPress({
-                  versionId: resolvedVersionId,
-                  languageId: versionLanguageId ?? '',
-                })
-              }}
-              canGoPrevious={previousChapter !== null}
-              canGoNext={nextChapter !== null}
-              onPreviousChapterPress={() => {
-                if (previousChapter === null) {
-                  return
-                }
-                applyReaderLocation({
-                  book: previousChapter.bookId,
-                  chapter: previousChapter.chapterId,
-                })
-              }}
-              onNextChapterPress={() => {
-                if (nextChapter === null) {
-                  return
-                }
-                applyReaderLocation({
-                  book: nextChapter.bookId,
-                  chapter: nextChapter.chapterId,
-                })
-              }}
-              onSearchPress={() => setIsSearchOpen(true)}
-              onSettingsPress={handleOpenBibleThemeSettings}
-              onSignInPress={() => {
-                void signIn?.()
-              }}
-              onSignOutPress={() => {
-                void guardedSignOut?.()
-              }}
-              onOpenAudio={lyrics.available ? () => lyrics.openLyrics() : undefined}
-            />
+          {showNativeToolbar && !lyrics.showsLyrics && toolbarPlacement === 'bottom' ? (
+            <BibleReaderToolbar {...toolbarProps} chrome="actions" />
+          ) : null}
+          {showNativeToolbar && !lyrics.showsLyrics && toolbarPlacement !== 'bottom' ? (
+            <BibleReaderToolbar {...toolbarProps} chrome="full" />
           ) : null}
           <View
             style={lyrics.showsLyrics ? styles.lyricsNativeHost : styles.readerNativeHost}
@@ -1333,7 +1384,7 @@ export function BibleReader({
               onExternalLinkPress={Platform.OS !== 'web' ? onExternalLinkPress : undefined}
               backgroundColor={backgroundColor}
               foregroundColor={foregroundColor}
-              bottomScrollPadding={bottomScrollPadding}
+              bottomScrollPadding={chapterScrollPadding}
               hasNote={hasNote}
               onNoteIndicatorPress={handleNoteIndicatorPress}
               onChapterVerses={onChapterVerses}
@@ -1376,6 +1427,30 @@ export function BibleReader({
               bottomChromeInset={lyricsBottomChromeInset}
             />
           )}
+          {audioMode === 'drawer' && !lyrics.showsLyrics ? (
+            <ReaderAudioDrawer
+              open={readerAudioDrawerOpen}
+              title={`${bookLabel} ${chapterLabel}`.trim()}
+              versionLabel={versionLabel}
+              blocks={lyricsVerses?.blocks ?? null}
+              rtl={lyricsRtl}
+              book={appliedBook}
+              chapter={appliedChapter}
+              fontSize={fontSize}
+              fontFamily={fontFamily}
+              lineSpacing={lineSpacing}
+              foregroundColor={foregroundColor}
+              lyrics={lyrics}
+              bottomChromeInset={lyricsBottomChromeInset}
+              onCoveredHeight={setDrawerCoveredHeight}
+            />
+          ) : null}
+          {showNativeToolbar && !lyrics.showsLyrics && toolbarPlacement === 'bottom' ? (
+            <View style={{ paddingBottom: bottomSafeArea }}>
+              <BibleReaderToolbar {...toolbarProps} chrome="bottom" />
+            </View>
+          ) : null}
+          </ReaderAudioChromeContext.Provider>
         </ThemeContext.Provider>
       </View>
       {showSettingsSheet && (
