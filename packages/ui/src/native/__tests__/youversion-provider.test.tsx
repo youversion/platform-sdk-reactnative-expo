@@ -14,6 +14,7 @@ import {
   bundledSansItalic,
   bundledSerif,
   untitledSerifFallback,
+  useSansItalicReady,
   useSerifFamily,
 } from '../../theme/use-fonts'
 import { YouVersionProvider } from '../youversion-provider'
@@ -93,6 +94,10 @@ function SerifFamilyProbe() {
   return <Text testID="serif-family">{useSerifFamily()}</Text>
 }
 
+function SansItalicReadyProbe() {
+  return <Text testID="sans-italic-ready">{String(useSansItalicReady())}</Text>
+}
+
 type FontsApiJson = UntitledSerifFont | { error: string } | { id: number }
 
 function jsonResponse(body: FontsApiJson, status = 200): Response {
@@ -130,9 +135,7 @@ describe('YouVersionProvider locale', () => {
 
   // `xx` is not a real language code, so it stays unbundled as locales are synced.
   it('falls back to en when locale prop is omitted and device locale is unsupported', () => {
-    jest
-      .spyOn(Localization, 'useLocales')
-      .mockReturnValue([deviceLocale('xx-XX', 'xx')])
+    jest.spyOn(Localization, 'useLocales').mockReturnValue([deviceLocale('xx-XX', 'xx')])
 
     const { getByTestId } = render(
       <YouVersionProvider appKey="test-key" hookOverrides={defaultHookOverrides}>
@@ -218,7 +221,9 @@ describe('YouVersionProvider brand fonts', () => {
   it('holds children until Inter registers, then fetches Untitled Serif with the app key', async () => {
     const registered = new Map<string, unknown>()
     jest.mocked(Font.isLoaded).mockImplementation((face: string) => registered.has(face))
-    jest.mocked(Font.unloadAsync).mockRejectedValue(new Error('unloadAsync is unavailable on native'))
+    jest
+      .mocked(Font.unloadAsync)
+      .mockRejectedValue(new Error('unloadAsync is unavailable on native'))
     let resolveSans: () => void = () => {}
     jest.mocked(Font.loadAsync).mockImplementation((map) => {
       if (map === bundledSans) {
@@ -280,7 +285,9 @@ describe('YouVersionProvider brand fonts', () => {
     expect(mockFetch).not.toHaveBeenCalled()
     expect(maps[0]).toEqual(bundledSans)
     expect(maps).toContainEqual(bundledSansItalic)
-    expect(maps.find((map) => map !== bundledSans && map !== bundledSansItalic)).toEqual(bundledSerif)
+    expect(maps.find((map) => map !== bundledSans && map !== bundledSansItalic)).toEqual(
+      bundledSerif,
+    )
   })
 
   it('fills omitted Untitled Serif faces with Source Serif 4', async () => {
@@ -298,9 +305,7 @@ describe('YouVersionProvider brand fonts', () => {
           {
             weight: 700,
             style: 'normal',
-            sources: [
-              { format: 'ttf', url: 'https://cdn.youversion.com/test-fixtures/bold.ttf' },
-            ],
+            sources: [{ format: 'ttf', url: 'https://cdn.youversion.com/test-fixtures/bold.ttf' }],
           },
         ],
       }),
@@ -333,7 +338,9 @@ describe('YouVersionProvider brand fonts', () => {
     expect(mockFetch).toHaveBeenCalled()
     expect(maps[0]).toEqual(bundledSans)
     expect(maps).toContainEqual(bundledSansItalic)
-    expect(maps.find((map) => map !== bundledSans && map !== bundledSansItalic)).toEqual(bundledSerif)
+    expect(maps.find((map) => map !== bundledSans && map !== bundledSansItalic)).toEqual(
+      bundledSerif,
+    )
   })
 
   it('loads Source Serif 4 under its own names when the Fonts API is not ok', async () => {
@@ -349,7 +356,9 @@ describe('YouVersionProvider brand fonts', () => {
     const maps = await waitForFontMaps()
     expect(maps[0]).toEqual(bundledSans)
     expect(maps).toContainEqual(bundledSansItalic)
-    expect(maps.find((map) => map !== bundledSans && map !== bundledSansItalic)).toEqual(bundledSerif)
+    expect(maps.find((map) => map !== bundledSans && map !== bundledSansItalic)).toEqual(
+      bundledSerif,
+    )
   })
 
   it('loads Source Serif 4 under its own names when the Fonts API payload does not match', async () => {
@@ -365,7 +374,9 @@ describe('YouVersionProvider brand fonts', () => {
     const maps = await waitForFontMaps()
     expect(maps[0]).toEqual(bundledSans)
     expect(maps).toContainEqual(bundledSansItalic)
-    expect(maps.find((map) => map !== bundledSans && map !== bundledSansItalic)).toEqual(bundledSerif)
+    expect(maps.find((map) => map !== bundledSans && map !== bundledSansItalic)).toEqual(
+      bundledSerif,
+    )
   })
 
   it('registers the API faces when a later request succeeds after a failed one', async () => {
@@ -439,9 +450,7 @@ describe('YouVersionProvider brand fonts', () => {
           {
             weight: 700,
             style: 'normal',
-            sources: [
-              { format: 'ttf', url: 'https://cdn.youversion.com/test-fixtures/bold.ttf' },
-            ],
+            sources: [{ format: 'ttf', url: 'https://cdn.youversion.com/test-fixtures/bold.ttf' }],
           },
         ],
       }),
@@ -482,6 +491,46 @@ describe('YouVersionProvider brand fonts', () => {
     const maps = await waitForFontMaps(3)
     expect(maps).toContainEqual(bundledSans)
     expect(maps).toContainEqual(bundledSansItalic)
+  })
+
+  it('updates italic readiness when a later font retry registers Inter italics', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+    const registered = new Map<string, unknown>()
+    jest.mocked(Font.isLoaded).mockImplementation((face: string) => registered.has(face))
+    let italicShouldFail = true
+    jest.mocked(Font.loadAsync).mockImplementation((map) => {
+      if (map === bundledSansItalic && italicShouldFail) {
+        return Promise.reject(new Error('italic.ttf failed to download'))
+      }
+      for (const [face, source] of Object.entries(map)) {
+        if (!registered.has(face)) {
+          registered.set(face, source)
+        }
+      }
+      return Promise.resolve()
+    })
+
+    const { getByTestId, rerender } = render(
+      <YouVersionProvider appKey="test-key" hookOverrides={defaultHookOverrides}>
+        <SansItalicReadyProbe />
+      </YouVersionProvider>,
+    )
+
+    await waitFor(() => {
+      expect(getByTestId('sans-italic-ready').props.children).toBe('false')
+    })
+
+    italicShouldFail = false
+    rerender(
+      <YouVersionProvider appKey="retry-key" hookOverrides={defaultHookOverrides}>
+        <SansItalicReadyProbe />
+      </YouVersionProvider>,
+    )
+
+    await waitFor(() => {
+      expect(getByTestId('sans-italic-ready').props.children).toBe('true')
+    })
+    expect(registered.has('Inter_italic')).toBe(true)
   })
 })
 

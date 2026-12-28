@@ -49,7 +49,7 @@ export function YouVersionProvider({
 }: YouVersionProviderProps): ReactNode {
   const colorScheme = ReactNative.useColorScheme()
   const resolvedTheme = resolveTheme(theme, colorScheme)
-  const { sansReady, serifReady, serifFamily } = useBrandFonts(appKey, apiHost)
+  const { sansReady, sansItalicReady, serifReady, serifFamily } = useBrandFonts(appKey, apiHost)
 
   return (
     <CoreYouVersionProvider
@@ -63,7 +63,11 @@ export function YouVersionProvider({
       permittedLanguageTags={permittedLanguageTags}
     >
       {sansReady ? (
-        <SerifFamilyProvider family={serifFamily} ready={serifReady}>
+        <SerifFamilyProvider
+          family={serifFamily}
+          ready={serifReady}
+          sansItalicReady={sansItalicReady}
+        >
           <LocaleProvider locale={locale}>
             <ThemeContext.Provider value={resolvedTheme}>
               <NativeSheetProvider>{children}</NativeSheetProvider>

@@ -136,6 +136,10 @@ function sansIsRegistered(): boolean {
   return Object.keys(bundledSans).every((face) => Font.isLoaded(face))
 }
 
+function sansItalicIsRegistered(): boolean {
+  return Object.keys(bundledSansItalic).every((face) => Font.isLoaded(face))
+}
+
 async function loadSansItalicBestEffort(scope: FontLoadScope): Promise<void> {
   if (!scope.isActive()) {
     return
@@ -164,21 +168,33 @@ function registeredSerifFamily(): SerifFamily {
 
 const SerifFamilyContext = createContext<SerifFamily>(fontFamily.serif)
 const SerifReadyContext = createContext(true)
+const SansItalicReadyContext = createContext(true)
 
 export function SerifFamilyProvider({
   family,
   ready = true,
+  sansItalicReady = true,
   children,
 }: {
   family: SerifFamily
   ready?: boolean
+  sansItalicReady?: boolean
   children: ReactNode
 }): ReactNode {
   return createElement(
     SerifFamilyContext.Provider,
     { value: family },
-    createElement(SerifReadyContext.Provider, { value: ready }, children),
+    createElement(
+      SerifReadyContext.Provider,
+      { value: ready },
+      createElement(SansItalicReadyContext.Provider, { value: sansItalicReady }, children),
+    ),
   )
+}
+
+/** True once every Inter italic face has registered. */
+export function useSansItalicReady(): boolean {
+  return useContext(SansItalicReadyContext)
 }
 
 /** Native serif text names this family; pass it to `fontMapKey` for a weight or style. */
@@ -206,6 +222,7 @@ export function useSerifFace(): SerifFaceFor {
 
 type BrandFontReadiness = {
   sansReady: boolean
+  sansItalicReady: boolean
   serifReady: boolean
   serifFamily: SerifFamily
 }
@@ -222,6 +239,7 @@ type BrandFontReadiness = {
  */
 export function useBrandFonts(appKey: string, apiHost?: string): BrandFontReadiness {
   const [sansReady, setSansReady] = useState(sansIsRegistered)
+  const [sansItalicReady, setSansItalicReady] = useState(sansItalicIsRegistered)
   const [serifFamily, setSerifFamily] = useState(registeredSerifFamily)
   const [serifReady, setSerifReady] = useState(serifIsRegistered)
 
@@ -231,6 +249,7 @@ export function useBrandFonts(appKey: string, apiHost?: string): BrandFontReadin
     const markSansReady = (): void => {
       if (!cancelled) {
         setSansReady(true)
+        setSansItalicReady(sansItalicIsRegistered())
       }
     }
     const sansLoad = Font.loadAsync(bundledSans).then(
@@ -253,5 +272,5 @@ export function useBrandFonts(appKey: string, apiHost?: string): BrandFontReadin
     }
   }, [appKey, apiHost])
 
-  return { sansReady, serifReady, serifFamily }
+  return { sansReady, sansItalicReady, serifReady, serifFamily }
 }
