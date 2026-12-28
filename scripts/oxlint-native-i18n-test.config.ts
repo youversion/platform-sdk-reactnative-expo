@@ -1,5 +1,5 @@
 import { defineConfig } from 'oxlint'
-import { NATIVE_I18N_JSX_ATTRIBUTES } from './native-i18n-attributes.ts'
+import { NATIVE_I18N_JSX_ATTRIBUTES } from './native-i18n-attributes.mts'
 
 export default defineConfig({
   ignorePatterns: ['**/__tests__/**', '**/*.test.ts', '**/*.test.tsx'],

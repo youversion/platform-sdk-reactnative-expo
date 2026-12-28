@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import type { BibleReaderVerseSelection } from '../../types/bible-ui-types'
 import type { ComponentProps } from 'react'
 import { ScrollView, StyleSheet, Text, type ColorValue, type TextStyle } from 'react-native'
+import { Path } from 'react-native-svg'
 import type { ReactTestInstance } from 'react-test-renderer'
 import { nearestStyle } from '../../test-utils/nearest-style'
 import { fetchUrl, stubFetch } from '../../test-utils/stub-fetch'
@@ -270,6 +271,31 @@ describe('BibleReaderNative', () => {
     expect(onVerseSelect).toHaveBeenCalledWith(JOHN_1)
   })
 
+  it('logs a rejected onVerseSelect callback with the host error first and unchanged', async () => {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    try {
+      const hostError = new Error('host callback failed')
+      const { stack: originalStack, message: originalMessage } = hostError
+      const onVerseSelect = jest.fn().mockRejectedValueOnce(hostError)
+      mount({ onVerseSelect })
+
+      await screen.findByText('In the beginning')
+      pressVerse('In the beginning')
+
+      await waitFor(() =>
+        expect(error).toHaveBeenCalledWith(
+          hostError,
+          '[YouVersion SDK] BibleReader verse selection handler failed',
+        ),
+      )
+      expect(error.mock.calls[0]?.[0]).toBe(hostError)
+      expect(hostError.stack).toBe(originalStack)
+      expect(hostError.message).toBe(originalMessage)
+    } finally {
+      error.mockRestore()
+    }
+  })
+
   it('clears the selection when the chapter changes', async () => {
     const onVerseSelect = jest.fn()
     const reader = mount({ onVerseSelect })
@@ -293,7 +319,9 @@ describe('BibleReaderNative', () => {
     expect(onVerseSelect).toHaveBeenCalledWith(JOHN_1)
 
     reader.update({ clearSelectionSignal: 1 })
-    await waitFor(() => expect(onVerseSelect).toHaveBeenLastCalledWith(expect.objectContaining({ verses: [] })))
+    await waitFor(() =>
+      expect(onVerseSelect).toHaveBeenLastCalledWith(expect.objectContaining({ verses: [] })),
+    )
 
     reader.update({
       selectionRestore: { seq: 1, verses: [1], versionId: VERSION_ID, book: 'JHN', chapter: '1' },
@@ -912,9 +940,7 @@ describe('BibleReaderNative', () => {
     }
 
     function hasHighlightFill(color: string): boolean {
-      return screen.UNSAFE_getAllByType(Text).some((node) => {
-        return StyleSheet.flatten(node.props.style)?.backgroundColor === color
-      })
+      return screen.UNSAFE_queryAllByType(Path).some((node) => node.props.fill === color)
     }
 
     it('keeps highlight fills on the dimmed outgoing chapter while the next chapter loads', async () => {
@@ -992,7 +1018,9 @@ describe('BibleReaderNative', () => {
     const reader = mount({ onVerseSelect, onChapterVerses })
 
     await screen.findByText('In the beginning')
-    expect(onChapterVerses).toHaveBeenLastCalledWith(expect.objectContaining({ numbers: expect.any(Array) }))
+    expect(onChapterVerses).toHaveBeenLastCalledWith(
+      expect.objectContaining({ numbers: expect.any(Array) }),
+    )
     pressVerse('In the beginning')
     expect(onVerseSelect).toHaveBeenCalledWith(JOHN_1)
 

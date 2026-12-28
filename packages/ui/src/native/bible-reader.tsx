@@ -31,6 +31,7 @@ import { useBibleVersionAbbreviation } from '../hooks/use-bible-version-abbrevia
 import { ThemeContext, useTheme } from '../hooks/use-theme'
 import { useLocale } from '../i18n/locale-context'
 import { adjacentBookChapter, chapterLabelForBook } from '../lib/bible-book-title'
+import { logSdkError } from '../lib/sdk-log'
 import type {
   BibleChapterPickerPressData,
   BibleReaderShareData,
@@ -730,7 +731,7 @@ export function BibleReader({
       try {
         await action.onPress(ranges)
       } catch (error) {
-        console.error(`BibleReader verse action "${action.id}" failed:`, error)
+        logSdkError(`BibleReader verse action "${action.id}" failed:`, error)
       }
     })()
   }, [clearPendingHandoffTimer])
@@ -964,7 +965,7 @@ export function BibleReader({
     } catch (error) {
       // Swallowed. A failed copy reads to the user like a dismissed sheet,
       // and there is nothing useful to say about it.
-      console.error('BibleReader copy failed:', error)
+      logSdkError('BibleReader copy failed:', error)
     }
   }
 
@@ -976,7 +977,7 @@ export function BibleReader({
       }
       await Share.share({ message: data.text })
     } catch (error) {
-      console.error('BibleReader share failed:', error)
+      logSdkError('BibleReader share failed:', error)
     }
   }
 
@@ -1253,7 +1254,7 @@ export function BibleReader({
         dismissButtonStyle: 'close',
       })
     } catch (error) {
-      console.error(error)
+      logSdkError('BibleReader external link failed', error)
     }
   }
 

@@ -83,7 +83,7 @@ describe('notes changes', () => {
       expect(after).toEqual([
         { type: 'create', noteId: 'note-1', passage, affectsHighlights: false, userId: null },
       ])
-      expect(logged).toHaveBeenCalledWith(expect.stringContaining('onNotesChanged'), hostBug)
+      expect(logged).toHaveBeenCalledWith(hostBug, expect.stringContaining('onNotesChanged'))
 
       stopThrowing()
       stopAfter()

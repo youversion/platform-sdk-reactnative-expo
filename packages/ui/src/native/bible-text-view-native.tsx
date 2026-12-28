@@ -13,6 +13,7 @@ import { useBibleVersionAbbreviation } from '../hooks/use-bible-version-abbrevia
 import { useTokens } from '../hooks/use-tokens'
 import { useSdkTranslation } from '../i18n/use-sdk-translation'
 import { noteIndicatorStyle } from '../lib/note-indicator-style'
+import { logSdkError } from '../lib/sdk-log'
 import { noteCoversVerse, notesForVerse } from '../lib/note-passages'
 import type { FontFamily } from '../lib/reader-fonts'
 import type { InternalVersionFilterProps } from '../lib/version-filter-props'
@@ -213,14 +214,18 @@ export function BibleTextViewNative({
     if (!next.delete(verse)) {
       next.add(verse)
     }
-    Promise.resolve(now.onVerseSelect(normalizeVerses(next))).catch(console.error)
+    Promise.resolve(now.onVerseSelect(normalizeVerses(next))).catch((cause) =>
+      logSdkError('BibleTextView verse selection handler failed', cause),
+    )
   }, [])
   const onNotePress = useCallback((verse: number | null, html: string): void => {
     const now = latest.current
     if (now.onFootnotePress === undefined) {
       return
     }
-    Promise.resolve(now.onFootnotePress(footnoteFor(now.passage, verse, html))).catch(console.error)
+    Promise.resolve(now.onFootnotePress(footnoteFor(now.passage, verse, html))).catch((cause) =>
+      logSdkError('BibleTextView footnote handler failed', cause),
+    )
   }, [])
 
   const hostLoading = suppliedMode && (passageState?.loading ?? false)

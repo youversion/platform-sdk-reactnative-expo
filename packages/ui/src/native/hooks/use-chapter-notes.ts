@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 
 import { noteTouchesChapter, type NoteChapterScope } from '../../lib/note-passages'
+import { toError } from '../../lib/to-error'
 
 const PAGE_SIZE = 99
 
@@ -112,7 +113,7 @@ export function useChapterNotes(options: UseChapterNotesOptions): UseChapterNote
         key,
         notes: status === 401 || status === 403 ? EMPTY : (prev?.notes ?? EMPTY),
         loading: false,
-        error: error instanceof Error ? error : new Error(String(error)),
+        error: toError(error),
       }))
     }
   }, [key, userId, versionId, book, chapter])

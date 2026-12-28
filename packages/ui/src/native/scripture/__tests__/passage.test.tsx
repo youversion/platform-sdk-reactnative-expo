@@ -1,20 +1,12 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import { Children, isValidElement, type ReactElement } from 'react'
-import { Platform, StyleSheet, Text, View, type TextLayoutEvent } from 'react-native'
+import { StyleSheet, Text, View } from 'react-native'
+import Svg, { Mask, Path } from 'react-native-svg'
 import type { ReactTestInstance } from 'react-test-renderer'
 
 import { LocaleProvider } from '../../../i18n/locale-context'
 import { parsePassage, type Block } from '../parse-passage'
-import {
-  Passage,
-  coverRects,
-  lineWindow,
-  sampleTop,
-  smallCaps,
-  tableColumnWidths,
-  type LineWindow,
-  type PassageLook,
-} from '../passage'
+import { Passage, sampleTop, smallCaps, tableColumnWidths, type PassageLook } from '../passage'
 
 type RunProps = { style: { fontSize: number; letterSpacing: number }; children: string }
 
@@ -32,112 +24,6 @@ describe('smallCaps', () => {
   it('leaves capitals, spaces, and punctuation at full size', () => {
     const runs = smallCaps('the LORD, God', 20)
     expect(runs.filter((run) => !isValidElement(run))).toEqual([' LORD, G'])
-  })
-})
-
-function windowAt(left: number, top: number, width: number, height: number): LineWindow {
-  return { left, top, width, height, sample: top }
-}
-
-describe('coverRects', () => {
-  it('covers the box around two stacked windows', () => {
-    expect(
-      coverRects({ width: 100, height: 100 }, [windowAt(10, 10, 80, 20), windowAt(10, 40, 80, 20)]),
-    ).toEqual([
-      { x: 0, y: 0, width: 100, height: 10 },
-      { x: 0, y: 30, width: 100, height: 10 },
-      { x: 0, y: 60, width: 100, height: 40 },
-      { x: 0, y: 10, width: 10, height: 20 },
-      { x: 90, y: 10, width: 10, height: 20 },
-      { x: 0, y: 40, width: 10, height: 20 },
-      { x: 90, y: 40, width: 10, height: 20 },
-    ])
-  })
-
-  it('omits side covers when a window is flush with both edges', () => {
-    expect(coverRects({ width: 100, height: 50 }, [windowAt(0, 10, 100, 20)])).toEqual([
-      { x: 0, y: 0, width: 100, height: 10 },
-      { x: 0, y: 30, width: 100, height: 20 },
-    ])
-  })
-
-  it('omits a zero-height gap between adjacent windows', () => {
-    expect(
-      coverRects({ width: 100, height: 80 }, [windowAt(10, 10, 80, 20), windowAt(10, 30, 80, 20)]),
-    ).toEqual([
-      { x: 0, y: 0, width: 100, height: 10 },
-      { x: 0, y: 50, width: 100, height: 30 },
-      { x: 0, y: 10, width: 10, height: 20 },
-      { x: 90, y: 10, width: 10, height: 20 },
-      { x: 0, y: 30, width: 10, height: 20 },
-      { x: 90, y: 30, width: 10, height: 20 },
-    ])
-  })
-
-  it('overlaps side covers and the last cover by the seam, leaving the window open', () => {
-    expect(coverRects({ width: 100, height: 50 }, [windowAt(10, 10, 80, 20)], 1)).toEqual([
-      { x: 0, y: 0, width: 100, height: 10 },
-      { x: 0, y: 30, width: 100, height: 21 },
-      { x: 0, y: 9, width: 10, height: 22 },
-      { x: 90, y: 9, width: 10, height: 22 },
-    ])
-  })
-})
-
-type TextLine = TextLayoutEvent['nativeEvent']['lines'][number]
-
-function textLine(text: string, x: number, width: number): TextLine {
-  return {
-    text,
-    x,
-    width,
-    y: 0,
-    height: 30,
-    ascender: 20,
-    descender: -6,
-    capHeight: 14,
-    xHeight: 10,
-  }
-}
-
-// Both platforms count a wrapped line's trailing spaces in line.width (measured), so
-// the window drops them on either. Under RTL, iOS reports them on the left of the box
-// and Android on the right. Android's last line reports them on the left, like iOS.
-describe.each([
-  ['ios', 28, 28],
-  ['android', 24, 28],
-] as const)('lineWindow on %s', (os, wrappedRtlLeft, lastRtlLeft) => {
-  beforeEach(() => {
-    jest.replaceProperty(Platform, 'OS', os)
-  })
-
-  afterEach(() => {
-    jest.restoreAllMocks()
-  })
-
-  it('ends at the last word of a wrapped LTR line', () => {
-    const opening = lineWindow(textLine('of the  ', 0, 48), 4, false, 10, 6, 2, 20, false)
-    expect(opening.left).toBe(8)
-    expect(opening.width).toBe(44)
-  })
-
-  it('ends at the last word of a wrapped RTL line', () => {
-    const opening = lineWindow(textLine('of the ', 20, 44), 4, true, 10, 6, 2, 20, false)
-    expect(opening.left).toBe(wrappedRtlLeft)
-    expect(opening.left + opening.width).toBe(wrappedRtlLeft + 44)
-    expect(opening.width).toBe(44)
-  })
-
-  it('keeps both edges of a final RTL line ending in a space', () => {
-    const opening = lineWindow(textLine('of the ', 20, 44), 4, true, 10, 6, 2, 20, true)
-    expect(opening.left).toBe(lastRtlLeft)
-    expect(opening.left + opening.width).toBe(lastRtlLeft + 44)
-    expect(opening.width).toBe(44)
-  })
-
-  it('keeps the full width of a line without trailing spaces', () => {
-    const opening = lineWindow(textLine('service:', 0, 40), 4, false, 10, 6, 2, 20, true)
-    expect(opening.width).toBe(44)
   })
 })
 
@@ -189,7 +75,7 @@ function hiddenCopies(sentence: string): number {
   return screen.getAllByText(sentence, { includeHiddenElements: true }).length
 }
 
-describe('shared ghosts', () => {
+describe('paragraph copies', () => {
   const html =
     `<div><div class="p"><span class="yv-v" v="8"></span><span class="yv-vlbl">8</span>` +
     `${WORDS}</div></div>`
@@ -250,18 +136,20 @@ describe('shared ghosts', () => {
     expect(hiddenCopies(WORDS)).toBe(3)
   })
 
-  it('shifts highlight fill three times on the shared ghost, not once per line', () => {
+  it('draws a highlight as one path without copying the paragraph', () => {
     renderGhosts()
     fireWrappedLines([
       { text: '8 In the beginning ', y: 0 },
       { text: 'God created the heavens and the earth', y: 32 },
     ])
 
-    // Real text, three shifted fill copies, two underline strips.
-    expect(hiddenCopies(WORDS)).toBe(6)
+    // Real text and two underline strips; the fill is a path behind the text.
+    expect(hiddenCopies(WORDS)).toBe(3)
+    const fills = screen.UNSAFE_queryAllByType(Path).filter((node) => node.props.fill === '#ffff00')
+    expect(fills).toHaveLength(1)
   })
 
-  it('clips only a line whose highlight sample is not its band top', () => {
+  it('adds no copy for a line whose band spills past its box', () => {
     renderGhosts()
     fireWrappedLines([
       { text: '8 In the beginning ', y: 0, height: 30 },
@@ -269,9 +157,8 @@ describe('shared ghosts', () => {
       { text: 'and the earth was without form', y: 64, height: 10 },
     ])
 
-    // Real text, shared fill (×3), one clipped fill (×3), three underline strips.
-    // Per-line fills for three lines would mount three more fill copies.
-    expect(hiddenCopies(WORDS)).toBe(10)
+    // Real text and three underline strips.
+    expect(hiddenCopies(WORDS)).toBe(4)
   })
 })
 
@@ -667,7 +554,7 @@ describe('verse labels', () => {
     )
     // Each label, then its joiner, then its first word.
     expect(joinerNeighbours()).toEqual([
-      ['7', 'his god.'],
+      ['7', 'his god. '],
       ['8', 'Cyrus king'],
     ])
   })
@@ -814,8 +701,8 @@ describe('table columns', () => {
   })
 
   // A shrink-wrapped cell can round a fraction under its text; a ghost at the cell's
-  // width then wraps ("2,172" as "2,17" / "2") and its fill misses the line window.
-  it('lays a painted cell ghost out at the real text width', () => {
+  // width then wraps ("2,172" as "2,17" / "2") and its strip misses the line.
+  it('lays a selected cell ghost out at the real text width', () => {
     const count: Block = {
       ...cell('2,172', 1),
       verses: [3],
@@ -826,7 +713,7 @@ describe('table columns', () => {
         <Passage
           blocks={[cell('of Parosh', 0), count]}
           look={LOOK}
-          selected={new Set()}
+          selected={new Set([3])}
           paint={new Map([[3, { background: '#ffff00', text: null }]])}
           focus={null}
           onVersePress={() => undefined}
@@ -901,5 +788,140 @@ describe('table columns', () => {
       fireEvent.press(node)
     }
     expect(onVersePress).not.toHaveBeenCalled()
+  })
+})
+
+describe('highlight outline', () => {
+  const YELLOW = { background: '#ffff00', text: null }
+
+  function line(text: string, width: number) {
+    return {
+      text,
+      x: 0,
+      y: 0,
+      width,
+      height: 33,
+      ascender: 20,
+      descender: -6,
+      capHeight: 14,
+      xHeight: 10,
+    }
+  }
+
+  /** The real paragraph (it reports block layout) and the block view around it. */
+  function layOut(sentence: string, lines: ReturnType<typeof line>[], y: number): void {
+    const paragraph = screen
+      .getAllByText(sentence, { includeHiddenElements: true })
+      .map((node) => {
+        let current: ReactTestInstance | null = node
+        while (current !== null && current.props.onTextLayout === undefined)
+          current = current.parent
+        return current
+      })
+      .find((node) => node !== null && node.props.onLayout !== undefined)
+    if (paragraph == null) throw new Error(`no paragraph for ${sentence}`)
+    fireEvent(paragraph, 'textLayout', { nativeEvent: { lines } })
+    let block: ReactTestInstance | null = paragraph.parent
+    while (block !== null && (block.type !== View || block.props.onLayout === undefined)) {
+      block = block.parent
+    }
+    if (block === null) throw new Error('no block view')
+    fireEvent(block, 'layout', { nativeEvent: { layout: { x: 0, y, width: 300, height: 33 } } })
+  }
+
+  const paths = (): ReactTestInstance[] =>
+    screen.UNSAFE_queryAllByType(Path).filter((node) => node.props.fill === '#ffff00')
+
+  it('joins highlighted lines of neighbouring paragraphs into one shape', () => {
+    const { blocks } = parsePassage(
+      '<div><div class="q1"><span class="yv-v" v="1"></span>First line</div>' +
+        '<div class="q1"><span class="yv-v" v="2"></span>Second line</div></div>',
+    )
+    render(
+      <LocaleProvider locale="en">
+        <Passage
+          blocks={blocks}
+          look={LOOK}
+          selected={new Set()}
+          paint={
+            new Map([
+              [1, YELLOW],
+              [2, YELLOW],
+            ])
+          }
+          focus={null}
+          onNotePress={() => undefined}
+        />
+      </LocaleProvider>,
+    )
+    layOut('First line', [line('\u2060First line', 80)], 0)
+    layOut('Second line', [line('\u2060Second line', 90)], 33)
+    expect(paths()).toHaveLength(1)
+    expect(paths()[0]?.props.d.match(/M/g)).toHaveLength(1)
+    // Rounded corners.
+    expect(paths()[0]?.props.d).toContain('A')
+  })
+
+  it('draws a long dimmed highlight as adjoining tiles, each with its own mask', () => {
+    const { blocks } = parsePassage(
+      '<div><div class="p"><span class="yv-v" v="1"></span>Long verse</div></div>',
+    )
+    render(
+      <LocaleProvider locale="en">
+        <Passage
+          blocks={blocks}
+          look={LOOK}
+          selected={new Set()}
+          paint={new Map([[1, YELLOW]])}
+          focus={new Set([2])}
+          onNotePress={() => undefined}
+        />
+      </LocaleProvider>,
+    )
+    const lines = Array.from({ length: 300 }, (_, i) => ({ ...line('words', 300), y: i * 33 }))
+    layOut('Long verse', lines, 0)
+    const tiles = screen
+      .UNSAFE_queryAllByType(Svg)
+      .map((svg) => StyleSheet.flatten(svg.parent?.props.style))
+    expect(tiles.length).toBeGreaterThan(1)
+    tiles.slice(1).forEach((tile, i) => {
+      const above = tiles[i]
+      expect(tile.top).toBeCloseTo(above.top + above.height)
+    })
+    const masks = screen.UNSAFE_queryAllByType(Mask).map((mask) => mask.props.id)
+    expect(new Set(masks).size).toBe(tiles.length)
+    expect(paths().map((path) => path.props.mask)).toEqual(masks.map((mask) => `url(#${mask})`))
+  })
+
+  it('waits for a probe before drawing a verse that starts mid-paragraph', () => {
+    const { blocks } = parsePassage(
+      '<div><div class="p"><span class="yv-v" v="1"></span>One two <span class="yv-v" v="2"></span>three</div></div>',
+    )
+    render(
+      <LocaleProvider locale="en">
+        <Passage
+          blocks={blocks}
+          look={LOOK}
+          selected={new Set()}
+          paint={new Map([[2, YELLOW]])}
+          focus={null}
+          onNotePress={() => undefined}
+        />
+      </LocaleProvider>,
+    )
+    layOut('three', [line('\u2060One two three', 120)], 0)
+    expect(paths()).toHaveLength(0)
+    const probe = screen
+      .getAllByText('One two', { includeHiddenElements: true })
+      .map((node) => {
+        let current: ReactTestInstance | null = node
+        while (current !== null && current.props.onTextLayout === undefined)
+          current = current.parent
+        return current
+      })
+      .find((node) => node !== null)
+    if (probe == null) throw new Error('no probe')
+    fireEvent(probe, 'textLayout', { nativeEvent: { lines: [line('\u2060One two', 60)] } })
+    expect(paths()).toHaveLength(1)
   })
 })

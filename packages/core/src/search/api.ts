@@ -8,6 +8,7 @@ import {
 
 import { createApiClient } from '../api-client'
 import { toMessage } from '../error-message'
+import { toError } from '../to-error'
 import { err, ok } from '../result'
 import { isZodError } from '../zod-error'
 import type {
@@ -86,12 +87,7 @@ export async function catchAsResult<Value>(
   try {
     return ok(await run())
   } catch (caught) {
-    return err(
-      toSearchApiError(
-        caught instanceof Error ? caught : new Error(String(caught)),
-        retryableClientStatus,
-      ),
-    )
+    return err(toSearchApiError(toError(caught), retryableClientStatus))
   }
 }
 

@@ -7,6 +7,7 @@ import {
 
 import { createApiClient } from '../api-client'
 import { toMessage } from '../error-message'
+import { toError } from '../to-error'
 import { err, ok } from '../result'
 import { isZodError } from '../zod-error'
 import type {
@@ -62,7 +63,7 @@ async function catchAsResult<Value>(run: () => Promise<Value>): Promise<Playlist
   try {
     return ok(await run())
   } catch (caught) {
-    return err(toPlaylistsApiError(caught instanceof Error ? caught : new Error(String(caught))))
+    return err(toPlaylistsApiError(toError(caught)))
   }
 }
 

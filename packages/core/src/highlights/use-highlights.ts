@@ -5,6 +5,7 @@ import { AppState } from 'react-native'
 import type { AccessTokenResult, AuthPermission } from '../auth'
 import { useYVAuthOptional } from '../auth'
 import type { HookOverrides } from '../hook-overrides'
+import { logSdkWarn } from '../sdk-log'
 import { useYouVersion } from '../use-youversion'
 import { createHighlightsApi, type HighlightsApi, type HighlightsApiError } from './api'
 import {
@@ -177,8 +178,8 @@ function warnMissingUserId(): void {
     return
   }
   hasWarnedMissingUserId = true
-  console.warn(
-    '[YouVersion SDK] Signed in but no user id is available, so highlights cannot be cached. ' +
+  logSdkWarn(
+    'Signed in but no user id is available, so highlights cannot be cached. ' +
       'Highlights still load from the network; the instant-mount cache is disabled for this session.',
   )
 }
