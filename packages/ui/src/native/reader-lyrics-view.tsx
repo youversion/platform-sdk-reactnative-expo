@@ -789,11 +789,19 @@ function Scrubber({
   // Swift's scrubPosition: the thumb and clocks follow the finger, and the seek waits for release.
   const [scrubbed, setScrubbed] = useState<number | null>(null)
   const scrubbedRef = useRef<number | null>(null)
+  const onScrubbingChangeRef = useRef(onScrubbingChange)
+  onScrubbingChangeRef.current = onScrubbingChange
   // A drag's seconds belong to the clip it started on; a narrator or chapter change drops them.
   useLayoutEffect(() => {
     scrubbedRef.current = null
     setScrubbed(null)
   }, [clipKey])
+  // Chapter loading can remove the scrubber before the finger lifts. Clear the flag without seeking.
+  useEffect(() => {
+    return () => {
+      onScrubbingChangeRef.current?.(false)
+    }
+  }, [])
   const duration = Math.max(end - start, 0)
   const elapsed = Math.min(Math.max((scrubbed ?? position) - start, 0), duration)
   const fraction = duration === 0 ? 0 : elapsed / duration
