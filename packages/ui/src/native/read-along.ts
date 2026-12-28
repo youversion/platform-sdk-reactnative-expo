@@ -204,9 +204,9 @@ export class ReadAlongFollow {
   settled(visible: boolean): void {
     this.scrolling = false
     this.lastMovement = null
-    if (visible) {
-      this.suspended = false
-    }
+    // A drag that ends with the bar off screen stops following, even when
+    // no verse change arrived during the drag.
+    this.suspended = !visible
   }
 
   shouldReveal(visible: boolean, cueChanged: boolean, seekCount: number, now = 0): boolean {

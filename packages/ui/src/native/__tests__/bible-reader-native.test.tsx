@@ -1181,6 +1181,35 @@ describe('BibleReaderNative', () => {
         scrollSpy.mockRestore()
       }
     })
+
+    it('scrolls the spoken verse up when the Reader gets shorter', async () => {
+      const scrollTo = jest.fn()
+      const scrollSpy = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(scrollTo)
+      mount({
+        fetchBibleContent: fetchHtml(TWO_VERSES),
+        readAlong: { verses: [2], seekCount: 0, drawerOpen: false, drawerCoveredHeight: 0 },
+      })
+      await screen.findByText('He was with God')
+      layoutReadAlong(TWO_VERSES, { lineY: 200, viewport: 400 })
+      await waitFor(() => expect(readAlongBar()).toBeTruthy())
+      // Put the chapter back at the top so the verse is on screen only while the Reader is tall.
+      fireEvent.scroll(screen.UNSAFE_getByType(ScrollView), {
+        nativeEvent: { contentOffset: { x: 0, y: 0 } },
+      })
+      scrollTo.mockClear()
+
+      fireEvent(screen.UNSAFE_getByType(ScrollView), 'layout', {
+        nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 180 } },
+      })
+
+      try {
+        await waitFor(() => {
+          expect(scrollTo).toHaveBeenCalled()
+        })
+      } finally {
+        scrollSpy.mockRestore()
+      }
+    })
   })
 })
 

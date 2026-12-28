@@ -1,4 +1,4 @@
-import { useReaderLyricsLive, type ReaderLyricsApi } from './use-reader-lyrics'
+import { useReaderLyricsVerse, type ReaderLyricsApi } from './use-reader-lyrics'
 import {
   readerReadAlongFrom,
   type ReaderAudioDrawerChrome,
@@ -13,6 +13,7 @@ export function useReaderReadAlong(
   lyrics: ReaderLyricsApi,
   chrome: ReaderAudioDrawerChrome | null,
 ): ReaderReadAlong | null {
-  const live = useReaderLyricsLive(lyrics.live)
-  return readerReadAlongFrom(chrome, live.verse?.verses ?? null, lyrics.seekCount)
+  const active = chrome !== null && chrome.active
+  const verses = useReaderLyricsVerse(lyrics.live, active)
+  return readerReadAlongFrom(chrome, verses, lyrics.seekCount)
 }

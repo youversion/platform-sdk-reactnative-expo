@@ -164,8 +164,9 @@ describe('readAlongScrollTarget', () => {
     follow.beginDrag()
     expect(readAlongScrollTarget(follow, { y: 40, height: 32 }, viewport, true, 0)).toBeNull()
     follow.endDrag(0)
-    expect(readAlongScrollTarget(follow, { y: 40, height: 32 }, viewport, true, 0)).toBeNull()
-    expect(readAlongScrollTarget(follow, { y: 40, height: 32 }, viewport, false, 1)).toBe(24)
+    follow.settled(false)
+    expect(readAlongScrollTarget(follow, { y: 40, height: 32 }, viewport, true, 0, 1000)).toBeNull()
+    expect(readAlongScrollTarget(follow, { y: 40, height: 32 }, viewport, false, 1, 1000)).toBe(24)
   })
 })
 
@@ -185,6 +186,16 @@ describe('ReadAlongFollow', () => {
     expect(follow.shouldReveal(false, true, 0)).toBe(false)
     expect(follow.shouldReveal(true, false, 0)).toBe(false)
     expect(follow.shouldReveal(false, true, 0)).toBe(true)
+  })
+
+  it('does not follow the next verse after a manual scroll has settled away', () => {
+    const follow = new ReadAlongFollow()
+    expect(follow.shouldReveal(true, true, 0)).toBe(false)
+    follow.beginDrag()
+    follow.endDrag(0)
+    follow.settled(false)
+    expect(follow.shouldReveal(false, true, 0, 1000)).toBe(false)
+    expect(follow.shouldReveal(false, false, 1, 1000)).toBe(true)
   })
 
   it('still reveals the first cue after a drag that finished before playback', () => {

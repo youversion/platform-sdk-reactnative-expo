@@ -17,6 +17,8 @@ type UseReadAlongScrollOptions = {
   scrollRef: RefObject<ScrollView | null>
   scrollY: RefObject<number>
   viewportHeight: RefObject<number>
+  /** Measured Reader height. A change rechecks whether the spoken verse is still visible. */
+  viewportHeightPx: number
   topPadding: number
 }
 
@@ -35,6 +37,7 @@ export function useReadAlongScroll({
   scrollRef,
   scrollY,
   viewportHeight,
+  viewportHeightPx,
   topPadding,
 }: UseReadAlongScrollOptions): ReadAlongScrollHandlers {
   const reduceMotion = useReducedMotion()
@@ -78,7 +81,7 @@ export function useReadAlongScroll({
     if (bar === null) {
       return
     }
-    const cue = `${current.verses.join(',')}|${current.drawerOpen ? '1' : '0'}|${current.drawerCoveredHeight}|${bar.y}|${bar.height}`
+    const cue = `${current.verses.join(',')}|${current.drawerOpen ? '1' : '0'}|${current.drawerCoveredHeight}|${bar.y}|${bar.height}|${viewportHeightPx}`
     const cueChanged = cueRef.current !== cue
     cueRef.current = cue
     const target = readAlongScrollTarget(
@@ -107,6 +110,7 @@ export function useReadAlongScroll({
     topPadding,
     versesKey,
     viewportHeight,
+    viewportHeightPx,
   ])
 
   return {

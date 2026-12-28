@@ -615,6 +615,7 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
     scrollRef,
     scrollY,
     viewportHeight,
+    viewportHeightPx: viewportHeight.current,
     topPadding: TOP_PADDING,
   })
 

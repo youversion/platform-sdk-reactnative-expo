@@ -638,6 +638,58 @@ export function useReaderLyricsLive(source: ReaderLyricsLiveSource): ReaderLyric
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 }
 
+/**
+ * The spoken verse only. Read Along uses this so a playback tick does not
+ * redraw the Reader. `enabled` is false outside a drawer session.
+ */
+export function useReaderLyricsVerse(
+  source: ReaderLyricsLiveSource,
+  enabled: boolean,
+): readonly number[] | null {
+  const { controller } = source
+  const cache = useRef<readonly number[] | null>(null)
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      if (!enabled) {
+        return () => {}
+      }
+      const stopPlayback = subscribePlayback(listener)
+      const stopController = controller.subscribe(listener)
+      return () => {
+        stopPlayback()
+        stopController()
+      }
+    },
+    [controller, enabled],
+  )
+  const getSnapshot = (): readonly number[] | null => {
+    if (!enabled) {
+      cache.current = null
+      return null
+    }
+    const playback = sharedPlayback()
+    const snapshot = playback?.getSnapshot()
+    const owns =
+      snapshot !== undefined && snapshot.status !== 'idle' && snapshot.ownerId === source.ownerId
+    const live = owns ? (playback?.getOwnerPosition(source.ownerId) ?? null) : null
+    const next = controller.displayed(live)?.verses ?? null
+    const previous = cache.current
+    if (previous !== null && next !== null && sameVerseNumbers(previous, next)) {
+      return previous
+    }
+    cache.current = next
+    return next
+  }
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+}
+
+function sameVerseNumbers(left: readonly number[], right: readonly number[]): boolean {
+  if (left.length !== right.length) {
+    return false
+  }
+  return left.every((verse, index) => verse === right[index])
+}
+
 function readLive(controller: ReaderLyricsController, ownerId: string): LiveEntry {
   const playback = sharedPlayback()
   const snapshot = playback?.getSnapshot()
