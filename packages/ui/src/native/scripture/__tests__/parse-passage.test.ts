@@ -509,6 +509,18 @@ describe('parsePassage', () => {
     expect(resolveBlock(line.classes, 16).align).toBe('end')
   })
 
+  it('splits sibling qs spans inside qr onto separate right-aligned lines', () => {
+    const html =
+      '<div><div class="qr"><span class="yv-v" v="16"></span>' +
+      '<span class="qs">Higgaion</span><span class="qs">Selah</span></div></div>'
+    const { blocks } = parsePassage(html)
+    expect(blocks.map(lineSummary)).toEqual([
+      ['Higgaion', 'right', [16]],
+      ['Selah', 'right', [16]],
+    ])
+    expect(blocks.map((block) => block.classes)).toEqual([['qr'], ['qr']])
+  })
+
   it('leaves a qs pause inside qr on that right-aligned line', () => {
     const html =
       '<div><div class="qr"><span class="qs">Pause in his presence</span>' +
@@ -561,6 +573,17 @@ describe('parsePassage', () => {
         expect(resolveChars(inline.classes).italic).toBe(true)
       }
     }
+  })
+
+  it('keeps punctuation that opens a sibling qs on that pause line', () => {
+    const html =
+      '<div><div class="q1"><span class="yv-v" v="16"></span>' +
+      '<span class="qs">Higgaion</span><span class="qs">—Selah</span></div></div>'
+    const { blocks } = parsePassage(html)
+    expect(blocks.map(lineSummary)).toEqual([
+      ['Higgaion', 'end', [16]],
+      ['—Selah', 'end', [16]],
+    ])
   })
 
   it('keeps adjacent sibling qs spans on separate lines', () => {

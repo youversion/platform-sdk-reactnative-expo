@@ -343,6 +343,11 @@ function isSelahRun(inline: Inline): boolean {
   return isSelahText(inline) || inline.qsSpan !== undefined
 }
 
+/** Punctuation that opens the next sibling `qs` stays with that pause. */
+function inOtherSelahSpan(inline: Inline, span: number | undefined): boolean {
+  return inline.qsSpan !== undefined && inline.qsSpan !== span
+}
+
 function withQsSpan(inline: Inline, qsSpan: number | null): Inline {
   if (qsSpan === null) {
     return inline
@@ -528,6 +533,7 @@ function selahRunEnd(placed: readonly PlacedInline[], start: number): number {
   while (
     punct !== undefined &&
     isPausePunctuation(punct.inline) &&
+    !inOtherSelahSpan(punct.inline, span) &&
     !opensFollowingWords(placed, runEnd, cursor)
   ) {
     runEnd = cursor + 1
@@ -538,7 +544,7 @@ function selahRunEnd(placed: readonly PlacedInline[], start: number): number {
 }
 
 function splitSelahPauses(block: Block): Block[] {
-  if (block.classes.includes('qr') || block.table !== undefined) {
+  if (block.table !== undefined) {
     return [block]
   }
   const placed = placedInlines(block)
@@ -551,7 +557,11 @@ function splitSelahPauses(block: Block): Block[] {
     const current = placed[cursor]
     if (current !== undefined && isSelahRun(current.inline)) {
       const end = selahRunEnd(placed, cursor)
-      const pauseClasses = block.classes.includes('qs') ? block.classes : [...block.classes, 'qs']
+      // `qr` already sits on the trailing edge. Adding `qs` would change that to `end`.
+      const pauseClasses =
+        block.classes.includes('qs') || block.classes.includes('qr')
+          ? block.classes
+          : [...block.classes, 'qs']
       const pauseItems = placed.slice(cursor, end).map((item) => {
         if (item.inline.kind !== 'text' || !isPausePunctuation(item.inline)) {
           return item
@@ -565,7 +575,7 @@ function splitSelahPauses(block: Block): Block[] {
       const shared = placed[end]
       let proseHead: PlacedInline | undefined
       let nextCursor = end
-      if (shared?.inline.kind === 'text') {
+      if (shared?.inline.kind === 'text' && !inOtherSelahSpan(shared.inline, placed[cursor]?.inline.qsSpan)) {
         const split = splitLeadingPausePunctuation(shared.inline.text)
         if (split !== null) {
           const peeled = peelPausePunctBeforeOpeningQuote(split)
