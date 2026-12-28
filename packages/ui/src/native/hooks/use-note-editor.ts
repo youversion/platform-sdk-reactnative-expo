@@ -16,7 +16,6 @@ import {
   noteEditChanges,
   noteEditFields,
   noteEditHasChanges,
-  noteEditHasUnsavedText,
   type NoteEditFields,
 } from '../../lib/note-edit'
 import type { NoteVisibility } from '../../lib/note-draft'
@@ -55,8 +54,6 @@ type NoteEditorController = {
   cancel: () => void
   /** Confirms, then deletes from the list. Resolves true once the server has deleted the note. */
   deleteNote: (note: Note) => Promise<boolean>
-  /** Confirms, then deletes the open edit. Resolves true once the server has deleted the note. */
-  deleteFromEdit: () => Promise<boolean>
   deletingId: string | null
 }
 
@@ -103,8 +100,7 @@ export function useNoteEditor(options: {
   // Compare props to session state only. Do not write sessionRef during render:
   // an abandoned concurrent render would leave the UI open with a null ref.
   const sessionStale =
-    session !== null &&
-    (session.accountKey !== accountKey || session.scopeKey !== scopeKey)
+    session !== null && (session.accountKey !== accountKey || session.scopeKey !== scopeKey)
   if (sessionStale) {
     setSessionState(null)
   }
@@ -253,41 +249,44 @@ export function useNoteEditor(options: {
 
   discardCloseRef.current = onDiscardClose ?? null
 
-  const requestDismiss = useCallback((action: NoteDismissAction = 'back'): boolean => {
-    const current = sessionRef.current
-    if (current === null) {
-      return false
-    }
-    // Same as a save: Back and Close wait until the delete finishes.
-    if (current.saving || deletingRef.current !== null) {
-      return true
-    }
-    if (!noteEditHasChanges(current.note, current.fields)) {
-      setSession(null)
-      if (action === 'close') {
-        discardCloseRef.current?.()
+  const requestDismiss = useCallback(
+    (action: NoteDismissAction = 'back'): boolean => {
+      const current = sessionRef.current
+      if (current === null) {
+        return false
       }
-      return false
-    }
-    const { id } = current
-    dismissAction.current = action
-    Alert.alert(t('notesDiscardTitle'), t('notesDiscardMessage'), [
-      { text: t('cancel'), style: 'cancel' },
-      {
-        text: t('notesDiscard'),
-        style: 'destructive',
-        onPress: () => {
-          if (isLive(sessionRef, id)) {
-            setSession(null)
-            if (dismissAction.current === 'close') {
-              discardCloseRef.current?.()
+      // Same as a save: Back and Close wait until the delete finishes.
+      if (current.saving || deletingRef.current !== null) {
+        return true
+      }
+      if (!noteEditHasChanges(current.note, current.fields)) {
+        setSession(null)
+        if (action === 'close') {
+          discardCloseRef.current?.()
+        }
+        return false
+      }
+      const { id } = current
+      dismissAction.current = action
+      Alert.alert(t('notesDiscardTitle'), t('notesDiscardMessage'), [
+        { text: t('cancel'), style: 'cancel' },
+        {
+          text: t('notesDiscard'),
+          style: 'destructive',
+          onPress: () => {
+            if (isLive(sessionRef, id)) {
+              setSession(null)
+              if (dismissAction.current === 'close') {
+                discardCloseRef.current?.()
+              }
             }
-          }
+          },
         },
-      },
-    ])
-    return true
-  }, [setSession, t])
+      ])
+      return true
+    },
+    [setSession, t],
+  )
 
   const cancel = useCallback(() => {
     if (sessionRef.current !== null) {
@@ -332,74 +331,6 @@ export function useNoteEditor(options: {
       }
     },
     [ensureWrite, reauthorize, showError, tokenFor],
-  )
-
-  const deleteFromEdit = useCallback(
-    () =>
-      new Promise<boolean>((resolve) => {
-        const current = sessionRef.current
-        if (current === null || current.saving || deletingRef.current !== null) {
-          resolve(false)
-          return
-        }
-        const note = current.note
-        deletingRef.current = note.id
-        setDeletingId(note.id)
-        let settled = false
-        let chose = false
-        const finish = (deleted: boolean) => {
-          if (settled) {
-            return
-          }
-          settled = true
-          if (!deleted) {
-            deletingRef.current = null
-            setDeletingId(null)
-          }
-          if (deleted && isLive(sessionRef, current.id)) {
-            setSession(null)
-          }
-          resolve(deleted)
-        }
-        Alert.alert(
-          t('notesDeleteTitle'),
-          noteEditHasUnsavedText(note, current.fields)
-            ? t('notesDeleteMessage')
-            : t('notesDeletePermanentMessage'),
-          [
-            {
-              text: t('cancel'),
-              style: 'cancel',
-              onPress: () => {
-                chose = true
-                finish(false)
-              },
-            },
-            {
-              text: t('notesDelete'),
-              style: 'destructive',
-              onPress: () => {
-                chose = true
-                // The account or chapter changed while the alert was up.
-                if (!isLive(sessionRef, current.id)) {
-                  finish(false)
-                  return
-                }
-                void runDelete(note).then(finish)
-              },
-            },
-          ],
-          {
-            cancelable: true,
-            onDismiss: () => {
-              if (!chose) {
-                finish(false)
-              }
-            },
-          },
-        )
-      }),
-    [runDelete, setSession, t],
   )
 
   const deleteNote = useCallback(
@@ -451,11 +382,14 @@ export function useNoteEditor(options: {
             },
           ],
           // Android can fire onDismiss after a button; ignore it once the user chose.
-          { cancelable: true, onDismiss: () => {
-            if (!chose) {
-              finish(false)
-            }
-          } },
+          {
+            cancelable: true,
+            onDismiss: () => {
+              if (!chose) {
+                finish(false)
+              }
+            },
+          },
         )
       }),
     [runDelete, t],
@@ -482,7 +416,6 @@ export function useNoteEditor(options: {
     requestDismiss,
     cancel,
     deleteNote,
-    deleteFromEdit,
     deletingId,
   }
 }

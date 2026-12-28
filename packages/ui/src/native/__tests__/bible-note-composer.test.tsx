@@ -5,7 +5,7 @@ import { StyleSheet, View } from 'react-native'
 
 import { resetImpls, setImpl } from '../../test-utils/install-test-impls'
 import { youVersionProviderWrapper } from '../../test-utils/youversion-provider-wrapper'
-import { BibleNoteComposer, type SavedNoteItem } from '../bible-note-composer'
+import { BibleNoteComposer, type NoteSheetMode, type SavedNoteItem } from '../bible-note-composer'
 import { SwipeToDelete } from '../swipe-to-delete'
 
 const wrapper = youVersionProviderWrapper('light')
@@ -44,12 +44,17 @@ function MockNativeSheet({
 
 const idleDraft = { title: 'JHN 1:2', text: '', visibility: 'private' as const, color: null }
 
+type ComposerProps = Parameters<typeof BibleNoteComposer>[0]
+type SharedProps = Partial<Omit<ComposerProps, keyof NoteSheetMode>>
+
+const editMode: NoteSheetMode = { view: 'edit', canSave: true, onBack: () => undefined }
+
 function composerProps(
-  props: Partial<Parameters<typeof BibleNoteComposer>[0]> = {},
-): Parameters<typeof BibleNoteComposer>[0] {
+  props: SharedProps = {},
+  mode: NoteSheetMode = { view: 'create' },
+): ComposerProps {
   return {
     isOpen: true,
-    view: 'create' as const,
     draft: idleDraft,
     saving: false,
     theme: 'light',
@@ -62,11 +67,12 @@ function composerProps(
     savedNotes,
     onDeleteSaved: async () => false,
     ...props,
+    ...mode,
   }
 }
 
-function renderComposer(props: Partial<Parameters<typeof BibleNoteComposer>[0]> = {}) {
-  return render(<BibleNoteComposer {...composerProps(props)} />, { wrapper })
+function renderComposer(props?: SharedProps, mode?: NoteSheetMode) {
+  return render(<BibleNoteComposer {...composerProps(props, mode)} />, { wrapper })
 }
 
 function keepOpenFlags() {
@@ -94,10 +100,12 @@ describe('BibleNoteComposer saved list', () => {
   })
 
   it('hides the saved list while a note is loaded for edit', () => {
-    renderComposer({
-      view: 'edit',
-      draft: { title: 'JHN 1:2', text: 'First thought', visibility: 'private', color: 'ffec5b' },
-    })
+    renderComposer(
+      {
+        draft: { title: 'JHN 1:2', text: 'First thought', visibility: 'private', color: 'ffec5b' },
+      },
+      editMode,
+    )
     expect(screen.queryByTestId('bible-note-saved')).toBeNull()
     expect(screen.getByTestId('bible-note-editor')).toBeTruthy()
   })
@@ -123,7 +131,7 @@ describe('BibleNoteComposer saved list', () => {
   })
 
   it('closes the other saved-notes rows on a swipe, and every row on scroll', () => {
-    renderComposer({ view: 'savedNotes' })
+    renderComposer({}, { view: 'savedNotes' })
     expect(keepOpenFlags()).toEqual([true, true])
 
     const [first] = screen.UNSAFE_getAllByType(SwipeToDelete)
@@ -137,7 +145,7 @@ describe('BibleNoteComposer saved list', () => {
   })
 
   it('forgets an open swipe when the saved-notes list leaves and comes back', () => {
-    const view = renderComposer({ view: 'savedNotes' })
+    const view = renderComposer({}, { view: 'savedNotes' })
     const [first] = screen.UNSAFE_getAllByType(SwipeToDelete)
     act(() => {
       first?.props.onSwipeStart?.()
@@ -145,15 +153,17 @@ describe('BibleNoteComposer saved list', () => {
 
     view.rerender(
       <BibleNoteComposer
-        {...composerProps({
-          view: 'edit',
-          draft: { title: 'JHN 1:2', text: 'First thought', visibility: 'private', color: 'ffec5b' },
-        })}
+        {...composerProps(
+          {
+            draft: { title: 'JHN 1:2', text: 'First thought', visibility: 'private', color: 'ffec5b' },
+          },
+          editMode,
+        )}
       />,
     )
     expect(screen.queryByTestId('bible-note-saved')).toBeNull()
 
-    view.rerender(<BibleNoteComposer {...composerProps({ view: 'savedNotes' })} />)
+    view.rerender(<BibleNoteComposer {...composerProps({}, { view: 'savedNotes' })} />)
     expect(keepOpenFlags()).toEqual([true, true])
   })
 
@@ -161,12 +171,12 @@ describe('BibleNoteComposer saved list', () => {
     const view = renderComposer()
     expect(screen.getByTestId('bible-note-saved-heading')).toHaveTextContent('Previously Saved')
 
-    view.rerender(<BibleNoteComposer {...composerProps({ view: 'savedNotes' })} />)
+    view.rerender(<BibleNoteComposer {...composerProps({}, { view: 'savedNotes' })} />)
     expect(screen.getByTestId('bible-note-saved-heading')).toHaveTextContent('Previously Saved')
   })
 
   it('keeps the saved-notes list limit steady as the list resizes', () => {
-    renderComposer({ view: 'savedNotes' })
+    renderComposer({}, { view: 'savedNotes' })
     const body = screen.getByTestId('bible-note-saved-notes')
     const list = screen.getByTestId('bible-note-saved-list')
     const layout = (height: number) => ({ nativeEvent: { layout: { x: 0, y: 0, width: 0, height } } })

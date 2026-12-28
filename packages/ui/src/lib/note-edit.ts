@@ -49,11 +49,6 @@ export function noteEditHasChanges(note: Note, fields: NoteEditFields): boolean 
   return Object.keys(noteEditChanges(note, fields)).length > 0
 }
 
-/** Deleting the note must keep text the user typed but never saved. */
-export function noteEditHasUnsavedText(note: Note, fields: NoteEditFields): boolean {
-  return fields.text !== note.content && fields.text.trim().length > 0
-}
-
 /** Save needs a change, and changed text cannot be blank: the API rejects empty content. */
 export function noteEditCanSave(note: Note, fields: NoteEditFields): boolean {
   const changes = noteEditChanges(note, fields)

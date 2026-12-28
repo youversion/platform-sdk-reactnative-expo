@@ -62,19 +62,6 @@ function deferred<T>(): Deferred<T> {
   return { promise, resolve, reject }
 }
 
-function pressAlertButton(title: string, label: string) {
-  // SAFETY: Alert.alert is mocked via jest.spyOn in beforeEach.
-  const alert = Alert.alert as jest.Mock
-  const call = alert.mock.calls.find((args) => args[0] === title)
-  const button = call?.[2]?.find((candidate: { text: string }) => candidate.text === label)
-  if (button === undefined) {
-    throw new Error(`no "${label}" on "${title}"`)
-  }
-  act(() => {
-    button.onPress?.()
-  })
-}
-
 function signIn(userId = 'user-1') {
   hookOverrides.useYVAuth = signedOutAuth({
     isAuthenticated: true,
@@ -130,26 +117,6 @@ describe('useNoteEditor', () => {
     signIn('user-2')
     rerender({ scope: JHN1 })
     expect(result.current.session).toBeNull()
-  })
-
-  it('does not delete when the account changed while the confirmation was open', async () => {
-    signIn('user-1')
-    const { result, rerender } = renderEditor()
-    act(() => {
-      expect(result.current.start(saved, 'John 1:1')).toBe(true)
-    })
-    let deleted: Promise<boolean> | undefined
-    act(() => {
-      deleted = result.current.deleteFromEdit()
-    })
-
-    signIn('user-2')
-    rerender({ scope: JHN1 })
-    pressAlertButton('Delete saved note?', 'Delete')
-
-    await expect(deleted).resolves.toBe(false)
-    expect(deleteNote).not.toHaveBeenCalled()
-    await waitFor(() => expect(result.current.deletingId).toBeNull())
   })
 
   it('drops the edit when the chapter changes', () => {
@@ -217,42 +184,5 @@ describe('useNoteEditor', () => {
       await savePromise
     })
     expect(Alert.alert).toHaveBeenCalledTimes(0)
-  })
-
-  it('ignores edits, save, and dismiss while a delete is in flight', async () => {
-    signIn()
-    const pending = deferred<void>()
-    deleteNote.mockReturnValueOnce(pending.promise)
-    const { result } = renderEditor()
-
-    act(() => {
-      expect(result.current.start(saved, 'John 1:1')).toBe(true)
-    })
-    let deletePromise: Promise<boolean> = Promise.resolve(false)
-    act(() => {
-      deletePromise = result.current.deleteFromEdit()
-    })
-    pressAlertButton('Delete saved note?', 'Delete')
-    await waitFor(() => expect(deleteNote).toHaveBeenCalledTimes(1))
-
-    act(() => {
-      result.current.setText('Changed during delete')
-    })
-    expect(result.current.session?.fields.text).toBe('Saved text')
-    expect(result.current.canSave).toBe(false)
-    expect(result.current.requestDismiss('close')).toBe(true)
-    expect(result.current.session?.note.id).toBe('n1')
-
-    await act(async () => {
-      await result.current.save()
-    })
-    expect(update).not.toHaveBeenCalled()
-
-    await act(async () => {
-      pending.resolve()
-      await deletePromise
-    })
-    expect(result.current.session).toBeNull()
-    expect(result.current.deletingId).toBeNull()
   })
 })
