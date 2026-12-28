@@ -106,6 +106,14 @@ export function ReaderLyricsLiveView({ live, ...props }: ReaderLyricsLiveViewPro
   return <ReaderLyricsView {...props} {...state} />
 }
 
+/**
+ * The audio card Lyrics docks at the bottom. Reader drawer mode reuses the
+ * expanded card over the chapter instead of covering the reader.
+ */
+export function ReaderAudioDrawerPanel(props: ReaderLyricsViewProps): ReactNode {
+  return <Drawer {...props} />
+}
+
 export function ReaderLyricsView(props: ReaderLyricsViewProps): ReactNode {
   const tokens = useTokens()
   const { t } = useSdkTranslation()
