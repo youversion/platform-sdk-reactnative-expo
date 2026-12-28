@@ -78,6 +78,10 @@ export function useReadAlongScroll({
       cueRef.current = null
       return
     }
+    // A scroll before Play must not keep following suspended once narration starts.
+    if (cueRef.current === null) {
+      follow.reset()
+    }
     if (bar === null) {
       return
     }
@@ -116,22 +120,33 @@ export function useReadAlongScroll({
   return {
     onScroll: (offsetY: number) => {
       scrollY.current = offsetY
-      follow.trackDeceleration(Date.now())
+      if (readAlongRef.current !== null) {
+        follow.trackDeceleration(Date.now())
+      }
     },
     onScrollBeginDrag: () => {
-      follow.beginDrag()
+      if (readAlongRef.current !== null) {
+        follow.beginDrag()
+      }
     },
     onScrollEndDrag: (velocityY: number) => {
+      if (readAlongRef.current === null) {
+        return
+      }
       follow.endDrag(Date.now())
       if (Math.abs(velocityY) < 0.05) {
         follow.settled(visibleNow())
       }
     },
     onMomentumScrollBegin: () => {
-      follow.beginDrag()
+      if (readAlongRef.current !== null) {
+        follow.beginDrag()
+      }
     },
     onMomentumScrollEnd: () => {
-      follow.settled(visibleNow())
+      if (readAlongRef.current !== null) {
+        follow.settled(visibleNow())
+      }
     },
   }
 }
