@@ -62,7 +62,6 @@ type NoteDraftController = {
   setText: (text: string) => void
   setVisibility: (visibility: NoteVisibility) => void
   setColor: (color: string | null) => void
-  /** Turns the open draft into a new note holding a deleted note's unsaved text. */
   save: () => Promise<void>
   requestDismiss: () => boolean
 }
