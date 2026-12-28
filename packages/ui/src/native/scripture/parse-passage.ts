@@ -4,7 +4,13 @@ import { parseHTML } from 'linkedom'
 import { footnoteMarker } from '../../lib/footnote-html'
 
 export type Inline =
-  | { kind: 'text'; text: string; classes: readonly string[] }
+  | {
+      kind: 'text'
+      text: string
+      classes: readonly string[]
+      /** Source `qs` span. Sibling Selahs keep separate ids so they stay on separate lines. */
+      qsSpan?: number
+    }
   | { kind: 'label'; text: string }
   | { kind: 'note'; html: string }
 
@@ -130,11 +136,22 @@ function walk(doc: Document): Block[] {
       }
     }
 
-    const visit = (node: Node, verse: number | null, chars: readonly string[]): void => {
+    let qsSpans = 0
+    const visit = (
+      node: Node,
+      verse: number | null,
+      chars: readonly string[],
+      qsSpan: number | null,
+    ): void => {
       if (node.nodeType === 3) {
         const text = (node.textContent ?? '').replace(/[ \t\n\r]+/g, ' ')
         if (text !== '') {
-          push(verse, { kind: 'text', text, classes: chars })
+          push(
+            verse,
+            qsSpan === null
+              ? { kind: 'text', text, classes: chars }
+              : { kind: 'text', text, classes: chars, qsSpan },
+          )
         }
         return
       }
@@ -178,8 +195,14 @@ function walk(doc: Document): Block[] {
         carried = nextVerse
       }
       const nextChars = childClasses.length > 0 ? [...chars, ...childClasses] : chars
+      // Nested markup and entities stay in the same source span; a sibling `qs` starts a new one.
+      let nextQs = qsSpan
+      if (childClasses.includes('qs') && qsSpan === null) {
+        qsSpans += 1
+        nextQs = qsSpans
+      }
       for (const grandchild of Array.from(child.childNodes)) {
-        visit(grandchild, nextVerse, nextChars)
+        visit(grandchild, nextVerse, nextChars, nextQs)
       }
     }
 
@@ -211,7 +234,7 @@ function walk(doc: Document): Block[] {
     // A bare count cell carries the row's verse, so it highlights with the name (unlike web).
     const blockVerse = heading ? null : carried
     for (const node of nodes) {
-      visit(node, blockVerse, [])
+      visit(node, blockVerse, [], null)
     }
     if (!split || segments.length > 0) {
       flush()
@@ -281,6 +304,11 @@ type PlacedInline = { verse: number | null; inline: Inline }
 
 function isSelahText(inline: Inline): boolean {
   return inline.kind === 'text' && inline.classes.includes('qs')
+}
+
+/** Same source `qs` span. Hand-built inlines without an id still combine, as before. */
+function sameSelahSpan(inline: Inline, span: number | undefined): boolean {
+  return isSelahText(inline) && inline.kind === 'text' && inline.qsSpan === span
 }
 
 /** A blank `b` line: a stanza break, or NIV's line around a table. */
@@ -423,10 +451,12 @@ function skipBlanks(placed: readonly PlacedInline[], start: number): number {
 }
 
 function selahRunEnd(placed: readonly PlacedInline[], start: number): number {
+  const startInline = placed[start]?.inline
+  const span = startInline?.kind === 'text' ? startInline.qsSpan : undefined
   let end = start
   while (end < placed.length) {
     const item = placed[end]
-    if (item === undefined || !isSelahText(item.inline)) {
+    if (item === undefined || !sameSelahSpan(item.inline, span)) {
       break
     }
     end += 1

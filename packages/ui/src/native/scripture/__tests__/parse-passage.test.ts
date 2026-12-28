@@ -1,4 +1,5 @@
 import { parseNoteHtml, parsePassage, visibleBlocks, type Block } from '../parse-passage'
+import { blocksInSpan } from '../reference-passage'
 import { resolveBlock } from '../styles'
 
 function lineTexts(block: Block): string[] {
@@ -448,6 +449,102 @@ describe('parsePassage', () => {
     expect(lineTexts(line)).toEqual(['Pausa'])
     expect(lineKinds(line)).toEqual(['text', 'note'])
     expect(resolveBlock(line.classes, 16).align).toBe('end')
+  })
+
+  it('draws a standalone qs on its own italic trailing line', () => {
+    const html =
+      '<div><div class="q1"><span class="yv-v" v="3"></span>from the mountain. ' +
+      '<span class="qs">Selah</span></div></div>'
+    const { blocks } = parsePassage(html)
+    expect(blocks.map((block) => lineTexts(block).join(''))).toEqual(['from the mountain. ', 'Selah'])
+    const pause = blocks[1]
+    if (pause === undefined) {
+      throw new Error('expected the standalone pause')
+    }
+    expect(pause.classes).toEqual(['q1', 'qs'])
+    expect(resolveBlock(pause.classes, 16).align).toBe('end')
+    expect(pause.verses).toEqual([3])
+  })
+
+  it('keeps adjacent sibling qs spans on separate lines', () => {
+    const html =
+      '<div><div class="q1"><span class="yv-v" v="16"></span>Verse text. ' +
+      '<span class="qs">Higgaion</span> <span class="qs">Selah</span> Continuation.</div></div>'
+    const { blocks, verses } = parsePassage(html)
+    expect(blocks.map((block) => lineTexts(block).join('').trim())).toEqual([
+      'Verse text.',
+      'Higgaion',
+      'Selah',
+      'Continuation.',
+    ])
+    expect(blocks.filter((block) => block.classes.includes('qs'))).toHaveLength(2)
+    for (const pause of blocks.filter((block) => block.classes.includes('qs'))) {
+      expect(resolveBlock(pause.classes, 16).align).toBe('end')
+      expect(pause.classes).toContain('q1')
+      expect(pause.verses).toEqual([16])
+    }
+    expect(verses.get(16)?.text).toBe('Verse text. Higgaion Selah Continuation.')
+  })
+
+  it('keeps nested markup and entities inside one qs on the same line', () => {
+    const nested = parsePassage(
+      '<div><div class="q1"><span class="yv-v" v="1"></span>' +
+        '<span class="qs">Hig<span class="it">gaion</span></span></div></div>',
+    ).blocks
+    expect(nested.map((block) => lineTexts(block).join(''))).toEqual(['Higgaion'])
+    const entity = parsePassage(
+      '<div><div class="q1"><span class="yv-v" v="1"></span>' +
+        '<span class="qs">Hig&#8209;gaion</span></div></div>',
+    ).blocks
+    expect(entity.map((block) => lineTexts(block).join(''))).toEqual(['Hig\u2011gaion'])
+  })
+
+  it('keeps a preceding note with the prose and an attached note on the qs line', () => {
+    const html =
+      '<div><div class="q1"><span class="yv-v" v="16"></span>Verse text.' +
+      '<span class="yv-n f"><span class="ft">Before</span></span>' +
+      '<span class="qs">Higgaion</span><span class="yv-n f"><span class="ft">On Higgaion</span></span>' +
+      '<span class="qs">Selah</span></div></div>'
+    const { blocks } = parsePassage(html)
+    expect(blocks.map(lineKinds)).toEqual([['text', 'note'], ['text', 'note'], ['text']])
+    expect(blocks.map((block) => lineTexts(block).join('').trim())).toEqual([
+      'Verse text.',
+      'Higgaion',
+      'Selah',
+    ])
+    const shown = visibleBlocks(blocks, { verseNumbers: true, notes: true })
+    const hidden = visibleBlocks(blocks, { verseNumbers: true, notes: false })
+    expect(shown.map(lineKinds)).toEqual([['text', 'note'], ['text', 'note'], ['text']])
+    expect(hidden.map(lineKinds)).toEqual([['text'], ['text'], ['text']])
+    expect(hidden.map((block) => lineTexts(block).join('').trim())).toEqual([
+      'Verse text.',
+      'Higgaion',
+      'Selah',
+    ])
+  })
+
+  it('skips empty qs spans and keeps selected text across a verse boundary', () => {
+    const html =
+      '<div><div class="q1"><span class="yv-v" v="1"></span>First verse.' +
+      '<span class="qs"></span><span class="qs">Higgaion</span></div>' +
+      '<div class="q1"><span class="yv-v" v="2"></span>Second verse.' +
+      '<span class="qs">Selah</span></div></div>'
+    const { blocks } = parsePassage(html)
+    expect(blocks.map((block) => [lineTexts(block).join('').trim(), block.verses])).toEqual([
+      ['First verse.', [1]],
+      ['Higgaion', [1]],
+      ['Second verse.', [2]],
+      ['Selah', [2]],
+    ])
+    const selected = blocksInSpan(
+      blocks,
+      { book: 'PSA', chapter: '9', verses: { start: 2, end: 2 } },
+      true,
+    )
+    expect(selected.map((block) => lineTexts(block).join('').trim())).toEqual([
+      'Second verse.',
+      'Selah',
+    ])
   })
 })
 
