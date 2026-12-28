@@ -8,6 +8,7 @@ import {
   type AudioBiblesClipApi,
 } from './bible-audio-source'
 import type { AudioBiblePassage, AudioBibleSelection, BibleAudioClip } from './bible-audio-types'
+import { preferredRouteId } from './reader-audio-preference'
 
 export type ReaderRecording = {
   id: string
@@ -27,8 +28,11 @@ export type ReaderAudioLoad = {
   verseNumbers: readonly number[]
   selection?: AudioBibleSelection
   preferredId?: string | null
+  /** Durable key of an explicit narrator choice. Resolved to the catalog's current route `id`. */
+  preferredStableId?: string | null
   signal?: AbortSignal
-  onCatalog?: (catalog: readonly AudioBible[]) => void
+  /** `selected` holds the recordings the host allows from `catalog`, in its order. */
+  onCatalog?: (catalog: readonly AudioBible[], selected: readonly AudioBible[]) => void
 }
 
 type ReaderPassageRequest = Pick<ReaderAudioLoad, 'versionId' | 'bookId' | 'chapter' | 'verseNumbers'>
@@ -39,9 +43,11 @@ export function readerSelectionKey(
   catalog: readonly AudioBible[],
   selection: AudioBibleSelection | undefined,
 ): string {
-  return selectRecordings(readerPassage(request), catalog, selection)
-    .map((recording) => recording.id)
-    .join(',')
+  return recordingIdsKey(selectRecordings(readerPassage(request), catalog, selection))
+}
+
+export function recordingIdsKey(recordings: readonly AudioBible[]): string {
+  return recordings.map((recording) => recording.id).join(',')
 }
 
 function readerPassage(request: ReaderPassageRequest): AudioBiblePassage {
@@ -72,9 +78,14 @@ export async function loadReaderRecordings(
   if (catalog === null || signal?.aborted) {
     return null
   }
-  request.onCatalog?.(catalog)
   const selected = selectRecordings(passage, catalog, request.selection)
-  const fetchOrder = preferredFirst(selected, request.preferredId ?? null)
+  request.onCatalog?.(catalog, selected)
+  const preferredId = preferredRouteId(
+    selected,
+    request.preferredId ?? null,
+    request.preferredStableId ?? null,
+  )
+  const fetchOrder = preferredFirst(selected, preferredId)
   const found = new Map<string, ReaderRecording>()
   let announced = false
   for (const [index, entry] of fetchOrder.entries()) {
