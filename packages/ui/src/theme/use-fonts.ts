@@ -1,6 +1,9 @@
 import { Inter_400Regular } from '@expo-google-fonts/inter/400Regular'
+import { Inter_400Regular_Italic } from '@expo-google-fonts/inter/400Regular_Italic'
 import { Inter_500Medium } from '@expo-google-fonts/inter/500Medium'
+import { Inter_500Medium_Italic } from '@expo-google-fonts/inter/500Medium_Italic'
 import { Inter_700Bold } from '@expo-google-fonts/inter/700Bold'
+import { Inter_700Bold_Italic } from '@expo-google-fonts/inter/700Bold_Italic'
 import { SourceSerif4_400Regular } from '@expo-google-fonts/source-serif-4/400Regular'
 import { SourceSerif4_400Regular_Italic } from '@expo-google-fonts/source-serif-4/400Regular_Italic'
 import { SourceSerif4_500Medium } from '@expo-google-fonts/source-serif-4/500Medium'
@@ -36,6 +39,12 @@ export const bundledSans = {
   Inter: Inter_400Regular,
   Inter_medium: Inter_500Medium,
   Inter_bold: Inter_700Bold,
+}
+
+export const bundledSansItalic = {
+  Inter_italic: Inter_400Regular_Italic,
+  Inter_medium_italic: Inter_500Medium_Italic,
+  Inter_bold_italic: Inter_700Bold_Italic,
 }
 
 export const untitledSerifFallback = {
@@ -127,6 +136,17 @@ function sansIsRegistered(): boolean {
   return Object.keys(bundledSans).every((face) => Font.isLoaded(face))
 }
 
+async function loadSansItalicBestEffort(scope: FontLoadScope): Promise<void> {
+  if (!scope.isActive()) {
+    return
+  }
+  try {
+    await Font.loadAsync(bundledSansItalic)
+  } catch (cause) {
+    logSdkError('sans italic faces failed to load:', cause)
+  }
+}
+
 function serifIsRegistered(): boolean {
   return untitledSerifIsRegistered() || Font.isLoaded(sourceSerifFamily)
 }
@@ -207,20 +227,19 @@ export function useBrandFonts(appKey: string, apiHost?: string): BrandFontReadin
 
   useEffect(() => {
     let cancelled = false
-    Font.loadAsync(bundledSans).then(
-      () => {
-        if (!cancelled) {
-          setSansReady(true)
-        }
-      },
+    const scope: FontLoadScope = { isActive: () => !cancelled }
+    const markSansReady = (): void => {
+      if (!cancelled) {
+        setSansReady(true)
+      }
+    }
+    const sansLoad = Font.loadAsync(bundledSans).then(
+      () => undefined,
       (cause: unknown) => {
         logSdkError('sans faces failed to load:', cause)
-        if (!cancelled) {
-          setSansReady(true)
-        }
       },
     )
-    const scope: FontLoadScope = { isActive: () => !cancelled }
+    void Promise.all([sansLoad, loadSansItalicBestEffort(scope)]).then(markSansReady)
     const refreshSerifFamily = (): void => {
       if (!cancelled) {
         setSerifFamily(registeredSerifFamily())

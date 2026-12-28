@@ -154,10 +154,9 @@ export function usePassageStyle({
       fontSize,
       lineMultiple,
       rtl,
-      // Inter ships no italic here, so sans keeps the upright face.
       face: (weight, italic) => {
         if (isSans) {
-          return sansFace(tokens.fontFamily.sans, weight)
+          return sansFace(tokens.fontFamily.sans, weight, italic ? 'italic' : 'normal')
         }
         if (hostFamily !== null) {
           return hostFace(hostFamily, weight, italic)

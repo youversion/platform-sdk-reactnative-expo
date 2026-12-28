@@ -11,6 +11,7 @@ import { defaultHookOverrides } from '../../test-utils/default-hook-overrides'
 import type { UntitledSerifFont } from '../../theme/fonts'
 import {
   bundledSans,
+  bundledSansItalic,
   bundledSerif,
   untitledSerifFallback,
   useSerifFamily,
@@ -110,7 +111,7 @@ function stubFontsFetch(): void {
   jest.mocked(Font.loadAsync).mockResolvedValue(undefined)
 }
 
-async function waitForFontMaps(count = 2): Promise<unknown[]> {
+async function waitForFontMaps(count = 3): Promise<unknown[]> {
   await waitFor(() => {
     expect(jest.mocked(Font.loadAsync).mock.calls.length).toBeGreaterThanOrEqual(count)
   })
@@ -247,9 +248,10 @@ describe('YouVersionProvider brand fonts', () => {
 
     expect(getByTestId('locale-lng')).toBeTruthy()
 
-    const maps = await waitForFontMaps(2)
+    const maps = await waitForFontMaps(3)
     expect(maps[0]).toEqual(bundledSans)
-    expect(maps[1]).toEqual({
+    expect(maps).toContainEqual(bundledSansItalic)
+    expect(maps.find((map) => map !== bundledSans && map !== bundledSansItalic)).toEqual({
       ...untitledSerifFallback,
       'Untitled Serif': { uri: UNTITLED_SERIF_TTF_URI },
     })
@@ -277,7 +279,8 @@ describe('YouVersionProvider brand fonts', () => {
     const maps = await waitForFontMaps()
     expect(mockFetch).not.toHaveBeenCalled()
     expect(maps[0]).toEqual(bundledSans)
-    expect(maps[1]).toEqual(bundledSerif)
+    expect(maps).toContainEqual(bundledSansItalic)
+    expect(maps.find((map) => map !== bundledSans && map !== bundledSansItalic)).toEqual(bundledSerif)
   })
 
   it('fills omitted Untitled Serif faces with Source Serif 4', async () => {
@@ -309,8 +312,8 @@ describe('YouVersionProvider brand fonts', () => {
       </YouVersionProvider>,
     )
 
-    const maps = await waitForFontMaps(2)
-    expect(maps[1]).toEqual({
+    const maps = await waitForFontMaps(3)
+    expect(maps.find((map) => map !== bundledSans && map !== bundledSansItalic)).toEqual({
       ...untitledSerifFallback,
       'Untitled Serif': { uri: UNTITLED_SERIF_TTF_URI },
       'Untitled Serif_bold': { uri: 'https://cdn.youversion.com/test-fixtures/bold.ttf' },
@@ -329,7 +332,8 @@ describe('YouVersionProvider brand fonts', () => {
     const maps = await waitForFontMaps()
     expect(mockFetch).toHaveBeenCalled()
     expect(maps[0]).toEqual(bundledSans)
-    expect(maps[1]).toEqual(bundledSerif)
+    expect(maps).toContainEqual(bundledSansItalic)
+    expect(maps.find((map) => map !== bundledSans && map !== bundledSansItalic)).toEqual(bundledSerif)
   })
 
   it('loads Source Serif 4 under its own names when the Fonts API is not ok', async () => {
@@ -344,7 +348,8 @@ describe('YouVersionProvider brand fonts', () => {
 
     const maps = await waitForFontMaps()
     expect(maps[0]).toEqual(bundledSans)
-    expect(maps[1]).toEqual(bundledSerif)
+    expect(maps).toContainEqual(bundledSansItalic)
+    expect(maps.find((map) => map !== bundledSans && map !== bundledSansItalic)).toEqual(bundledSerif)
   })
 
   it('loads Source Serif 4 under its own names when the Fonts API payload does not match', async () => {
@@ -359,7 +364,8 @@ describe('YouVersionProvider brand fonts', () => {
 
     const maps = await waitForFontMaps()
     expect(maps[0]).toEqual(bundledSans)
-    expect(maps[1]).toEqual(bundledSerif)
+    expect(maps).toContainEqual(bundledSansItalic)
+    expect(maps.find((map) => map !== bundledSans && map !== bundledSansItalic)).toEqual(bundledSerif)
   })
 
   it('registers the API faces when a later request succeeds after a failed one', async () => {
@@ -453,6 +459,29 @@ describe('YouVersionProvider brand fonts', () => {
     expect(registered.get('Untitled Serif')).toEqual({ uri: UNTITLED_SERIF_TTF_URI })
     expect(registered.has('Untitled Serif_bold')).toBe(false)
     expect(registered.get('Source Serif 4_bold')).toBe(bundledSerif['Source Serif 4_bold'])
+  })
+
+  it('still shows children when Inter italic faces fail to load', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+    jest.mocked(Font.loadAsync).mockImplementation((map) => {
+      if (map === bundledSansItalic) {
+        return Promise.reject(new Error('italic.ttf failed to download'))
+      }
+      return Promise.resolve()
+    })
+
+    const { getByTestId } = render(
+      <YouVersionProvider appKey="test-key" hookOverrides={defaultHookOverrides}>
+        <LocaleProbe />
+      </YouVersionProvider>,
+    )
+
+    await waitFor(() => {
+      expect(getByTestId('locale-lng')).toBeTruthy()
+    })
+    const maps = await waitForFontMaps(3)
+    expect(maps).toContainEqual(bundledSans)
+    expect(maps).toContainEqual(bundledSansItalic)
   })
 })
 

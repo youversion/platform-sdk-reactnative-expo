@@ -181,6 +181,24 @@ describe('usePassageStyle host fontFamily', () => {
     expect(result.current.look.face(400, false).fontFamily).toBe('Inter')
   })
 
+  it('maps Inter italics to the registered italic faces', () => {
+    const { result } = renderHook(
+      () =>
+        usePassageStyle({
+          passage: null,
+          highlights: [],
+          fontSize: 16,
+          lineMultiple: 1.5,
+          fontFamily: INTER_FONT,
+        }),
+      { wrapper },
+    )
+
+    expect(result.current.look.face(400, true)).toEqual({ fontFamily: 'Inter_italic' })
+    expect(result.current.look.face(500, true)).toEqual({ fontFamily: 'Inter_medium_italic' })
+    expect(result.current.look.face(700, true)).toEqual({ fontFamily: 'Inter_bold_italic' })
+  })
+
   it('still maps the Untitled Serif token to Untitled Serif', () => {
     const { result } = renderHook(
       () =>

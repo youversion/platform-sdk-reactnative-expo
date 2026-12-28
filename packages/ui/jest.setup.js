@@ -181,11 +181,20 @@ jest.mock('expo-font', () => ({
 jest.mock('@expo-google-fonts/inter/400Regular', () => ({
   Inter_400Regular: 400,
 }))
+jest.mock('@expo-google-fonts/inter/400Regular_Italic', () => ({
+  Inter_400Regular_Italic: 401,
+}))
 jest.mock('@expo-google-fonts/inter/500Medium', () => ({
   Inter_500Medium: 500,
 }))
+jest.mock('@expo-google-fonts/inter/500Medium_Italic', () => ({
+  Inter_500Medium_Italic: 501,
+}))
 jest.mock('@expo-google-fonts/inter/700Bold', () => ({
   Inter_700Bold: 700,
+}))
+jest.mock('@expo-google-fonts/inter/700Bold_Italic', () => ({
+  Inter_700Bold_Italic: 701,
 }))
 
 jest.mock('@expo-google-fonts/source-serif-4/400Regular', () => ({
