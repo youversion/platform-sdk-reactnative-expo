@@ -159,6 +159,42 @@ describe('blocksInSpan', () => {
     expect(sliced(html, 1, 1)).toEqual(['Blessed is the one'])
   })
 
+  it('keeps an intro stanza break inside a range and drops one that ends it', () => {
+    const html =
+      '<div><div class="ib"> </div>' +
+      '<div class="ip"><span class="yv-v" v="1"></span>First intro verse</div>' +
+      '<div class="ib"> </div>' +
+      '<div class="ip"><span class="yv-v" v="2"></span>Second intro verse</div>' +
+      '<div class="ib"> </div>' +
+      '<div class="ip"><span class="yv-v" v="3"></span>Third intro verse</div></div>'
+    expect(sliced(html, 1, 2)).toEqual(['First intro verse', '', 'Second intro verse'])
+    expect(sliced(html, 2, 3)).toEqual(['Second intro verse', '', 'Third intro verse'])
+    expect(sliced(html, 1, 1)).toEqual(['First intro verse'])
+  })
+
+  it('keeps a text-bearing ib only when its verse is in range', () => {
+    const html =
+      '<div><div class="ib"></div>' +
+      '<div class="ib"><span class="yv-v" v="1"></span>First verse.</div>' +
+      '<div class="ib"></div>' +
+      '<div class="p"><span class="yv-v" v="2"></span>Second verse.</div>' +
+      '<div class="ib"></div>' +
+      '<div class="p"><span class="yv-v" v="3"></span>Third verse.</div>' +
+      '<div class="ib"></div></div>'
+    const { blocks } = parsePassage(html)
+    const chapter = blocksInSpan(blocks, { book: 'GEN', chapter: '1', verses: null }, true)
+    expect(
+      chapter.map((block) =>
+        block.segments
+          .flatMap((segment) => segment.inlines)
+          .map((inline) => (inline.kind === 'text' ? inline.text : ''))
+          .join('')
+          .trim(),
+      ),
+    ).toContain('First verse.')
+    expect(sliced(html, 2, 2)).toEqual(['Second verse.'])
+  })
+
   it('keeps a text-bearing b only when its verse is in range', () => {
     const html =
       '<div><div class="b"></div>' +
