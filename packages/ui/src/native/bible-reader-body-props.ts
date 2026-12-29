@@ -8,6 +8,7 @@ import type {
 } from './bible-reader-navigation'
 import type { Block } from './scripture/parse-passage'
 import type { VersionDirections } from './scripture/use-version-directions'
+import type { ReaderReadAlong } from './read-along'
 
 /**
  * Props `BibleReader` passes to the chapter body.
@@ -61,6 +62,8 @@ export type BibleReaderBodyProps = {
   onNoteIndicatorPress?: (verse: number) => void
   /** Verse text for the current chapter, used by Reader Lyrics. */
   onChapterVerses?: (chapter: ChapterVerseText | ChapterTextFailure | null) => void
+  /** Drawer-mode Read Along. `null` leaves the chapter unmarked. */
+  readAlong?: ReaderReadAlong | null
 }
 
 /** The chapter's text failed to load or its version is refused; the Reader shows a message instead. */

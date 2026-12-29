@@ -30,6 +30,31 @@ export function computeReaderBottomScrollPadding(
 }
 
 /**
+ * Chapter-end padding for the current chrome. `toolbarBelowChapter` means the bottom toolbar already
+ * holds the chapter above the tab bar. `openDrawerOverlap` is how much of the chapter the open drawer
+ * covers, or null when it is closed.
+ */
+export function readerChapterEndPadding({
+  bottomSafeArea,
+  platform,
+  toolbarBelowChapter,
+  openDrawerOverlap,
+}: {
+  bottomSafeArea: number
+  platform: ReaderBottomScrollPaddingPlatform
+  toolbarBelowChapter: boolean
+  openDrawerOverlap: number | null
+}): number {
+  const clearance = computeReaderBottomScrollPadding(bottomSafeArea, platform)
+  const resting = toolbarBelowChapter ? Math.min(clearance, READER_SCROLL_END_GAP) : clearance
+  if (openDrawerOverlap === null) {
+    return resting
+  }
+  // Never below the resting padding, so the chapter does not jump before the drawer is measured.
+  return Math.max(resting, openDrawerOverlap + READER_SCROLL_END_GAP)
+}
+
+/**
  * iOS Lyrics card gap over the safe area. Under NativeTabs the reader's bottom inset already
  * includes the tab bar (83 pt on iPhone 17 Pro and SE, where Swift's card measured 88 pt).
  */

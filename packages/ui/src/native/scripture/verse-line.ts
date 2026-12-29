@@ -206,9 +206,9 @@ export function verseLineBoxes(
     let end = actual.length
     if (next !== undefined) {
       end = next.index
-      // The space before the next verse is not this verse's words. Leaving it
-      // in the range pulls this box onto the next line when that space wraps.
-      while (end > point.index && actual.charAt(end - 1).trim() === '') {
+      // The space and label before the next verse are not this verse's words. Leaving
+      // them in the range pulls this box onto the next line when they wrap.
+      while (end > point.index && /[\s\uFFFC\u2060]/.test(actual.charAt(end - 1))) {
         end -= 1
       }
     }

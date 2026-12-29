@@ -46,9 +46,11 @@ import { readerPlayCanPress, readerPlayPresentation } from './reader-audio-avail
 import { ReaderAudioDrawer } from './reader-audio-drawer'
 import { ReaderLyricsLiveView } from './reader-lyrics-view'
 import { useReaderLyrics } from './use-reader-lyrics'
+import { readAlongDrawerCoveredHeight } from './read-along'
+import { useReaderReadAlong } from './use-reader-read-along'
 import { DEFAULT_BIBLE_VERSION_ID } from '../lib/constants'
 import {
-  computeReaderBottomScrollPadding,
+  readerChapterEndPadding,
   readerLyricsBottomChromeInset,
 } from '../lib/reader-bottom-scroll-padding'
 import {
@@ -204,6 +206,8 @@ export type BibleReaderProps = Omit<
   | 'onNoteIndicatorPress'
   // The reader feeds Lyrics its own chapter text.
   | 'onChapterVerses'
+  // Read Along is driven by drawer-mode playback, not by the host.
+  | 'readAlong'
   // `onVerseSelect` and `clearSelectionSignal` are deliberately kept. They are
   // the consumer's only handle on a selection. The reader taps both on the way
   // past: it mirrors the payload to raise the native verse action sheet, and it
@@ -574,6 +578,8 @@ export function BibleReader({
     null,
   )
   const [drawerCoveredHeight, setDrawerCoveredHeight] = useState(0)
+  const [bottomToolbarHostHeight, setBottomToolbarHostHeight] = useState(0)
+  const { bottom: bottomSafeArea } = useSafeAreaInsets()
   const onChapterVerses = useCallback((next: ChapterVerseText | ChapterTextFailure | null) => {
     setChapterVerses(next)
   }, [])
@@ -594,6 +600,28 @@ export function BibleReader({
     previousChapter,
     onChapterChange: applyReaderLocation,
   })
+  // Under iOS NativeTabs the bottom inset already includes the tab bar, which floats over the chapter.
+  // The bottom toolbar sits below the chapter and pads that inset itself.
+  const bottomToolbarBelowChapter = showNativeToolbar && toolbarPlacement === 'bottom'
+  const reservedBelowChapter = bottomToolbarBelowChapter ? bottomToolbarHostHeight : 0
+  const collapsedCoveredHeight = bottomToolbarBelowChapter ? 0 : bottomSafeArea
+  const openCoveredHeight = readAlongDrawerCoveredHeight(
+    drawerCoveredHeight,
+    reservedBelowChapter,
+  )
+  // Off while a chapter loads: the recording still belongs to the previous one.
+  const readAlongChrome =
+    audioMode === 'drawer' &&
+    lyrics.readerSession &&
+    !lyrics.showsLyrics &&
+    !lyrics.changingChapter
+      ? {
+          active: true,
+          open: lyrics.showsDrawer,
+          coveredHeight: lyrics.showsDrawer ? openCoveredHeight : collapsedCoveredHeight,
+        }
+      : null
+  const readAlong = useReaderReadAlong(lyrics, readAlongChrome)
 
   const highlightPermissionFlow = useHighlightPermissionFlow({
     versionId: appliedVersionId,
@@ -1244,10 +1272,6 @@ export function BibleReader({
     Platform.OS !== 'web' && showToolbar && !consumerOnVersionPickerPress
   const showSettingsSheet = Platform.OS !== 'web' && showToolbar
 
-  // Pad the chapter so the closing copyright clears the tab bar and home indicator.
-  // NativeTabs adjusts ScrollViews automatically, but the reader opts out. Clearance is owned here.
-  const { bottom: bottomSafeArea } = useSafeAreaInsets()
-  const bottomScrollPadding = computeReaderBottomScrollPadding(bottomSafeArea, Platform.OS)
   const lyricsBottomChromeInset = readerLyricsBottomChromeInset(bottomSafeArea, Platform.OS)
   const readerAudioDrawerOpen =
     audioMode === 'drawer' && lyrics.readerSession && lyrics.showsDrawer && !lyrics.showsLyrics
@@ -1288,7 +1312,14 @@ export function BibleReader({
     readerAudioDrawerInset,
     readerAudioDrawerOpen,
   }
-  const chapterScrollPadding = bottomScrollPadding + readerAudioDrawerInset
+  // Pad the chapter so the closing copyright clears whatever covers it.
+  // NativeTabs adjusts ScrollViews automatically, but the reader opts out. Clearance is owned here.
+  const chapterScrollPadding = readerChapterEndPadding({
+    bottomSafeArea,
+    platform: Platform.OS,
+    toolbarBelowChapter: bottomToolbarBelowChapter,
+    openDrawerOverlap: readerAudioDrawerOpen ? openCoveredHeight : null,
+  })
 
   const versionDirections = useVersionDirections(context.fetchBibleContent, appliedVersionId)
   // Same rule as the Reader's text, so tapping Play never flips the passage's direction.
@@ -1403,6 +1434,7 @@ export function BibleReader({
               hasNote={hasNote}
               onNoteIndicatorPress={handleNoteIndicatorPress}
               onChapterVerses={onChapterVerses}
+              readAlong={readAlong}
             />
           </View>
           {lyrics.showsLyrics && (
@@ -1471,6 +1503,9 @@ export function BibleReader({
               pointerEvents={readerAudioDrawerOpen ? 'none' : 'auto'}
               accessibilityElementsHidden={readerAudioDrawerOpen}
               importantForAccessibility={readerAudioDrawerOpen ? 'no-hide-descendants' : 'auto'}
+              onLayout={(event) => {
+                setBottomToolbarHostHeight(event.nativeEvent.layout.height)
+              }}
             >
               <BibleReaderToolbar {...toolbarProps} chrome="bottom" />
             </View>

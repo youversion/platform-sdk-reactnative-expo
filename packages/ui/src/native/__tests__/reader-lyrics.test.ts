@@ -59,6 +59,16 @@ describe('reader lyrics session', () => {
     expect(session.getSnapshot().showsDrawer).toBe(false)
   })
 
+  it('counts a seek so Read Along can resume following', () => {
+    const session = new ReaderLyricsController()
+    session.finishLoad(session.startLoad('3034:JHN:1').generation, '3034:JHN:1', [recording()])
+    expect(session.getSnapshot().seekCount).toBe(0)
+    expect(session.seek(20)).toBe(20)
+    expect(session.getSnapshot().seekCount).toBe(1)
+    expect(session.moveVerse(false, 20)).toBe(12)
+    expect(session.getSnapshot().seekCount).toBe(2)
+  })
+
   it('keeps lyrics across a chapter change and plays when playback was running', () => {
     const session = new ReaderLyricsController()
     const first = session.startLoad('3034:JHN:1')

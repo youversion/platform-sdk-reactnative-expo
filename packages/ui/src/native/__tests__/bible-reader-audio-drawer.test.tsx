@@ -7,6 +7,7 @@ import {
 } from '@youversion/platform-react-native-expo-core'
 import { useEffect, type ComponentProps } from 'react'
 import { Text, View } from 'react-native'
+import { SafeAreaProvider } from 'react-native-safe-area-context'
 
 import {
   readerLocationStoreInitialState,
@@ -149,7 +150,7 @@ class FakeAudioBibles {
 }
 
 function VerseBody(props: BibleReaderBodyProps) {
-  const { onChapterVerses, versionId, book, chapter } = props
+  const { onChapterVerses, versionId, book, chapter, readAlong, bottomScrollPadding } = props
   const chrome = useReaderAudioChrome()
   useEffect(() => {
     if (
@@ -172,6 +173,9 @@ function VerseBody(props: BibleReaderBodyProps) {
     <View testID="reader-body">
       <Text testID="reader-audio-drawer-open">{chrome.readerAudioDrawerOpen ? 'open' : 'closed'}</Text>
       <Text testID="reader-audio-drawer-inset">{String(chrome.readerAudioDrawerInset)}</Text>
+      <Text testID="reader-chapter-end-padding">{String(bottomScrollPadding)}</Text>
+      <Text testID="reader-read-along">{readAlong?.verses.join(',') ?? ''}</Text>
+      <Text testID="reader-read-along-covered">{String(readAlong?.coveredHeight ?? '')}</Text>
     </View>
   )
 }
@@ -251,9 +255,19 @@ async function flush(): Promise<void> {
   }
 }
 
-function renderReader(props: { audioMode?: 'lyrics' | 'drawer'; toolbarPlacement?: 'top' | 'bottom' } = {}) {
+function renderReader(
+  props: { audioMode?: 'lyrics' | 'drawer'; toolbarPlacement?: 'top' | 'bottom' } = {},
+  bottomInset = 0,
+) {
   return render(
-    <BibleReader defaultBook="JHN" defaultChapter="1" defaultVersionId={3034} {...props} />,
+    <SafeAreaProvider
+      initialMetrics={{
+        frame: { x: 0, y: 0, width: 390, height: 844 },
+        insets: { top: 0, right: 0, bottom: bottomInset, left: 0 },
+      }}
+    >
+      <BibleReader defaultBook="JHN" defaultChapter="1" defaultVersionId={3034} {...props} />
+    </SafeAreaProvider>,
     {
       wrapper: youVersionProviderWrapper('light', undefined, { useAudioBibles: () => audio.api }),
     },
@@ -303,6 +317,9 @@ describe('BibleReader audioMode', () => {
     await flush()
     expect(screen.getByTestId('reader-lyrics')).toBeTruthy()
     expect(screen.queryByTestId('readerAudioDrawer')).toBeNull()
+    expect(
+      screen.getByTestId('reader-read-along', { includeHiddenElements: true }).props.children,
+    ).toBe('')
   })
 
   it('starts audio and opens the drawer on the first Play tap', async () => {
@@ -320,6 +337,7 @@ describe('BibleReader audioMode', () => {
     expect(screen.getByTestId('reader-body')).toBeTruthy()
     expect(transport.playCalls).toBeGreaterThan(0)
     expect(screen.getByTestId('reader-audio-drawer-open').props.children).toBe('open')
+    expect(screen.getByTestId('reader-read-along').props.children).toBe('1')
   })
 
   it('does not clip the Play capsule shadow at rest', async () => {
@@ -349,6 +367,7 @@ describe('BibleReader audioMode', () => {
     expect(transport.pauseCalls).toBe(0)
     expect(screen.getByTestId('reader-audio-drawer-open').props.children).toBe('closed')
     expect(screen.getByTestId('reader-audio-drawer-inset').props.children).toBe('0')
+    expect(screen.getByTestId('reader-read-along').props.children).toBe('1')
 
     await act(async () => {
       fireEvent.press(screen.getByTestId('readerAudioOpenLyrics'))
@@ -391,6 +410,65 @@ describe('BibleReader audioMode', () => {
     expect(transport.playCalls).toBe(plays)
   })
 
+  it.each([
+    // The host's tab bar floats over the chapter, so its inset counts as covered.
+    ['top', '83'],
+    // The bottom toolbar already lifts the chapter above the inset.
+    ['bottom', '0'],
+  ] as const)(
+    'tells Read Along what covers the chapter once the drawer collapses, toolbar %s',
+    async (toolbarPlacement, covered) => {
+      renderReader({ audioMode: 'drawer', toolbarPlacement }, 83)
+      await waitFor(() => {
+        expect(screen.getByTestId('readerAudioOpenLyrics')).toBeTruthy()
+      })
+      await act(async () => {
+        fireEvent.press(screen.getByTestId('readerAudioOpenLyrics'))
+      })
+      await flush()
+      await act(async () => {
+        fireEvent.press(screen.getByTestId('readerAudioCollapse'))
+      })
+      await flush()
+      expect(screen.getByTestId('reader-read-along-covered').props.children).toBe(covered)
+    },
+  )
+
+  it.each([
+    // The top toolbar leaves the chapter running to the bottom of the reader.
+    ['top', '240', '256'],
+    // The bottom toolbar already occupies the space under the chapter.
+    ['bottom', '100', '116'],
+  ] as const)(
+    'clears only what the open drawer covers, for Read Along and the chapter end, toolbar %s',
+    async (toolbarPlacement, covered, endPadding) => {
+      renderReader({ audioMode: 'drawer', toolbarPlacement }, 83)
+      await waitFor(() => {
+        expect(screen.getByTestId('readerAudioOpenLyrics')).toBeTruthy()
+      })
+      await act(async () => {
+        fireEvent.press(screen.getByTestId('readerAudioOpenLyrics'))
+      })
+      await flush()
+      await act(async () => {
+        fireEvent(screen.getByTestId('readerAudioDrawer'), 'layout', {
+          nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 240 } },
+        })
+        if (toolbarPlacement === 'bottom') {
+          fireEvent(
+            screen.getByTestId('reader-toolbar-bottom-host', { includeHiddenElements: true }),
+            'layout',
+            {
+              nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 140 } },
+            },
+          )
+        }
+      })
+      expect(screen.getByTestId('reader-read-along-covered').props.children).toBe(covered)
+      expect(screen.getByTestId('reader-chapter-end-padding').props.children).toBe(endPadding)
+    },
+  )
+
   it('keeps Play hidden until the first lookup confirms audio', async () => {
     const release = audio.hold('JHN.1')
     renderReader({ audioMode: 'drawer' })
@@ -430,6 +508,31 @@ describe('BibleReader audioMode', () => {
       expect(screen.getByTestId('readerAudioOpenLyrics').props.accessibilityState).toMatchObject({
         disabled: false,
       })
+    })
+  })
+
+  it('turns Read Along off until the next chapter has its own recording', async () => {
+    renderReader({ audioMode: 'drawer' })
+    await waitFor(() => {
+      expect(screen.getByTestId('readerAudioOpenLyrics')).toBeTruthy()
+    })
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('readerAudioOpenLyrics'))
+    })
+    await flush()
+    expect(screen.getByTestId('reader-read-along').props.children).toBe('1')
+
+    const release = audio.hold('JHN.2')
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('reader-toolbar-next-chapter'))
+    })
+    await flush()
+    expect(screen.getByTestId('readerAudioDrawer')).toBeTruthy()
+    expect(screen.getByTestId('reader-read-along').props.children).toBe('')
+
+    release()
+    await waitFor(() => {
+      expect(screen.getByTestId('reader-read-along').props.children).toBe('1')
     })
   })
 
