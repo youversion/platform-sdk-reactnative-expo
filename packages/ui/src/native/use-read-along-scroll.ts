@@ -133,7 +133,7 @@ export function useReadAlongScroll({
       if (readAlongRef.current === null) {
         return
       }
-      follow.endDrag(Date.now())
+      follow.endDrag(Date.now(), visibleNow())
       if (Math.abs(velocityY) < 0.05) {
         follow.settled(visibleNow())
       }

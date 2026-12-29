@@ -192,10 +192,20 @@ export class ReadAlongFollow {
     this.scrolling = true
   }
 
-  /** Drag completion can precede the last scroll offset updates. */
-  endDrag(now: number): void {
+  /**
+   * Drag completion can precede the last scroll offset updates. A slow release may never fling, so
+   * no momentum end follows; stop here if the verse is already off screen.
+   */
+  endDrag(now: number, visible: boolean): void {
     this.scrolling = false
-    this.lastMovement = this.previousSeek === null ? null : now
+    if (this.previousSeek === null) {
+      this.lastMovement = null
+      return
+    }
+    this.lastMovement = now
+    if (!visible) {
+      this.suspended = true
+    }
   }
 
   trackDeceleration(now: number): void {
