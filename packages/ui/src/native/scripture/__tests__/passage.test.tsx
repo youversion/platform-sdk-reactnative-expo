@@ -83,6 +83,18 @@ function hiddenCopies(sentence: string): number {
   return screen.getAllByText(sentence, { includeHiddenElements: true }).length
 }
 
+function underlineMaskStrips(): number {
+  const tops = screen.root.findAll((node) => {
+    const style = StyleSheet.flatten(node.props.style)
+    return (
+      style?.height === 1 &&
+      style.position === 'absolute' &&
+      style.backgroundColor === '#ffffff'
+    )
+  }).map((node) => StyleSheet.flatten(node.props.style).top)
+  return new Set(tops).size
+}
+
 describe('paragraph copies', () => {
   const html =
     `<div><div class="p"><span class="yv-v" v="8"></span><span class="yv-vlbl">8</span>` +
@@ -109,15 +121,16 @@ describe('paragraph copies', () => {
     )
   }
 
-  it('mounts one clipped underline strip per line for a wrapped selected verse', () => {
+  it('mounts one underline ghost for a wrapped selected verse', () => {
     renderGhosts({ paint: false })
     fireWrappedLines([
       { text: '8 In the beginning ', y: 0 },
       { text: 'God created the heavens and the earth', y: 32 },
     ])
 
-    // Real text plus one clipped underline strip per measured line.
-    expect(hiddenCopies(WORDS)).toBe(3)
+    // Real text plus one underline ghost for the block, not one ghost per line.
+    expect(hiddenCopies(WORDS)).toBe(2)
+    expect(underlineMaskStrips()).toBe(2)
   })
 
   it('does not paint page-colored covers over the selected words', () => {
@@ -141,7 +154,8 @@ describe('paragraph copies', () => {
       { text: 'God created the heavens and the earth', y: 64, height: 60 },
     ])
 
-    expect(hiddenCopies(WORDS)).toBe(3)
+    expect(hiddenCopies(WORDS)).toBe(2)
+    expect(underlineMaskStrips()).toBe(2)
   })
 
   it('draws a highlight as one path without copying the paragraph', () => {
@@ -151,13 +165,13 @@ describe('paragraph copies', () => {
       { text: 'God created the heavens and the earth', y: 32 },
     ])
 
-    // Real text and two underline strips; the fill is a path behind the text.
-    expect(hiddenCopies(WORDS)).toBe(3)
+    // Real text and one underline ghost; the fill is a path behind the text.
+    expect(hiddenCopies(WORDS)).toBe(2)
     const fills = screen.UNSAFE_queryAllByType(Path).filter((node) => node.props.fill === '#ffff00')
     expect(fills).toHaveLength(1)
   })
 
-  it('adds no copy for a line whose band spills past its box', () => {
+  it('clips only a line whose underline sample is not the strip top', () => {
     renderGhosts()
     fireWrappedLines([
       { text: '8 In the beginning ', y: 0, height: 30 },
@@ -165,8 +179,8 @@ describe('paragraph copies', () => {
       { text: 'and the earth was without form', y: 64, height: 10 },
     ])
 
-    // Real text and three underline strips.
-    expect(hiddenCopies(WORDS)).toBe(4)
+    // Real text, one shared underline ghost, and one clipped copy for the spilled line.
+    expect(hiddenCopies(WORDS)).toBe(3)
   })
 })
 

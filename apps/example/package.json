@@ -21,6 +21,7 @@
     "@expo/dom-webview": "57.0.1",
     "@expo/metro-runtime": "57.0.15",
     "@gorhom/bottom-sheet": "5.2.14",
+    "@react-native-masked-view/masked-view": "0.3.2",
     "@youversion/platform-core": "3.6.0",
     "@youversion/platform-react-native-expo-core": "workspace:*",
     "@youversion/platform-react-native-expo-ui": "workspace:*",

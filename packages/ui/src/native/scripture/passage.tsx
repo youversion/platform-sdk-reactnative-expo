@@ -25,6 +25,7 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native'
+import MaskedView from '@react-native-masked-view/masked-view'
 import Svg, { Defs, Mask, Path } from 'react-native-svg'
 
 import { useSdkTranslation } from '../../i18n/use-sdk-translation'
@@ -1076,8 +1077,30 @@ const BlockView = memo(function BlockView({
 
   const text = paragraph('text')
   // A text underline breaks around descenders on iOS, so the ghost paints selected
-  // verses as a fill and each line clips it to a strip under its baseline.
+  // verses as a fill and the block masks it to a strip under each baseline.
   const underline = hasSelection ? paragraph('underline') : null
+  const underlineStrips = hasSelection
+    ? lines.map((line, lineIndex) => {
+        const top = underlineTop(line, rule.size)
+        const span = lineSpan(
+          line,
+          {
+            rtl: look.rtl,
+            paddingStart,
+            paddingEnd,
+            space,
+            spacesLeftInRtl: SPACES_LEFT_IN_RTL,
+          },
+          lineIndex === lines.length - 1,
+        )
+        return {
+          left: span.x + originX,
+          top,
+          width: span.width,
+          sample: sampleTop(line, top, UNDERLINE_THICKNESS),
+        }
+      })
+    : []
   const hidden = {
     pointerEvents: 'none',
     accessibilityElementsHidden: true,
@@ -1113,48 +1136,15 @@ const BlockView = memo(function BlockView({
           onNotePress={onNotePress}
         />
       )}
-      {hasSelection &&
-        lines.map((line, lineIndex) => {
-          const top = underlineTop(line, rule.size)
-          const sample = sampleTop(line, top, UNDERLINE_THICKNESS)
-          const span = lineSpan(
-            line,
-            {
-              rtl: look.rtl,
-              paddingStart,
-              paddingEnd,
-              space,
-              spacesLeftInRtl: SPACES_LEFT_IN_RTL,
-            },
-            lineIndex === lines.length - 1,
-          )
-          const left = span.x + originX
-          return (
-            <View
-              key={lineIndex}
-              {...hidden}
-              style={{
-                position: 'absolute',
-                top,
-                ...leftEdge(left, look.rtl),
-                width: span.width,
-                height: UNDERLINE_THICKNESS,
-                overflow: 'hidden',
-              }}
-            >
-              <View
-                style={{
-                  position: 'absolute',
-                  top: -sample,
-                  ...leftEdge(-left, look.rtl),
-                  width: size.width,
-                }}
-              >
-                {underline}
-              </View>
-            </View>
-          )
-        })}
+      {underline !== null && (
+        <UnderlineGhost
+          strips={underlineStrips}
+          size={size}
+          rtl={look.rtl}
+          ghost={underline}
+          paintGhost={() => paragraph('underline')}
+        />
+      )}
       {measured && (
         // One space in the block's face, to trim trailing spaces off each line.
         <RNText
@@ -1197,6 +1187,101 @@ const measures = new WeakMap<Block, Measure>()
 
 function underlineTop(line: TextLine, size: number): number {
   return baselineOf(line) + UNDERLINE_OFFSET * size
+}
+
+type UnderlineStrip = {
+  left: number
+  top: number
+  width: number
+  sample: number
+}
+
+const GHOST_CHROME = {
+  pointerEvents: 'none',
+  accessibilityElementsHidden: true,
+  importantForAccessibility: 'no-hide-descendants',
+} as const
+
+/**
+ * One underline ghost for the block. Lines whose sample is the strip top share that
+ * ghost through a mask. A strip that spills past its line box keeps its own clipped
+ * copy so it still reads from the middle of the line.
+ */
+function UnderlineGhost({
+  strips,
+  size,
+  rtl,
+  ghost,
+  paintGhost,
+}: {
+  strips: readonly UnderlineStrip[]
+  size: { width: number; height: number }
+  rtl: boolean
+  ghost: ReactNode
+  paintGhost: () => ReactNode
+}): ReactNode {
+  const shared = strips.filter((strip) => strip.sample === strip.top)
+  const shifted = strips.flatMap((strip, key) => (strip.sample === strip.top ? [] : [{ strip, key }]))
+  return (
+    <>
+      {shared.length > 0 && (
+        <MaskedView
+          {...GHOST_CHROME}
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+          }}
+          maskElement={
+            <View style={{ flex: 1 }}>
+              {shared.map((strip, index) => (
+                <View
+                  key={index}
+                  style={{
+                    position: 'absolute',
+                    top: strip.top,
+                    ...leftEdge(strip.left, rtl),
+                    width: strip.width,
+                    height: UNDERLINE_THICKNESS,
+                    backgroundColor: palette.white,
+                  }}
+                />
+              ))}
+            </View>
+          }
+        >
+          <View style={size.width > 0 ? { width: size.width } : undefined}>{ghost}</View>
+        </MaskedView>
+      )}
+      {shifted.map(({ strip, key }) => (
+        <View
+          key={key}
+          {...GHOST_CHROME}
+          style={{
+            position: 'absolute',
+            top: strip.top,
+            ...leftEdge(strip.left, rtl),
+            width: strip.width,
+            height: UNDERLINE_THICKNESS,
+            overflow: 'hidden',
+          }}
+        >
+          <View
+            style={{
+              position: 'absolute',
+              top: -strip.sample,
+              ...leftEdge(-strip.left, rtl),
+              width: size.width,
+            }}
+          >
+            {paintGhost()}
+          </View>
+        </View>
+      ))}
+    </>
+  )
 }
 
 // Where an underline strip at `top` reads the ghost's fill. A strip that spills past its

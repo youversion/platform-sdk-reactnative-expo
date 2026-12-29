@@ -76,7 +76,11 @@ function fireSpaceProbe(width: number): void {
 function underlineStripBoxes(): { left: number; width: number; top: number }[] {
   const strips = screen.root.findAll((node) => {
     const style = StyleSheet.flatten(node.props.style)
-    return style?.height === 1 && style.overflow === 'hidden' && style.position === 'absolute'
+    return (
+      style?.height === 1 &&
+      style.position === 'absolute' &&
+      (style.overflow === 'hidden' || style.backgroundColor === '#ffffff')
+    )
   })
   const boxes = strips.map((strip) => {
     const { left, width, top } = StyleSheet.flatten(strip.props.style)

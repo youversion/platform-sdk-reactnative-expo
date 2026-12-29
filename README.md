@@ -52,7 +52,7 @@ The UI package depends on core at runtime; install both so TypeScript resolves `
 Install the required peer dependencies (Expo will pick versions compatible with your SDK):
 
 ```bash
-npx expo install @gorhom/bottom-sheet @expo/dom-webview \
+npx expo install @gorhom/bottom-sheet @react-native-masked-view/masked-view @expo/dom-webview \
   expo-application expo-audio expo-clipboard expo-crypto expo-font expo-network expo-secure-store expo-web-browser \
   react-dom \
   react-native-gesture-handler react-native-mmkv \
