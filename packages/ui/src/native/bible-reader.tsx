@@ -46,6 +46,7 @@ import { readerPlayCanPress, readerPlayPresentation } from './reader-audio-avail
 import { ReaderAudioDrawer } from './reader-audio-drawer'
 import { ReaderLyricsLiveView } from './reader-lyrics-view'
 import { useReaderLyrics } from './use-reader-lyrics'
+import { readAlongDrawerCoveredHeight } from './read-along'
 import { useReaderReadAlong } from './use-reader-read-along'
 import { DEFAULT_BIBLE_VERSION_ID } from '../lib/constants'
 import {
@@ -577,6 +578,7 @@ export function BibleReader({
     null,
   )
   const [drawerCoveredHeight, setDrawerCoveredHeight] = useState(0)
+  const [bottomToolbarHostHeight, setBottomToolbarHostHeight] = useState(0)
   const { bottom: bottomSafeArea } = useSafeAreaInsets()
   const onChapterVerses = useCallback((next: ChapterVerseText | ChapterTextFailure | null) => {
     setChapterVerses(next)
@@ -600,14 +602,19 @@ export function BibleReader({
   })
   // Under iOS NativeTabs the bottom inset already includes the tab bar, which floats over the chapter.
   // The bottom toolbar sits below the chapter and pads that inset itself.
-  const collapsedCoveredHeight =
-    showNativeToolbar && toolbarPlacement === 'bottom' ? 0 : bottomSafeArea
+  const bottomToolbarBelowChapter = showNativeToolbar && toolbarPlacement === 'bottom'
+  const reservedBelowChapter = bottomToolbarBelowChapter ? bottomToolbarHostHeight : 0
+  const collapsedCoveredHeight = bottomToolbarBelowChapter ? 0 : bottomSafeArea
+  const openCoveredHeight = readAlongDrawerCoveredHeight(
+    drawerCoveredHeight,
+    reservedBelowChapter,
+  )
   const readAlongChrome =
     audioMode === 'drawer' && lyrics.readerSession && !lyrics.showsLyrics
       ? {
           active: true,
           open: lyrics.showsDrawer,
-          coveredHeight: lyrics.showsDrawer ? drawerCoveredHeight : collapsedCoveredHeight,
+          coveredHeight: lyrics.showsDrawer ? openCoveredHeight : collapsedCoveredHeight,
         }
       : null
   const readAlong = useReaderReadAlong(lyrics, readAlongChrome)
@@ -1488,6 +1495,9 @@ export function BibleReader({
               pointerEvents={readerAudioDrawerOpen ? 'none' : 'auto'}
               accessibilityElementsHidden={readerAudioDrawerOpen}
               importantForAccessibility={readerAudioDrawerOpen ? 'no-hide-descendants' : 'auto'}
+              onLayout={(event) => {
+                setBottomToolbarHostHeight(event.nativeEvent.layout.height)
+              }}
             >
               <BibleReaderToolbar {...toolbarProps} chrome="bottom" />
             </View>

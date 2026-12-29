@@ -5,6 +5,7 @@ import {
   readAlongActiveVerse,
   readAlongBarIsVisible,
   readAlongBarPlacement,
+  readAlongDrawerCoveredHeight,
   readAlongScrollTarget,
   readAlongScrollY,
   readAlongVerseFrame,
@@ -231,6 +232,20 @@ describe('ReadAlongFollow', () => {
     expect(follow.shouldReveal(false, false, 0, 180)).toBe(false)
     expect(follow.shouldReveal(false, true, 0, 1000)).toBe(false)
     expect(follow.shouldReveal(false, false, 1, 1000)).toBe(true)
+  })
+})
+
+describe('readAlongDrawerCoveredHeight', () => {
+  it('counts only the drawer that overlaps the chapter', () => {
+    expect(readAlongDrawerCoveredHeight(240, 140)).toBe(100)
+  })
+
+  it('covers nothing when the drawer sits entirely below the chapter', () => {
+    expect(readAlongDrawerCoveredHeight(120, 140)).toBe(0)
+  })
+
+  it('uses the full drawer height when nothing sits below the chapter', () => {
+    expect(readAlongDrawerCoveredHeight(240, 0)).toBe(240)
   })
 })
 

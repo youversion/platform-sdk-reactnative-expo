@@ -27,8 +27,20 @@ export type ReadAlongViewport = {
 }
 
 /**
+ * How much of the chapter the open drawer covers. The drawer is anchored to
+ * the reader, so space below the chapter — the bottom toolbar — is already
+ * outside the scroll view and does not count.
+ */
+export function readAlongDrawerCoveredHeight(
+  drawerHeight: number,
+  reservedBelowChapter: number,
+): number {
+  return Math.max(0, drawerHeight - reservedBelowChapter)
+}
+
+/**
  * Drawer chrome Read Along uses for auto-scroll. `coveredHeight` is the open
- * drawer's inset over the chapter, or the bottom inset when it is collapsed.
+ * drawer's overlap with the chapter, or the bottom inset when it is collapsed.
  */
 export type ReaderAudioDrawerChrome = {
   /** Drawer mode is showing the chapter, not the focused Lyrics view. */

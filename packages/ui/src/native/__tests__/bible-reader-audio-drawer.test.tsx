@@ -433,6 +433,40 @@ describe('BibleReader audioMode', () => {
     },
   )
 
+  it.each([
+    // The top toolbar leaves the chapter running to the bottom of the reader.
+    ['top', '240'],
+    // The bottom toolbar already occupies the space under the chapter.
+    ['bottom', '100'],
+  ] as const)(
+    'tells Read Along how much of the chapter the open drawer covers, toolbar %s',
+    async (toolbarPlacement, covered) => {
+      renderReader({ audioMode: 'drawer', toolbarPlacement }, 83)
+      await waitFor(() => {
+        expect(screen.getByTestId('readerAudioOpenLyrics')).toBeTruthy()
+      })
+      await act(async () => {
+        fireEvent.press(screen.getByTestId('readerAudioOpenLyrics'))
+      })
+      await flush()
+      await act(async () => {
+        fireEvent(screen.getByTestId('readerAudioDrawer'), 'layout', {
+          nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 240 } },
+        })
+        if (toolbarPlacement === 'bottom') {
+          fireEvent(
+            screen.getByTestId('reader-toolbar-bottom-host', { includeHiddenElements: true }),
+            'layout',
+            {
+              nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 140 } },
+            },
+          )
+        }
+      })
+      expect(screen.getByTestId('reader-read-along-covered').props.children).toBe(covered)
+    },
+  )
+
   it('keeps Play hidden until the first lookup confirms audio', async () => {
     const release = audio.hold('JHN.1')
     renderReader({ audioMode: 'drawer' })
