@@ -31,6 +31,7 @@ type ChapterAudio = { duration: number; timings: Timing[] | null }
 /** Reader order used for adjacent chapters: John → Acts crosses a book; Revelation 22 ends the Bible. */
 const ORDER = ['JHN.1', 'JHN.2', 'JHN.3', 'ACT.1', 'ACT.2', 'REV.22'] as const
 const VERSES = new Map<string, number[]>([
+  ['JHN.INTRO', [1]],
   ['JHN.1', [1, 2, 3, 4, 5]],
   ['JHN.2', [1, 2, 3]],
   ['JHN.3', [1, 2, 3]],
@@ -260,6 +261,10 @@ function useHarness(
   })
   const passage = `${location.book}.${location.chapter}`
   const index = ORDER.findIndex((entry) => entry === passage)
+  const go = (passage: string) => {
+    const [book = '', chapter = ''] = passage.split('.')
+    setLocation({ book, chapter })
+  }
   const lyrics = useReaderLyrics({
     enabled: true,
     versionId,
@@ -276,7 +281,7 @@ function useHarness(
     onChapterChange: (next) => setLocation(next),
   })
   const live = useReaderLyricsLive(lyrics.live)
-  return { passage, lyrics: { ...lyrics, ...live } }
+  return { passage, go, lyrics: { ...lyrics, ...live } }
 }
 
 let transport: FakeAudioTransport
@@ -709,6 +714,8 @@ describe('useReaderLyrics — chapter navigation', () => {
     expect(result.current.lyrics.showsLyrics).toBe(false)
     expect(result.current.lyrics.changingChapter).toBe(false)
     expect(result.current.lyrics.isPlaying).toBe(false)
+    expect(result.current.lyrics.audioChecking).toBe(false)
+    expect(result.current.lyrics.audioConfirmed).toBe(false)
 
     // Retry succeeds: the chapter's audio loads, but nothing plays until the listener asks.
     rerender({})
@@ -717,6 +724,27 @@ describe('useReaderLyrics — chapter navigation', () => {
     expect(result.current.lyrics.recording?.clip.url).toBe('https://audio.test/3/JHN.2.mp3')
     expect(result.current.lyrics.isPlaying).toBe(false)
     expect(result.current.lyrics.showsLyrics).toBe(false)
+  })
+
+  it('closes the drawer and hides Play on a book introduction, and the next chapter stays paused', async () => {
+    const { result } = await mount()
+    await press(() => result.current.lyrics.openReaderDrawer())
+    expect(result.current.lyrics.isPlaying).toBe(true)
+
+    await press(() => result.current.go('JHN.INTRO'))
+    expect(result.current.passage).toBe('JHN.INTRO')
+    expect(result.current.lyrics.showsDrawer).toBe(false)
+    expect(result.current.lyrics.readerSession).toBe(false)
+    expect(result.current.lyrics.isPlaying).toBe(false)
+    expect(result.current.lyrics.available).toBe(false)
+    expect(result.current.lyrics.audioChecking).toBe(false)
+    expect(result.current.lyrics.audioConfirmed).toBe(false)
+
+    await press(() => result.current.go('JHN.2'))
+    expect(result.current.passage).toBe('JHN.2')
+    expect(result.current.lyrics.available).toBe(true)
+    expect(result.current.lyrics.isPlaying).toBe(false)
+    expect(result.current.lyrics.showsDrawer).toBe(false)
   })
 
   it.each([
@@ -734,6 +762,8 @@ describe('useReaderLyrics — chapter navigation', () => {
     expect(result.current.lyrics.showsLyrics).toBe(false)
     expect(result.current.lyrics.changingChapter).toBe(false)
     expect(result.current.lyrics.available).toBe(false)
+    expect(result.current.lyrics.audioChecking).toBe(false)
+    expect(result.current.lyrics.audioConfirmed).toBe(false)
 
     // Allowed again: the text reloads, then the audio lands.
     rerender({ heldVerses: ['JHN.2'] })

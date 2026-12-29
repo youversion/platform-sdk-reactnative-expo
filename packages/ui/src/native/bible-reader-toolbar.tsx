@@ -459,7 +459,10 @@ export function BibleReaderToolbar({
   } else if (onOpenAudio !== undefined) {
     presentation = 'enabled'
   }
-  const showsAudio = presentation !== 'hidden' || audioDisabled
+  const [playOccupying, setPlayOccupying] = useState(presentation !== 'hidden')
+  // Keep Search in More until Play has finished leaving, so the two never share a slot.
+  const showsAudio =
+    (audioDrawer && playOccupying) || presentation !== 'hidden' || audioDisabled
   const searchInMore = audioDrawer
     ? drawerSearchMovesToMoreMenu(rowWidth, showsAudio, toolbarPlacement)
     : searchMovesToMoreMenu(rowWidth, showsAudio)
@@ -498,6 +501,7 @@ export function BibleReaderToolbar({
         drawerOpen={audioDrawerOpen}
         sessionOpen={audioSessionOpen}
         capsule={capsule}
+        onOccupyingChange={setPlayOccupying}
         onPress={() => {
           onOpenAudio?.()
         }}

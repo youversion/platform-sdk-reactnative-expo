@@ -184,6 +184,15 @@ export function useReaderLyrics({
     sharedPlayback()?.stopOwner(ownerId)
   }, [book, chapter, controller, enabled, ownerId, versionId])
 
+  // Introductions and other non-numeric chapters never start an audio lookup.
+  useEffect(() => {
+    if (!enabled || chapterReady) {
+      return
+    }
+    controller.settleUnavailable()
+    sharedPlayback()?.stopOwner(ownerId)
+  }, [book, chapter, chapterReady, controller, enabled, ownerId, versionId])
+
   // Verses gone for the same chapter means the Reader withdrew its text; a chapter change already reset above.
   const textWithdrawn = verseNumbers === null
   useEffect(() => {
@@ -203,7 +212,7 @@ export function useReaderLyrics({
     if (!enabled || !textFailed) {
       return
     }
-    controller.dismiss()
+    controller.settleUnavailable()
     sharedPlayback()?.stopOwner(ownerId)
   }, [controller, enabled, ownerId, textFailed])
 

@@ -34,6 +34,8 @@ type ReaderAudioToolbarButtonProps = {
   sessionOpen: boolean
   capsule: ViewStyle
   onPress: () => void
+  /** True while Play still takes a toolbar slot, including its fade in or out. */
+  onOccupyingChange?: (occupying: boolean) => void
 }
 
 /**
@@ -47,6 +49,7 @@ export function ReaderAudioToolbarButton({
   sessionOpen,
   capsule,
   onPress,
+  onOccupyingChange,
 }: ReaderAudioToolbarButtonProps): ReactNode {
   const tokens = useTokens()
   const { t } = useSdkTranslation()
@@ -54,9 +57,17 @@ export function ReaderAudioToolbarButton({
   const reduceMotion = useReduceMotion()
   const [shown, setShown] = useState(presentation !== 'hidden')
   const [fading, setFading] = useState(false)
+  const [entering, setEntering] = useState(false)
   const previous = useRef(presentation)
+  const shownRef = useRef(shown)
+  shownRef.current = shown
   const opacity = useRef(new Animated.Value(presentation === 'hidden' ? 0 : 1)).current
   const width = useRef(new Animated.Value(presentation === 'hidden' ? 0 : BUTTON)).current
+  const occupying = shown || fading || entering
+
+  useEffect(() => {
+    onOccupyingChange?.(occupying)
+  }, [occupying, onOccupyingChange])
 
   useEffect(() => {
     const next = presentation
@@ -65,11 +76,38 @@ export function ReaderAudioToolbarButton({
     if (next !== 'hidden') {
       setShown(true)
       setFading(false)
+      if (prior === 'hidden' && !reduceMotion) {
+        setEntering(true)
+        opacity.setValue(0)
+        width.setValue(0)
+        Animated.parallel([
+          Animated.timing(opacity, {
+            toValue: 1,
+            duration: FADE_MS,
+            easing: Easing.out(Easing.quad),
+            useNativeDriver: false,
+          }),
+          Animated.timing(width, {
+            toValue: BUTTON,
+            duration: FADE_MS,
+            easing: Easing.out(Easing.quad),
+            useNativeDriver: false,
+          }),
+        ]).start(({ finished }) => {
+          if (!finished) {
+            return
+          }
+          setEntering(false)
+        })
+        return
+      }
+      setEntering(false)
       opacity.setValue(1)
       width.setValue(BUTTON)
       return
     }
-    if (!readerPlayShouldFadeOut(prior, next) || !shown) {
+    setEntering(false)
+    if (!readerPlayShouldFadeOut(prior, next) || !shownRef.current) {
       setShown(false)
       setFading(false)
       return
@@ -102,7 +140,7 @@ export function ReaderAudioToolbarButton({
       setShown(false)
       setFading(false)
     })
-  }, [opacity, presentation, reduceMotion, shown, width])
+  }, [opacity, presentation, reduceMotion, width])
 
   if (!shown && !fading) {
     return null
@@ -125,10 +163,10 @@ export function ReaderAudioToolbarButton({
   }
 
   return (
-    // Clip only while the width collapses. Clipping at rest squares off the capsule's shadow.
+    // Clip only while the width is moving. Clipping at rest squares off the capsule's shadow.
     <Animated.View
       testID="readerAudioPlaySlot"
-      style={{ width, opacity, overflow: fading ? 'hidden' : 'visible' }}
+      style={{ width, opacity, overflow: fading || entering ? 'hidden' : 'visible' }}
     >
       <Pressable
         accessibilityRole="button"

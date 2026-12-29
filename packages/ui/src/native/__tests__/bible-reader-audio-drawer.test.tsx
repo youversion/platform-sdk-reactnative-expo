@@ -335,6 +335,29 @@ describe('BibleReader audioMode', () => {
     expect(transport.playCalls).toBe(plays)
   })
 
+  it('resumes playback when Play is tapped while the open drawer is paused', async () => {
+    renderReader({ audioMode: 'drawer' })
+    await waitFor(() => {
+      expect(screen.getByTestId('readerAudioOpenLyrics')).toBeTruthy()
+    })
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('readerAudioOpenLyrics'))
+    })
+    await flush()
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('readerAudioPlayPause'))
+    })
+    await flush()
+    expect(screen.queryByTestId('readerAudioNowPlaying')).toBeNull()
+
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('readerAudioOpenLyrics'))
+    })
+    await flush()
+    expect(screen.getByTestId('readerAudioDrawer')).toBeTruthy()
+    expect(screen.getByTestId('readerAudioNowPlaying')).toBeTruthy()
+  })
+
   it('keeps Play hidden until the first lookup confirms audio', async () => {
     const release = audio.hold('JHN.1')
     renderReader({ audioMode: 'drawer' })

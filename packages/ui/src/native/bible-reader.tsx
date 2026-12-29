@@ -1257,6 +1257,10 @@ export function BibleReader({
   const onOpenAudio = playEnabled
     ? () => {
         if (audioMode === 'drawer') {
+          if (readerAudioDrawerOpen) {
+            lyrics.togglePlay()
+            return
+          }
           lyrics.openReaderDrawer()
           return
         }

@@ -44,6 +44,8 @@ import {
   searchMovesToMoreMenu,
   versionLabelWidth,
 } from '../bible-reader-toolbar'
+import { ReaderLyricsController } from '../reader-lyrics-controller'
+import type { ReaderPlayPresentation } from '../reader-audio-availability'
 import { YouVersionProvider } from '../youversion-provider'
 
 type LatestDomProps = {
@@ -1643,5 +1645,50 @@ describe('BibleReaderToolbar Search placement', () => {
     expect(
       screen.queryByTestId('reader-toolbar-more-search', { includeHiddenElements: true }),
     ).toBeNull()
+  })
+
+  it('keeps Search in More until Play finishes fading out', async () => {
+    jest.useFakeTimers()
+    mockWindowDimensions.width = 375
+    const live = { controller: new ReaderLyricsController(), ownerId: 'toolbar-fade' }
+    const toolbar = (presentation: ReaderPlayPresentation) => (
+      <BibleReaderToolbar
+        bookLabel="John"
+        isBookTitleLoading={false}
+        chapter="1"
+        versionLabel="NIV"
+        isVersionLoading={false}
+        showAuth={false}
+        signedIn={false}
+        canGoPrevious
+        canGoNext
+        onPreviousChapterPress={noop}
+        onNextChapterPress={noop}
+        onChapterPress={noop}
+        onVersionPress={noop}
+        onSearchPress={noop}
+        onSettingsPress={noop}
+        onOpenAudio={noop}
+        audioPresentation={presentation}
+        audioDrawer
+        audioLive={live}
+      />
+    )
+    const view = render(toolbar('enabled'), { wrapper: defaultWrapper })
+    fireEvent(screen.getByTestId('reader-toolbar'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 375, height: 60 } },
+    })
+    expect(screen.queryByTestId('reader-toolbar-search')).toBeNull()
+
+    view.rerender(toolbar('hidden'))
+    expect(screen.getByTestId('readerAudioPlaySlot')).toBeTruthy()
+    expect(screen.queryByTestId('reader-toolbar-search')).toBeNull()
+
+    await act(async () => {
+      jest.advanceTimersByTime(200)
+    })
+    expect(screen.queryByTestId('readerAudioPlaySlot')).toBeNull()
+    expect(screen.getByTestId('reader-toolbar-search')).toBeTruthy()
+    jest.useRealTimers()
   })
 })
