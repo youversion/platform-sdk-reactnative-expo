@@ -37,7 +37,7 @@ type ReaderAudioToolbarButtonProps = {
 }
 
 /**
- * Toolbar Play for drawer mode. Keeps a progress ring in both drawer states.
+ * Toolbar Play for drawer mode. After the first Play it collapses or reopens the drawer. Keeps a progress ring in both drawer states.
  * During playback the Play icon becomes a looping three-bar glyph.
  */
 export function ReaderAudioToolbarButton({
@@ -120,8 +120,8 @@ export function ReaderAudioToolbarButton({
   }
 
   let label = t('audio.play', { defaultValue: 'Play' })
-  if (sessionOpen && !drawerOpen) {
-    label = t('audio.expandControls')
+  if (sessionOpen) {
+    label = drawerOpen ? t('audio.collapseControls') : t('audio.expandControls')
   }
 
   return (

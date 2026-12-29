@@ -335,6 +335,39 @@ describe('BibleReader audioMode', () => {
     expect(transport.playCalls).toBe(plays)
   })
 
+  it('collapses the open drawer from the toolbar button and keeps playing', async () => {
+    renderReader({ audioMode: 'drawer' })
+    await waitFor(() => {
+      expect(screen.getByTestId('readerAudioOpenLyrics')).toBeTruthy()
+    })
+    const button = () => screen.getByTestId('readerAudioOpenLyrics')
+    expect(button().props.accessibilityLabel).toBe('Play')
+    await act(async () => {
+      fireEvent.press(button())
+    })
+    await flush()
+    const plays = transport.playCalls
+    expect(button().props.accessibilityLabel).toBe('Collapse audio controls')
+
+    await act(async () => {
+      fireEvent.press(button())
+    })
+    await flush()
+    await waitFor(() => {
+      expect(screen.queryByTestId('readerAudioDrawer')).toBeNull()
+    })
+    expect(transport.pauseCalls).toBe(0)
+    expect(transport.playCalls).toBe(plays)
+    expect(button().props.accessibilityLabel).toBe('Expand audio controls')
+
+    await act(async () => {
+      fireEvent.press(button())
+    })
+    await flush()
+    expect(screen.getByTestId('readerAudioDrawer')).toBeTruthy()
+    expect(transport.playCalls).toBe(plays)
+  })
+
   it('keeps Play hidden until the first lookup confirms audio', async () => {
     const release = audio.hold('JHN.1')
     renderReader({ audioMode: 'drawer' })
