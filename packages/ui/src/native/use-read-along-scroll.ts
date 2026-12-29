@@ -83,10 +83,8 @@ export function useReadAlongScroll({
     if (cueRef.current === null) {
       follow.reset()
     }
-    if (bar === null) {
-      return
-    }
-    if (viewportHeight.current <= 0) {
+    // Before the Reader is measured every verse looks off screen.
+    if (bar === null || viewportHeight.current <= 0) {
       return
     }
     const cue = `${current.verses.join(',')}|${current.drawerOpen ? '1' : '0'}|${current.coveredHeight}|${bar.y}|${bar.height}|${viewportHeightPx}`
@@ -152,9 +150,11 @@ export function useReadAlongScroll({
         follow.settled(visibleNow())
       }
     },
+    // An iOS status bar tap scrolls without a drag or momentum event.
     onScrollToTop: () => {
+      scrollY.current = 0
       if (readAlongRef.current !== null) {
-        follow.beginDrag()
+        follow.settled(visibleNow())
       }
     },
   }

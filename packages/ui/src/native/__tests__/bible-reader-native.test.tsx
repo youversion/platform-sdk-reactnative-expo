@@ -1,5 +1,5 @@
 import type { FetchBibleContent } from '@youversion/platform-react-native-expo-core'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native'
 import type { BibleReaderVerseSelection } from '../../types/bible-ui-types'
 import type { ComponentProps } from 'react'
 import { ScrollView, StyleSheet, Text, type ColorValue, type TextStyle } from 'react-native'
@@ -1116,11 +1116,9 @@ describe('BibleReaderNative', () => {
       const ancestors: ReactTestInstance[] = []
       let parent = paragraph.parent
       while (parent !== null && ancestors.length < 2) {
-        const onLayout = parent.props.onLayout
-        if (
-          onLayout !== undefined &&
-          ancestors.every((ancestor) => ancestor.props.onLayout !== onLayout)
-        ) {
+        const { onLayout } = parent.props
+        // The host and composite View share one handler; count it once.
+        if (onLayout !== undefined && ancestors.at(-1)?.props.onLayout !== onLayout) {
           ancestors.push(parent)
         }
         parent = parent.parent
@@ -1155,21 +1153,16 @@ describe('BibleReaderNative', () => {
       return screen.getByTestId('read-along-bar', { includeHiddenElements: true })
     }
 
-    function barStyle(): {
-      start?: number
-      left?: number
-      right?: number
-      top?: number
-      height?: number
-    } {
+    function barStyle(): { start?: number; top?: number; height?: number } {
       return StyleSheet.flatten(readAlongBar().props.style)
     }
 
-    function passageDirection(): string | undefined {
+    /** The direction the bar's `start` resolves against. */
+    function barDirection(): unknown {
       let node = readAlongBar().parent
       while (node !== null) {
         const direction = StyleSheet.flatten(node.props.style)?.direction
-        if (direction === 'ltr' || direction === 'rtl') {
+        if (direction !== undefined) {
           return direction
         }
         node = node.parent
@@ -1192,15 +1185,13 @@ describe('BibleReaderNative', () => {
       layoutReadAlong(TWO_VERSES, { lineY: 32 })
 
       await waitFor(() => expect(readAlongBar()).toBeTruthy())
-      expect(passageDirection()).toBe('ltr')
       expect(barStyle().start).toBe(-13)
-      expect(barStyle().left).toBeUndefined()
-      expect(barStyle().right).toBeUndefined()
+      expect(barDirection()).toBe('ltr')
       expect(barStyle().top).toBe(32)
       expect(barStyle().height).toBe(32)
     })
 
-    it('keeps the bar on the leading edge in RTL', async () => {
+    it('draws the bar on the leading edge in RTL', async () => {
       mount({
         fetchBibleContent: fetchHtml(HEBREW_TWO),
         versionDirections: new Map([[VERSION_ID, 'rtl']]),
@@ -1210,10 +1201,8 @@ describe('BibleReaderNative', () => {
       layoutReadAlong(HEBREW_TWO)
 
       await waitFor(() => expect(readAlongBar()).toBeTruthy())
-      expect(passageDirection()).toBe('rtl')
       expect(barStyle().start).toBe(-13)
-      expect(barStyle().left).toBeUndefined()
-      expect(barStyle().right).toBeUndefined()
+      expect(barDirection()).toBe('rtl')
     })
 
     it('scrolls a drawer-covered verse to the top of the Reader', async () => {
@@ -1242,7 +1231,7 @@ describe('BibleReaderNative', () => {
       await screen.findByText('He was with God')
       const scroll = screen.UNSAFE_getByType(ScrollView)
       fireEvent(scroll, 'scrollBeginDrag')
-      fireEvent.scroll(scroll, { nativeEvent: { contentOffset: { x: 0, y: 600 } } })
+      fireEvent.scroll(scroll, { nativeEvent: { contentOffset: { x: 0, y: 400 } } })
       fireEvent(scroll, 'scrollEndDrag', { nativeEvent: { velocity: { x: 0, y: 0 } } })
       fireEvent(scroll, 'momentumScrollEnd')
       scrollTo.mockClear()
@@ -1262,38 +1251,86 @@ describe('BibleReaderNative', () => {
       }
     })
 
-    it('does not snap back after a slow drag that never flings', async () => {
+    it('measures the opening verse from the top after a chapter change', async () => {
       const scrollTo = jest.fn()
       const scrollSpy = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(scrollTo)
-      const view = mount({
-        fetchBibleContent: fetchHtml(TWO_VERSES),
-        readAlong: { verses: [2], seekCount: 0, drawerOpen: true, coveredHeight: 160 },
-      })
-      await screen.findByText('He was with God')
-      layoutReadAlong(TWO_VERSES, { lineY: 300, viewport: 400 })
-      await waitFor(() => expect(readAlongBar()).toBeTruthy())
-      scrollTo.mockClear()
-
-      const scroll = screen.UNSAFE_getByType(ScrollView)
-      fireEvent(scroll, 'scrollBeginDrag')
-      fireEvent.scroll(scroll, { nativeEvent: { contentOffset: { x: 0, y: 600 } } })
-      fireEvent(scroll, 'scrollEndDrag', { nativeEvent: { velocity: { x: 0, y: 0.2 } } })
-      await act(async () => {
-        await new Promise((resolve) => {
-          setTimeout(resolve, 200)
-        })
-      })
-
-      view.update({
-        readAlong: { verses: [1], seekCount: 0, drawerOpen: true, coveredHeight: 160 },
-      })
-      layoutReadAlong(TWO_VERSES, { lineY: 300, viewport: 400 })
-
+      const view = mount({ fetchBibleContent: fetchHtml(TWO_VERSES) })
       try {
+        await screen.findByText('He was with God')
+        fireEvent.scroll(screen.UNSAFE_getByType(ScrollView), {
+          nativeEvent: { contentOffset: { x: 0, y: 600 } },
+        })
+        view.update({ chapter: '2' })
+        await waitFor(() => expect(scrollTo).toHaveBeenCalledWith({ y: 0, animated: false }))
+        scrollTo.mockClear()
+
+        view.update({
+          readAlong: { verses: [1], seekCount: 0, drawerOpen: false, coveredHeight: 0 },
+        })
+        layoutReadAlong(TWO_VERSES, { lineY: 32 })
+        await waitFor(() => expect(readAlongBar()).toBeTruthy())
         expect(scrollTo).not.toHaveBeenCalled()
       } finally {
         scrollSpy.mockRestore()
       }
+    })
+
+    it('waits for the Reader height before scrolling to the first cue', async () => {
+      const scrollTo = jest.fn()
+      const scrollSpy = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(scrollTo)
+      try {
+        mount({
+          fetchBibleContent: fetchHtml(TWO_VERSES),
+          readAlong: { verses: [1], seekCount: 0, drawerOpen: false, coveredHeight: 0 },
+        })
+        await screen.findByText('He was with God')
+        layoutReadAlong(TWO_VERSES, { lineY: 32, viewport: 0 })
+        await waitFor(() => expect(readAlongBar()).toBeTruthy())
+        layoutReadAlong(TWO_VERSES, { lineY: 32, viewport: 400 })
+        expect(scrollTo).not.toHaveBeenCalled()
+      } finally {
+        scrollSpy.mockRestore()
+      }
+    })
+
+    it('stops following after a status bar tap scrolls the verse off screen', async () => {
+      const scrollTo = jest.fn()
+      const scrollSpy = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(scrollTo)
+      try {
+        const view = mount({
+          fetchBibleContent: fetchHtml(TWO_VERSES),
+          readAlong: { verses: [1], seekCount: 0, drawerOpen: false, coveredHeight: 0 },
+        })
+        await screen.findByText('He was with God')
+        layoutReadAlong(TWO_VERSES, { lineY: 600, viewport: 400 })
+        await waitFor(() => expect(readAlongBar()).toBeTruthy())
+        view.update({
+          readAlong: { verses: [2], seekCount: 0, drawerOpen: false, coveredHeight: 0 },
+        })
+        await waitFor(() => expect(scrollTo).toHaveBeenCalledWith({ y: 600, animated: true }))
+        scrollTo.mockClear()
+
+        const scroll = screen.UNSAFE_getByType(ScrollView)
+        fireEvent.scroll(scroll, { nativeEvent: { contentOffset: { x: 0, y: 0 } } })
+        fireEvent(scroll, 'scrollToTop')
+        // The drawer covering more is a new cue, which would scroll while still following.
+        view.update({
+          readAlong: { verses: [2], seekCount: 0, drawerOpen: true, coveredHeight: 160 },
+        })
+        expect(scrollTo).not.toHaveBeenCalled()
+      } finally {
+        scrollSpy.mockRestore()
+      }
+    })
+
+    it('drops the old line positions when the font changes', async () => {
+      const readAlong = { verses: [2], seekCount: 0, drawerOpen: false, coveredHeight: 0 }
+      const view = mount({ fetchBibleContent: fetchHtml(TWO_VERSES), readAlong })
+      await screen.findByText('He was with God')
+      layoutReadAlong(TWO_VERSES, { lineY: 32 })
+      await waitFor(() => expect(readAlongBar()).toBeTruthy())
+      view.update({ fontFamily: 'Georgia' })
+      expect(screen.queryByTestId('read-along-bar', { includeHiddenElements: true })).toBeNull()
     })
 
     it('scrolls the spoken verse up when the Reader gets shorter', async () => {

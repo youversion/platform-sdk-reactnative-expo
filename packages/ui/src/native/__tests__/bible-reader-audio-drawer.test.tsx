@@ -340,30 +340,6 @@ describe('BibleReader audioMode', () => {
     expect(screen.getByTestId('reader-read-along').props.children).toBe('1')
   })
 
-  it('hides Read Along while the next chapter is still loading', async () => {
-    renderReader({ audioMode: 'drawer' })
-    await waitFor(() => {
-      expect(screen.getByTestId('readerAudioOpenLyrics')).toBeTruthy()
-    })
-    await act(async () => {
-      fireEvent.press(screen.getByTestId('readerAudioOpenLyrics'))
-    })
-    await flush()
-    expect(screen.getByTestId('reader-read-along').props.children).toBe('1')
-
-    const release = audio.hold('JHN.2')
-    await act(async () => {
-      fireEvent.press(screen.getByTestId('reader-toolbar-next-chapter'))
-    })
-    await flush()
-    expect(screen.getByTestId('reader-read-along').props.children).toBe('')
-
-    release()
-    await waitFor(() => {
-      expect(screen.getByTestId('reader-read-along').props.children).toBe('1')
-    })
-  })
-
   it('does not clip the Play capsule shadow at rest', async () => {
     renderReader({ audioMode: 'drawer' })
     await waitFor(() => {
@@ -532,6 +508,31 @@ describe('BibleReader audioMode', () => {
       expect(screen.getByTestId('readerAudioOpenLyrics').props.accessibilityState).toMatchObject({
         disabled: false,
       })
+    })
+  })
+
+  it('turns Read Along off until the next chapter has its own recording', async () => {
+    renderReader({ audioMode: 'drawer' })
+    await waitFor(() => {
+      expect(screen.getByTestId('readerAudioOpenLyrics')).toBeTruthy()
+    })
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('readerAudioOpenLyrics'))
+    })
+    await flush()
+    expect(screen.getByTestId('reader-read-along').props.children).toBe('1')
+
+    const release = audio.hold('JHN.2')
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('reader-toolbar-next-chapter'))
+    })
+    await flush()
+    expect(screen.getByTestId('readerAudioDrawer')).toBeTruthy()
+    expect(screen.getByTestId('reader-read-along').props.children).toBe('')
+
+    release()
+    await waitFor(() => {
+      expect(screen.getByTestId('reader-read-along').props.children).toBe('1')
     })
   })
 

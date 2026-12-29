@@ -4,7 +4,6 @@ import {
   probeVersesForReadAlong,
   readAlongActiveVerse,
   readAlongBarIsVisible,
-  readAlongBarPlacement,
   readAlongDrawerCoveredHeight,
   readAlongScrollTarget,
   readAlongScrollY,
@@ -74,16 +73,6 @@ describe('readAlongActiveVerse', () => {
     expect(readAlongActiveVerse(verses, 0.64)?.verses).toEqual([1])
     expect(readAlongActiveVerse(verses, 7.08)?.verses).toEqual([2])
     expect(readAlongActiveVerse(verses, 0.64)?.verses).toEqual([1])
-  })
-})
-
-describe('readAlongBarPlacement', () => {
-  it('sits on the leading edge once the parent sets direction', () => {
-    expect(readAlongBarPlacement()).toEqual({ start: -13 })
-  })
-
-  it('keeps the same leading edge for indented and flush verses', () => {
-    expect(readAlongBarPlacement()).toEqual({ start: -13 })
   })
 })
 
@@ -170,7 +159,7 @@ describe('readAlongScrollTarget', () => {
     follow.shouldReveal(true, true, 0)
     follow.beginDrag()
     expect(readAlongScrollTarget(follow, { y: 40, height: 32 }, viewport, true, 0)).toBeNull()
-    follow.endDrag(0)
+    follow.endDrag(0, false)
     follow.settled(false)
     expect(readAlongScrollTarget(follow, { y: 40, height: 32 }, viewport, true, 0, 1000)).toBeNull()
     expect(readAlongScrollTarget(follow, { y: 40, height: 32 }, viewport, false, 1, 1000)).toBe(24)
@@ -199,7 +188,7 @@ describe('ReadAlongFollow', () => {
     const follow = new ReadAlongFollow()
     expect(follow.shouldReveal(true, true, 0)).toBe(false)
     follow.beginDrag()
-    follow.endDrag(0)
+    follow.endDrag(0, false)
     follow.settled(false)
     expect(follow.shouldReveal(false, true, 0, 1000)).toBe(false)
     expect(follow.shouldReveal(false, false, 1, 1000)).toBe(true)
@@ -208,7 +197,7 @@ describe('ReadAlongFollow', () => {
   it('still reveals the first cue after a drag that finished before playback', () => {
     const follow = new ReadAlongFollow()
     follow.beginDrag()
-    follow.endDrag(0)
+    follow.endDrag(0, false)
     expect(follow.shouldReveal(false, true, 0, 0)).toBe(true)
   })
 
@@ -216,27 +205,36 @@ describe('ReadAlongFollow', () => {
     const follow = new ReadAlongFollow()
     follow.beginDrag()
     expect(follow.shouldReveal(false, true, 3)).toBe(false)
-    follow.endDrag(0)
+    follow.endDrag(0, false)
     expect(follow.shouldReveal(false, true, 3)).toBe(false)
     expect(follow.shouldReveal(false, false, 4)).toBe(true)
+  })
+
+  it('stops following after a drag off the verse that never flings', () => {
+    const follow = new ReadAlongFollow()
+    expect(follow.shouldReveal(true, true, 0)).toBe(false)
+    follow.beginDrag()
+    follow.endDrag(0, false)
+    expect(follow.shouldReveal(false, true, 0, 1000)).toBe(false)
+  })
+
+  it('keeps following when a fling lands back on the verse', () => {
+    const follow = new ReadAlongFollow()
+    expect(follow.shouldReveal(true, true, 0)).toBe(false)
+    follow.beginDrag()
+    follow.endDrag(0, false)
+    follow.beginDrag()
+    follow.settled(true)
+    expect(follow.shouldReveal(false, true, 0, 1000)).toBe(true)
   })
 
   it('suspends following while a swipe is still coasting', () => {
     const follow = new ReadAlongFollow()
     expect(follow.shouldReveal(true, true, 0)).toBe(false)
     follow.beginDrag()
-    follow.endDrag(0)
+    follow.endDrag(0, true)
     follow.trackDeceleration(90)
     expect(follow.shouldReveal(false, false, 0, 180)).toBe(false)
-    expect(follow.shouldReveal(false, true, 0, 1000)).toBe(false)
-    expect(follow.shouldReveal(false, false, 1, 1000)).toBe(true)
-  })
-
-  it('does not snap back after a slow drag that never flings', () => {
-    const follow = new ReadAlongFollow()
-    expect(follow.shouldReveal(true, true, 0)).toBe(false)
-    follow.beginDrag()
-    follow.endDrag(0, false)
     expect(follow.shouldReveal(false, true, 0, 1000)).toBe(false)
     expect(follow.shouldReveal(false, false, 1, 1000)).toBe(true)
   })

@@ -28,7 +28,7 @@ export type ReaderLyricsSnapshot = {
   readerSession: boolean
   /** Where playback resumes while the player holds no position. Published so a paused step redraws. */
   idlePosition: number | null
-  /** Bumps on every seek, skip, and narrator jump so Read Along can resume following. */
+  /** Bumps on every seek and skip so Read Along resumes following. A narrator change keeps the verse. */
   seekCount: number
 }
 
@@ -216,11 +216,7 @@ export class ReaderLyricsController {
       return null
     }
     const at = this.sameVerseIn(replacement, live)
-    this.patch({
-      recording: replacement,
-      idlePosition: at,
-      seekCount: this.snapshot.seekCount + 1,
-    })
+    this.patch({ recording: replacement, idlePosition: at })
     return { play: playing, at }
   }
 

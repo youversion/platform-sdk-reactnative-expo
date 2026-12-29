@@ -84,13 +84,6 @@ export function readerReadAlongFrom(
   }
 }
 
-export type ReadAlongBarPlacement = { start: number }
-
-/** Leading-edge offset. The parent sets `direction`, so `start` stays on the leading margin in RTL apps. */
-export function readAlongBarPlacement(): ReadAlongBarPlacement {
-  return { start: -READ_ALONG_BAR_INSET }
-}
-
 export function readAlongVerseFrame(
   active: readonly number[],
   blocks: readonly ReadAlongBlockMeasure[],
@@ -199,14 +192,18 @@ export class ReadAlongFollow {
     this.scrolling = true
   }
 
-  /** Drag completion can precede the last scroll offset updates. */
-  endDrag(now: number, visible = true): void {
+  /**
+   * Drag completion can precede the last scroll offset updates. A slow release may never fling, so
+   * no momentum end follows; stop here if the verse is already off screen.
+   */
+  endDrag(now: number, visible: boolean): void {
     this.scrolling = false
-    this.lastMovement = this.previousSeek === null ? null : now
-    // A release with leftover speed may never fling. If the verse is already
-    // off screen, stop following now instead of waiting for momentum that
-    // may never arrive.
-    if (this.previousSeek !== null && !visible) {
+    if (this.previousSeek === null) {
+      this.lastMovement = null
+      return
+    }
+    this.lastMovement = now
+    if (!visible) {
       this.suspended = true
     }
   }

@@ -61,17 +61,12 @@ describe('reader lyrics session', () => {
 
   it('counts a seek so Read Along can resume following', () => {
     const session = new ReaderLyricsController()
-    session.finishLoad(session.startLoad('3034:JHN:1').generation, '3034:JHN:1', [
-      recording('niv'),
-      recording('kjv'),
-    ])
+    session.finishLoad(session.startLoad('3034:JHN:1').generation, '3034:JHN:1', [recording()])
     expect(session.getSnapshot().seekCount).toBe(0)
     expect(session.seek(20)).toBe(20)
     expect(session.getSnapshot().seekCount).toBe(1)
     expect(session.moveVerse(false, 20)).toBe(12)
     expect(session.getSnapshot().seekCount).toBe(2)
-    expect(session.select('kjv', 12, false)).toEqual({ play: false, at: 12 })
-    expect(session.getSnapshot().seekCount).toBe(3)
   })
 
   it('keeps lyrics across a chapter change and plays when playback was running', () => {

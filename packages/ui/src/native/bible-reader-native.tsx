@@ -390,7 +390,7 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
   const verseLines = useRef<VerseLineStore>({ token: '', byIndex: new Map() })
   const lineTokenRef = useRef('')
   lineTokenRef.current =
-    passage === null ? '' : `${passage.key}|${fontSize}|${lineSpacing}|${fontFamily ?? ''}`
+    passage === null ? '' : `${passage.key}|${fontFamily}|${fontSize}|${lineSpacing}`
   const blockRefs = useRef(new Map<number, RNTextInstance>())
   const layoutKey = passage?.key ?? null
   const onBlockLayout = useCallback(
@@ -719,9 +719,9 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
               }}
               pointerEvents={isCurrent ? 'auto' : 'none'}
               style={{
+                direction: look.rtl ? 'rtl' : 'ltr',
                 opacity: isCurrent ? 1 : 0.4,
                 overflow: 'visible',
-                direction: look.rtl ? 'rtl' : 'ltr',
               }}
             >
               <Passage
