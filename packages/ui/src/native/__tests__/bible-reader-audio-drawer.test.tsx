@@ -511,6 +511,31 @@ describe('BibleReader audioMode', () => {
     })
   })
 
+  it('turns Read Along off until the next chapter has its own recording', async () => {
+    renderReader({ audioMode: 'drawer' })
+    await waitFor(() => {
+      expect(screen.getByTestId('readerAudioOpenLyrics')).toBeTruthy()
+    })
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('readerAudioOpenLyrics'))
+    })
+    await flush()
+    expect(screen.getByTestId('reader-read-along').props.children).toBe('1')
+
+    const release = audio.hold('JHN.2')
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('reader-toolbar-next-chapter'))
+    })
+    await flush()
+    expect(screen.getByTestId('readerAudioDrawer')).toBeTruthy()
+    expect(screen.getByTestId('reader-read-along').props.children).toBe('')
+
+    release()
+    await waitFor(() => {
+      expect(screen.getByTestId('reader-read-along').props.children).toBe('1')
+    })
+  })
+
   it('keeps playing when the toolbar skips two chapters before audio arrives', async () => {
     renderReader({ audioMode: 'drawer' })
     await waitFor(() => {

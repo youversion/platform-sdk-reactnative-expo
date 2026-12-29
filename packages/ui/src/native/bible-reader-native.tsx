@@ -461,6 +461,7 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
     }
     const chapterId = `${book}.${chapter}`
     if (shownChapter.current !== null && shownChapter.current !== chapterId) {
+      scrollY.current = 0
       scrollRef.current?.scrollTo({ y: 0, animated: false })
     }
     shownChapter.current = chapterId
