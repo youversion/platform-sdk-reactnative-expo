@@ -150,7 +150,7 @@ class FakeAudioBibles {
 }
 
 function VerseBody(props: BibleReaderBodyProps) {
-  const { onChapterVerses, versionId, book, chapter, readAlong } = props
+  const { onChapterVerses, versionId, book, chapter, readAlong, bottomScrollPadding } = props
   const chrome = useReaderAudioChrome()
   useEffect(() => {
     if (
@@ -173,6 +173,7 @@ function VerseBody(props: BibleReaderBodyProps) {
     <View testID="reader-body">
       <Text testID="reader-audio-drawer-open">{chrome.readerAudioDrawerOpen ? 'open' : 'closed'}</Text>
       <Text testID="reader-audio-drawer-inset">{String(chrome.readerAudioDrawerInset)}</Text>
+      <Text testID="reader-chapter-end-padding">{String(bottomScrollPadding)}</Text>
       <Text testID="reader-read-along">{readAlong?.verses.join(',') ?? ''}</Text>
       <Text testID="reader-read-along-covered">{String(readAlong?.coveredHeight ?? '')}</Text>
     </View>
@@ -435,12 +436,12 @@ describe('BibleReader audioMode', () => {
 
   it.each([
     // The top toolbar leaves the chapter running to the bottom of the reader.
-    ['top', '240'],
+    ['top', '240', '256'],
     // The bottom toolbar already occupies the space under the chapter.
-    ['bottom', '100'],
+    ['bottom', '100', '116'],
   ] as const)(
-    'tells Read Along how much of the chapter the open drawer covers, toolbar %s',
-    async (toolbarPlacement, covered) => {
+    'clears only what the open drawer covers, for Read Along and the chapter end, toolbar %s',
+    async (toolbarPlacement, covered, endPadding) => {
       renderReader({ audioMode: 'drawer', toolbarPlacement }, 83)
       await waitFor(() => {
         expect(screen.getByTestId('readerAudioOpenLyrics')).toBeTruthy()
@@ -464,6 +465,7 @@ describe('BibleReader audioMode', () => {
         }
       })
       expect(screen.getByTestId('reader-read-along-covered').props.children).toBe(covered)
+      expect(screen.getByTestId('reader-chapter-end-padding').props.children).toBe(endPadding)
     },
   )
 

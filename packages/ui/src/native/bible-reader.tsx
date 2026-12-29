@@ -50,7 +50,7 @@ import { readAlongDrawerCoveredHeight } from './read-along'
 import { useReaderReadAlong } from './use-reader-read-along'
 import { DEFAULT_BIBLE_VERSION_ID } from '../lib/constants'
 import {
-  computeReaderBottomScrollPadding,
+  readerChapterEndPadding,
   readerLyricsBottomChromeInset,
 } from '../lib/reader-bottom-scroll-padding'
 import {
@@ -1268,9 +1268,6 @@ export function BibleReader({
     Platform.OS !== 'web' && showToolbar && !consumerOnVersionPickerPress
   const showSettingsSheet = Platform.OS !== 'web' && showToolbar
 
-  // Pad the chapter so the closing copyright clears the tab bar and home indicator.
-  // NativeTabs adjusts ScrollViews automatically, but the reader opts out. Clearance is owned here.
-  const bottomScrollPadding = computeReaderBottomScrollPadding(bottomSafeArea, Platform.OS)
   const lyricsBottomChromeInset = readerLyricsBottomChromeInset(bottomSafeArea, Platform.OS)
   const readerAudioDrawerOpen =
     audioMode === 'drawer' && lyrics.readerSession && lyrics.showsDrawer && !lyrics.showsLyrics
@@ -1311,7 +1308,14 @@ export function BibleReader({
     readerAudioDrawerInset,
     readerAudioDrawerOpen,
   }
-  const chapterScrollPadding = bottomScrollPadding + readerAudioDrawerInset
+  // Pad the chapter so the closing copyright clears whatever covers it.
+  // NativeTabs adjusts ScrollViews automatically, but the reader opts out. Clearance is owned here.
+  const chapterScrollPadding = readerChapterEndPadding({
+    bottomSafeArea,
+    platform: Platform.OS,
+    toolbarBelowChapter: bottomToolbarBelowChapter,
+    openDrawerOverlap: readerAudioDrawerOpen ? openCoveredHeight : null,
+  })
 
   const versionDirections = useVersionDirections(context.fetchBibleContent, appliedVersionId)
   // Same rule as the Reader's text, so tapping Play never flips the passage's direction.
