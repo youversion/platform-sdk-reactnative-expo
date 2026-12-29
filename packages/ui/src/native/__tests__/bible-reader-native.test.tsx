@@ -1137,7 +1137,7 @@ describe('BibleReaderNative', () => {
     it('draws the bar on the leading edge of the spoken verse', async () => {
       mount({
         fetchBibleContent: fetchHtml(TWO_VERSES),
-        readAlong: { verses: [2], seekCount: 0, drawerOpen: false, drawerCoveredHeight: 0 },
+        readAlong: { verses: [2], seekCount: 0, drawerOpen: false, coveredHeight: 0 },
       })
       await screen.findByText('He was with God')
       layoutReadAlong(TWO_VERSES, { lineY: 32 })
@@ -1153,7 +1153,7 @@ describe('BibleReaderNative', () => {
       mount({
         fetchBibleContent: fetchHtml(HEBREW_TWO),
         versionDirections: new Map([[VERSION_ID, 'rtl']]),
-        readAlong: { verses: [1], seekCount: 0, drawerOpen: false, drawerCoveredHeight: 0 },
+        readAlong: { verses: [1], seekCount: 0, drawerOpen: false, coveredHeight: 0 },
       })
       await screen.findByText('ברא אלהים')
       layoutReadAlong(HEBREW_TWO)
@@ -1168,7 +1168,7 @@ describe('BibleReaderNative', () => {
       const scrollSpy = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(scrollTo)
       mount({
         fetchBibleContent: fetchHtml(TWO_VERSES),
-        readAlong: { verses: [2], seekCount: 0, drawerOpen: true, drawerCoveredHeight: 160 },
+        readAlong: { verses: [2], seekCount: 0, drawerOpen: true, coveredHeight: 160 },
       })
       await screen.findByText('He was with God')
       layoutReadAlong(TWO_VERSES, { lineY: 300, viewport: 400 })
@@ -1195,7 +1195,7 @@ describe('BibleReaderNative', () => {
       scrollTo.mockClear()
 
       view.update({
-        readAlong: { verses: [2], seekCount: 0, drawerOpen: true, drawerCoveredHeight: 160 },
+        readAlong: { verses: [2], seekCount: 0, drawerOpen: true, coveredHeight: 160 },
       })
       await screen.findByText('He was with God')
       layoutReadAlong(TWO_VERSES, { lineY: 300, viewport: 400 })
@@ -1214,7 +1214,7 @@ describe('BibleReaderNative', () => {
       const scrollSpy = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(scrollTo)
       mount({
         fetchBibleContent: fetchHtml(TWO_VERSES),
-        readAlong: { verses: [2], seekCount: 0, drawerOpen: false, drawerCoveredHeight: 0 },
+        readAlong: { verses: [2], seekCount: 0, drawerOpen: false, coveredHeight: 0 },
       })
       await screen.findByText('He was with God')
       layoutReadAlong(TWO_VERSES, { lineY: 200, viewport: 400 })

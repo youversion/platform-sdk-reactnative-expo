@@ -575,6 +575,7 @@ export function BibleReader({
     null,
   )
   const [drawerCoveredHeight, setDrawerCoveredHeight] = useState(0)
+  const { bottom: bottomSafeArea } = useSafeAreaInsets()
   const onChapterVerses = useCallback((next: ChapterVerseText | ChapterTextFailure | null) => {
     setChapterVerses(next)
   }, [])
@@ -594,12 +595,16 @@ export function BibleReader({
     previousChapter,
     onChapterChange: applyReaderLocation,
   })
+  // Under iOS NativeTabs the bottom inset already includes the tab bar, which floats over the chapter.
+  // The bottom toolbar sits below the chapter and pads that inset itself.
+  const collapsedCoveredHeight =
+    showNativeToolbar && toolbarPlacement === 'bottom' ? 0 : bottomSafeArea
   const readAlongChrome =
     audioMode === 'drawer' && lyrics.readerSession && !lyrics.showsLyrics
       ? {
           active: true,
           open: lyrics.showsDrawer,
-          coveredHeight: lyrics.showsDrawer ? drawerCoveredHeight : 0,
+          coveredHeight: lyrics.showsDrawer ? drawerCoveredHeight : collapsedCoveredHeight,
         }
       : null
   const readAlong = useReaderReadAlong(lyrics, readAlongChrome)
@@ -1255,7 +1260,6 @@ export function BibleReader({
 
   // Pad the chapter so the closing copyright clears the tab bar and home indicator.
   // NativeTabs adjusts ScrollViews automatically, but the reader opts out. Clearance is owned here.
-  const { bottom: bottomSafeArea } = useSafeAreaInsets()
   const bottomScrollPadding = computeReaderBottomScrollPadding(bottomSafeArea, Platform.OS)
   const lyricsBottomChromeInset = readerLyricsBottomChromeInset(bottomSafeArea, Platform.OS)
   const readerAudioDrawerOpen =

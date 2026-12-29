@@ -22,13 +22,13 @@ export type ReadAlongViewport = {
   scrollY: number
   height: number
   topPadding: number
-  /** Height of the open drawer covering the bottom of the Reader. 0 when closed. */
+  /** Height covered at the bottom of the Reader, by the open drawer or the host's tab bar. */
   coveredHeight: number
 }
 
 /**
  * Drawer chrome Read Along uses for auto-scroll. `coveredHeight` is the open
- * drawer's inset over the chapter, and `0` when the drawer is collapsed.
+ * drawer's inset over the chapter, or the bottom inset when it is collapsed.
  */
 export type ReaderAudioDrawerChrome = {
   /** Drawer mode is showing the chapter, not the focused Lyrics view. */
@@ -41,7 +41,7 @@ export type ReaderReadAlong = {
   verses: readonly number[]
   seekCount: number
   drawerOpen: boolean
-  drawerCoveredHeight: number
+  coveredHeight: number
 }
 
 /**
@@ -68,7 +68,7 @@ export function readerReadAlongFrom(
     verses,
     seekCount,
     drawerOpen: chrome.open,
-    drawerCoveredHeight: chrome.open ? chrome.coveredHeight : 0,
+    coveredHeight: chrome.coveredHeight,
   }
 }
 

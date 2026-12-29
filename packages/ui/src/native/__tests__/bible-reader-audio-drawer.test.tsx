@@ -7,6 +7,7 @@ import {
 } from '@youversion/platform-react-native-expo-core'
 import { useEffect } from 'react'
 import { Text, View } from 'react-native'
+import { SafeAreaProvider } from 'react-native-safe-area-context'
 
 import {
   readerLocationStoreInitialState,
@@ -172,6 +173,7 @@ function VerseBody(props: BibleReaderBodyProps) {
       <Text testID="reader-audio-drawer-open">{chrome.readerAudioDrawerOpen ? 'open' : 'closed'}</Text>
       <Text testID="reader-audio-drawer-inset">{String(chrome.readerAudioDrawerInset)}</Text>
       <Text testID="reader-read-along">{readAlong?.verses.join(',') ?? ''}</Text>
+      <Text testID="reader-read-along-covered">{String(readAlong?.coveredHeight ?? '')}</Text>
     </View>
   )
 }
@@ -229,9 +231,19 @@ async function flush(): Promise<void> {
   }
 }
 
-function renderReader(props: { audioMode?: 'lyrics' | 'drawer'; toolbarPlacement?: 'top' | 'bottom' } = {}) {
+function renderReader(
+  props: { audioMode?: 'lyrics' | 'drawer'; toolbarPlacement?: 'top' | 'bottom' } = {},
+  bottomInset = 0,
+) {
   return render(
-    <BibleReader defaultBook="JHN" defaultChapter="1" defaultVersionId={3034} {...props} />,
+    <SafeAreaProvider
+      initialMetrics={{
+        frame: { x: 0, y: 0, width: 390, height: 844 },
+        insets: { top: 0, right: 0, bottom: bottomInset, left: 0 },
+      }}
+    >
+      <BibleReader defaultBook="JHN" defaultChapter="1" defaultVersionId={3034} {...props} />
+    </SafeAreaProvider>,
     {
       wrapper: youVersionProviderWrapper('light', undefined, { useAudioBibles: () => audio.api }),
     },
@@ -340,6 +352,30 @@ describe('BibleReader audioMode', () => {
     expect(screen.getByTestId('readerAudioDrawer')).toBeTruthy()
     expect(transport.playCalls).toBe(plays)
   })
+
+  it.each([
+    // The host's tab bar floats over the chapter, so its inset counts as covered.
+    ['top', '83'],
+    // The bottom toolbar already lifts the chapter above the inset.
+    ['bottom', '0'],
+  ] as const)(
+    'tells Read Along what covers the chapter once the drawer collapses, toolbar %s',
+    async (toolbarPlacement, covered) => {
+      renderReader({ audioMode: 'drawer', toolbarPlacement }, 83)
+      await waitFor(() => {
+        expect(screen.getByTestId('readerAudioOpenLyrics')).toBeTruthy()
+      })
+      await act(async () => {
+        fireEvent.press(screen.getByTestId('readerAudioOpenLyrics'))
+      })
+      await flush()
+      await act(async () => {
+        fireEvent.press(screen.getByTestId('readerAudioCollapse'))
+      })
+      await flush()
+      expect(screen.getByTestId('reader-read-along-covered').props.children).toBe(covered)
+    },
+  )
 
   it('keeps Play hidden until the first lookup confirms audio', async () => {
     const release = audio.hold('JHN.1')
