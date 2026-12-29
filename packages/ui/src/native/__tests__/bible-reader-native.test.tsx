@@ -1116,7 +1116,9 @@ describe('BibleReaderNative', () => {
       const ancestors: ReactTestInstance[] = []
       let parent = paragraph.parent
       while (parent !== null && ancestors.length < 2) {
-        if (parent.props.onLayout !== undefined) {
+        const { onLayout } = parent.props
+        // The host and composite View share one handler; count it once.
+        if (onLayout !== undefined && ancestors.at(-1)?.props.onLayout !== onLayout) {
           ancestors.push(parent)
         }
         parent = parent.parent
@@ -1216,7 +1218,7 @@ describe('BibleReaderNative', () => {
       await screen.findByText('He was with God')
       const scroll = screen.UNSAFE_getByType(ScrollView)
       fireEvent(scroll, 'scrollBeginDrag')
-      fireEvent.scroll(scroll, { nativeEvent: { contentOffset: { x: 0, y: 280 } } })
+      fireEvent.scroll(scroll, { nativeEvent: { contentOffset: { x: 0, y: 400 } } })
       fireEvent(scroll, 'scrollEndDrag', { nativeEvent: { velocity: { x: 0, y: 0 } } })
       fireEvent(scroll, 'momentumScrollEnd')
       scrollTo.mockClear()
