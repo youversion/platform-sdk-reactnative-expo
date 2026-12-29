@@ -304,6 +304,13 @@ describe('BibleReader audioMode', () => {
     expect(screen.getByTestId('reader-read-along').props.children).toBe('1')
   })
 
+  it('does not clip the Play capsule shadow at rest', async () => {
+    renderReader({ audioMode: 'drawer' })
+    await waitFor(() => {
+      expect(screen.getByTestId('readerAudioPlaySlot')).toHaveStyle({ overflow: 'visible' })
+    })
+  })
+
   it('collapses the drawer without stopping playback, then reopens at the same place', async () => {
     renderReader({ audioMode: 'drawer' })
     await waitFor(() => {
@@ -422,6 +429,35 @@ describe('BibleReader audioMode', () => {
     expect(screen.getByTestId('reader-toolbar-search')).toBeTruthy()
     expect(screen.getByTestId('reader-toolbar-bottom')).toBeTruthy()
     expect(screen.queryByTestId('reader-toolbar')).toBeTruthy()
+  })
+
+  it('hides the bottom bar while the drawer is open, then brings it back', async () => {
+    renderReader({ audioMode: 'drawer', toolbarPlacement: 'bottom' })
+    await waitFor(() => {
+      expect(screen.getByTestId('readerAudioOpenLyrics')).toBeTruthy()
+    })
+    const host = () =>
+      screen.getByTestId('reader-toolbar-bottom-host', { includeHiddenElements: true })
+    expect(host()).toHaveStyle({ opacity: 1 })
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('readerAudioOpenLyrics'))
+    })
+    await flush()
+    expect(host()).toHaveStyle({ opacity: 0 })
+    expect(host().props).toMatchObject({
+      pointerEvents: 'none',
+      accessibilityElementsHidden: true,
+      importantForAccessibility: 'no-hide-descendants',
+    })
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('readerAudioCollapse'))
+    })
+    await flush()
+    expect(host()).toHaveStyle({ opacity: 1 })
+    expect(host().props).toMatchObject({
+      pointerEvents: 'auto',
+      accessibilityElementsHidden: false,
+    })
   })
 })
 
