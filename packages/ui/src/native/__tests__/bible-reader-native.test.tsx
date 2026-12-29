@@ -1293,6 +1293,36 @@ describe('BibleReaderNative', () => {
       }
     })
 
+    it('stops following after a status bar tap scrolls the verse off screen', async () => {
+      const scrollTo = jest.fn()
+      const scrollSpy = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(scrollTo)
+      try {
+        const view = mount({
+          fetchBibleContent: fetchHtml(TWO_VERSES),
+          readAlong: { verses: [1], seekCount: 0, drawerOpen: false, coveredHeight: 0 },
+        })
+        await screen.findByText('He was with God')
+        layoutReadAlong(TWO_VERSES, { lineY: 600, viewport: 400 })
+        await waitFor(() => expect(readAlongBar()).toBeTruthy())
+        view.update({
+          readAlong: { verses: [2], seekCount: 0, drawerOpen: false, coveredHeight: 0 },
+        })
+        await waitFor(() => expect(scrollTo).toHaveBeenCalledWith({ y: 600, animated: true }))
+        scrollTo.mockClear()
+
+        const scroll = screen.UNSAFE_getByType(ScrollView)
+        fireEvent.scroll(scroll, { nativeEvent: { contentOffset: { x: 0, y: 0 } } })
+        fireEvent(scroll, 'scrollToTop')
+        // The drawer covering more is a new cue, which would scroll while still following.
+        view.update({
+          readAlong: { verses: [2], seekCount: 0, drawerOpen: true, coveredHeight: 160 },
+        })
+        expect(scrollTo).not.toHaveBeenCalled()
+      } finally {
+        scrollSpy.mockRestore()
+      }
+    })
+
     it('scrolls the spoken verse up when the Reader gets shorter', async () => {
       const scrollTo = jest.fn()
       const scrollSpy = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(scrollTo)

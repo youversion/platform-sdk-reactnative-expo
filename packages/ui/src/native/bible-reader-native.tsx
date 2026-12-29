@@ -669,6 +669,7 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
         }}
         onMomentumScrollBegin={readAlongScroll.onMomentumScrollBegin}
         onMomentumScrollEnd={readAlongScroll.onMomentumScrollEnd}
+        onScrollToTop={readAlongScroll.onScrollToTop}
         contentContainerStyle={{ paddingBottom: bottomScrollPadding }}
       >
         <View

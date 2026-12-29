@@ -28,6 +28,7 @@ export type ReadAlongScrollHandlers = {
   onScrollEndDrag: (velocityY: number) => void
   onMomentumScrollBegin: () => void
   onMomentumScrollEnd: () => void
+  onScrollToTop: () => void
 }
 
 /** Auto-scrolls the narrated verse when it would sit under the drawer or off screen. */
@@ -145,6 +146,13 @@ export function useReadAlongScroll({
       }
     },
     onMomentumScrollEnd: () => {
+      if (readAlongRef.current !== null) {
+        follow.settled(visibleNow())
+      }
+    },
+    // An iOS status bar tap scrolls without a drag or momentum event.
+    onScrollToTop: () => {
+      scrollY.current = 0
       if (readAlongRef.current !== null) {
         follow.settled(visibleNow())
       }
