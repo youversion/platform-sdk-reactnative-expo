@@ -67,6 +67,8 @@ const MockBottomSheet = React.forwardRef(
     React.useImperativeHandle(ref, () => ({
       close: () => {
         const currentIndex = currentIndexRef.current
+        // Gorhom ignores close() when the sheet is already at the closed position.
+        if (currentIndex === -1 && pendingOpenIndexRef.current === null) return
         onAnimate?.(currentIndex >= 0 ? currentIndex : 0, -1)
         pendingOpenIndexRef.current = null
         const finish = () => {

@@ -23,6 +23,7 @@ import {
   type ReactNode,
 } from 'react'
 import {
+  BackHandler,
   Platform,
   Pressable,
   StyleSheet,
@@ -113,6 +114,9 @@ export type NativeSheetProps = {
   // The sheet yields the host while covered, then reclaims it when the other
   // sheet closes. Panning still drags it.
   dismissible?: boolean
+  // Replaces the default Android Back behavior while this sheet is active. Use it
+  // instead of a second BackHandler listener, whose order would not be guaranteed.
+  onHardwareBackPress?: () => void
   // Vertical travel, in points, before the sheet's pan gesture may activate.
   // Unset by default, and that default is what breaks a horizontally scrolling
   // child on Android: RNGH's PanGestureHandler falls back to `minDist`, the
@@ -155,6 +159,7 @@ function NativeSheetImpl({
   onClosed,
   modal = true,
   dismissible = true,
+  onHardwareBackPress,
   panActiveOffsetY,
   children,
   theme,
@@ -216,6 +221,7 @@ function NativeSheetImpl({
         onClosed={onClosed}
         modal={modal}
         dismissible={dismissible}
+        onHardwareBackPress={onHardwareBackPress}
         panActiveOffsetY={panActiveOffsetY}
         theme={theme}
         backgroundColor={backgroundColor}
@@ -242,6 +248,7 @@ function SheetHost({
   onClosed,
   modal,
   dismissible,
+  onHardwareBackPress,
   panActiveOffsetY,
   children,
   theme,
@@ -262,6 +269,7 @@ function SheetHost({
   onClosed?: () => void
   modal: boolean
   dismissible: boolean
+  onHardwareBackPress?: () => void
   panActiveOffsetY?: [number, number]
   children: ReactNode
   theme?: Theme
@@ -279,6 +287,7 @@ function SheetHost({
   const wasActiveRef = useRef(false)
   const lastOpenKeyRef = useRef(openKey)
   const closingRef = useRef(false)
+  const openedRef = useRef(false)
   const showSafeAreaFooter = bottom > 0
   // Safe-area spacing is rendered as a dedicated footer inset (below) rather
   // than paddingBottom here, so it can carry its own color (bottomInsetColor)
@@ -344,9 +353,21 @@ function SheetHost({
     lastOpenKeyRef.current = openKey
   }, [isActive, isOpen, openKey, onClose, dismissible])
 
+  // Close through Gorhom, like a backdrop tap, so the dismiss callbacks still fire.
+  useEffect(() => {
+    if (Platform.OS !== 'android' || !isActive) return
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (onHardwareBackPress) onHardwareBackPress()
+      else if (dismissible) sheetRef.current?.close()
+      return true
+    })
+    return () => subscription.remove()
+  }, [isActive, dismissible, onHardwareBackPress])
+
   const handleSheetChange = useCallback(
     (index: number) => {
       if (index !== -1) {
+        openedRef.current = true
         closingRef.current = false
         return
       }
@@ -364,10 +385,13 @@ function SheetHost({
   // `onChange(-1)` is skipped). That path is what drains pending verse actions.
   const handleSheetClosed = useCallback(() => {
     const finishedDismiss = closingRef.current || wasActiveRef.current
+    // Back can interrupt an unfinished open, which skips `onChange(-1)`.
+    if (!openedRef.current && !closingRef.current && wasActiveRef.current) onClose()
+    openedRef.current = false
     closingRef.current = false
     setShowShadow(false)
     if (finishedDismiss) onClosed?.()
-  }, [onClosed])
+  }, [onClose, onClosed])
 
   const handleSheetAnimate = useCallback(
     (fromIndex: number, toIndex: number) => {

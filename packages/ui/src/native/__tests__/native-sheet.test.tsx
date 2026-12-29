@@ -1,5 +1,5 @@
 import { act, render, screen, userEvent } from '@testing-library/react-native'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Platform, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 
@@ -19,7 +19,8 @@ import { SHEET_HANDLE, SHEET_SURFACE, SHEET_TOP_SHADOW } from '../../lib/native-
 import { SDK_POPOVER_HOST_NAME } from '../../lib/sdk-portal-hosts'
 import { defaultHookOverrides } from '../../test-utils/default-hook-overrides'
 import { resetImpls } from '../../test-utils/install-test-impls'
-import { NativeSheet, NativeSheetProvider } from '../native-sheet'
+import { mockBackHandler } from '../../test-utils/mock-back-handler'
+import { NativeSheet, NativeSheetProvider, type NativeSheetProps } from '../native-sheet'
 import { YouVersionProvider } from '../youversion-provider'
 
 let mockBottomInset = 0
@@ -1086,6 +1087,145 @@ describe('NativeSheet', () => {
       })
 
       expect(onDismissKeyboardStart).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  describe('Android Back', () => {
+    const setOs = (value: string) =>
+      Object.defineProperty(Platform, 'OS', { configurable: true, enumerable: true, value })
+
+    const callbacks = () => ({
+      onClose: jest.fn(),
+      onClosed: jest.fn(),
+      onDismissKeyboardStart: jest.fn(),
+    })
+
+    type BackSheetProps = Partial<Omit<NativeSheetProps, 'isOpen' | 'children'>>
+
+    /** Owns isOpen the way a real parent does, so a close is followed by isOpen=false. */
+    function BackHarness({ onClose, ...props }: BackSheetProps) {
+      const [isOpen, setIsOpen] = useState(true)
+      return (
+        <SheetProvider>
+          <NativeSheet
+            {...props}
+            isOpen={isOpen}
+            onClose={() => {
+              onClose?.()
+              setIsOpen(false)
+            }}
+          >
+            <Text testID="sheet-content">Sheet content</Text>
+          </NativeSheet>
+        </SheetProvider>
+      )
+    }
+
+    beforeEach(() => setOs('android'))
+
+    it.each([
+      { name: 'modal', modal: true },
+      { name: 'non-modal', modal: false },
+    ])('closes an open $name sheet and fires each callback once', ({ modal }) => {
+      const back = mockBackHandler()
+      const spies = callbacks()
+      render(<BackHarness {...spies} modal={modal} />)
+      expect(screen.getByTestId('sheet-content')).toBeTruthy()
+
+      expect(back.pressBack()).toBe(true)
+
+      expect(screen.queryByTestId('sheet-content')).toBeNull()
+      expect(spies.onDismissKeyboardStart).toHaveBeenCalledTimes(1)
+      expect(spies.onClose).toHaveBeenCalledTimes(1)
+      expect(spies.onClosed).toHaveBeenCalledTimes(1)
+      // The sheet is closed, so the next Back belongs to the app again.
+      expect(back.listeners).toHaveLength(0)
+      expect(back.pressBack()).toBe(false)
+    })
+
+    it('tells the parent when Back interrupts an unfinished open', () => {
+      setDeferOpenCompletion(true)
+      const back = mockBackHandler()
+      const spies = callbacks()
+      render(<BackHarness {...spies} />)
+
+      expect(back.pressBack()).toBe(true)
+
+      expect(spies.onClose).toHaveBeenCalledTimes(1)
+      expect(spies.onClosed).toHaveBeenCalledTimes(1)
+      expect(back.pressBack()).toBe(false)
+    })
+
+    it('consumes Back and stays open when not dismissible', () => {
+      const back = mockBackHandler()
+      const spies = callbacks()
+      render(<BackHarness {...spies} dismissible={false} />)
+
+      expect(back.pressBack()).toBe(true)
+
+      expect(screen.getByTestId('sheet-content')).toBeTruthy()
+      expect(spies.onDismissKeyboardStart).not.toHaveBeenCalled()
+      expect(spies.onClose).not.toHaveBeenCalled()
+      expect(spies.onClosed).not.toHaveBeenCalled()
+    })
+
+    it('runs onHardwareBackPress instead of closing', () => {
+      const back = mockBackHandler()
+      const spies = callbacks()
+      const onHardwareBackPress = jest.fn()
+      render(<BackHarness {...spies} onHardwareBackPress={onHardwareBackPress} />)
+
+      expect(back.pressBack()).toBe(true)
+
+      expect(onHardwareBackPress).toHaveBeenCalledTimes(1)
+      expect(spies.onClose).not.toHaveBeenCalled()
+      expect(screen.getByTestId('sheet-content')).toBeTruthy()
+    })
+
+    it('goes only to the active sheet', () => {
+      const back = mockBackHandler()
+      const onCloseA = jest.fn()
+      const onCloseB = jest.fn()
+      const sheets = (isOpenA: boolean, isOpenB: boolean) => (
+        <TwoSheetHarness
+          isOpenA={isOpenA}
+          isOpenB={isOpenB}
+          onCloseA={onCloseA}
+          onCloseB={onCloseB}
+          dismissibleA={false}
+        />
+      )
+      const view = render(sheets(true, false))
+      view.rerender(sheets(true, true))
+      expect(back.listeners).toHaveLength(1)
+
+      expect(back.pressBack()).toBe(true)
+
+      expect(onCloseA).not.toHaveBeenCalled()
+      expect(onCloseB).toHaveBeenCalledTimes(1)
+    })
+
+    it('leaves Back alone while closed, after the parent closes, and after unmount', () => {
+      const back = mockBackHandler()
+      const view = render(<SheetHarness isOpen={false} />)
+      expect(back.pressBack()).toBe(false)
+
+      view.rerender(<SheetHarness isOpen={true} />)
+      expect(back.listeners).toHaveLength(1)
+      view.rerender(<SheetHarness isOpen={false} />)
+      expect(back.pressBack()).toBe(false)
+
+      view.rerender(<SheetHarness isOpen={true} />)
+      expect(back.listeners).toHaveLength(1)
+      view.unmount()
+      expect(back.pressBack()).toBe(false)
+    })
+
+    it('registers nothing on iOS', () => {
+      setOs('ios')
+      const back = mockBackHandler()
+      render(<SheetHarness isOpen={true} />)
+      expect(back.listeners).toHaveLength(0)
     })
   })
 })
