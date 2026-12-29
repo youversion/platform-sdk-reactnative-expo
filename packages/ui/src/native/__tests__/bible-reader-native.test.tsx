@@ -1158,11 +1158,11 @@ describe('BibleReaderNative', () => {
     }
 
     /** The direction the bar's `start` resolves against. */
-    function barDirection(): unknown {
+    function barDirection(): 'ltr' | 'rtl' | undefined {
       let node = readAlongBar().parent
       while (node !== null) {
         const direction = StyleSheet.flatten(node.props.style)?.direction
-        if (direction !== undefined) {
+        if (direction === 'ltr' || direction === 'rtl') {
           return direction
         }
         node = node.parent
@@ -1329,8 +1329,12 @@ describe('BibleReaderNative', () => {
       await screen.findByText('He was with God')
       layoutReadAlong(TWO_VERSES, { lineY: 32 })
       await waitFor(() => expect(readAlongBar()).toBeTruthy())
+      expect(barStyle().top).toBe(32)
       view.update({ fontFamily: 'Georgia' })
-      expect(screen.queryByTestId('read-along-bar', { includeHiddenElements: true })).toBeNull()
+      // Stale line boxes are ignored, so the bar falls back to the paragraph until new lines arrive.
+      expect(readAlongBar()).toBeTruthy()
+      expect(barStyle().top).toBe(0)
+      expect(barStyle().height).toBe(80)
     })
 
     it('scrolls the spoken verse up when the Reader gets shorter', async () => {

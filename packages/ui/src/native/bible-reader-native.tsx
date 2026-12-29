@@ -607,7 +607,7 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
         ? verseLines.current.byIndex
         : new Map<number, ReadonlyMap<number, LineBox>>()
     return readAlongVerseFrame(readAlong.verses, blocks, lines)
-  }, [isCurrent, layoutEpoch, passage, readAlong])
+  }, [fontFamily, fontSize, isCurrent, layoutEpoch, lineSpacing, passage, readAlong])
   const readAlongFrame = useMemo((): ReadAlongBox | null => {
     if (readAlongLocal === null) {
       return null
