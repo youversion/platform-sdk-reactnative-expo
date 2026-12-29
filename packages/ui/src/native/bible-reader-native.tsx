@@ -389,7 +389,8 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
   const blockLayouts = useRef<BlockLayouts>({ key: null, byIndex: new Map() })
   const verseLines = useRef<VerseLineStore>({ token: '', byIndex: new Map() })
   const lineTokenRef = useRef('')
-  lineTokenRef.current = passage === null ? '' : `${passage.key}|${fontSize}|${lineSpacing}`
+  lineTokenRef.current =
+    passage === null ? '' : `${passage.key}|${fontFamily}|${fontSize}|${lineSpacing}`
   const blockRefs = useRef(new Map<number, RNTextInstance>())
   const layoutKey = passage?.key ?? null
   const onBlockLayout = useCallback(

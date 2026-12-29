@@ -1323,6 +1323,16 @@ describe('BibleReaderNative', () => {
       }
     })
 
+    it('drops the old line positions when the font changes', async () => {
+      const readAlong = { verses: [2], seekCount: 0, drawerOpen: false, coveredHeight: 0 }
+      const view = mount({ fetchBibleContent: fetchHtml(TWO_VERSES), readAlong })
+      await screen.findByText('He was with God')
+      layoutReadAlong(TWO_VERSES, { lineY: 32 })
+      await waitFor(() => expect(readAlongBar()).toBeTruthy())
+      view.update({ fontFamily: 'Georgia' })
+      expect(screen.queryByTestId('read-along-bar', { includeHiddenElements: true })).toBeNull()
+    })
+
     it('scrolls the spoken verse up when the Reader gets shorter', async () => {
       const scrollTo = jest.fn()
       const scrollSpy = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(scrollTo)
