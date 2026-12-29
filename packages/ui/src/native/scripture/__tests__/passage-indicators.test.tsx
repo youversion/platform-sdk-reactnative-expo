@@ -188,7 +188,17 @@ describe('verse indicators', () => {
     })
     // One underline ghost for the block, clipped to the measured line.
     const [real] = screen.root.findAll((node) => node.props.onTextLayout !== undefined)
-    const line = { text: 'x', x: 0, y: 0, width: 200, height: 30, descender: 8, capHeight: 12, ascender: 21, xHeight: 8 }
+    const line = {
+      text: 'x',
+      x: 0,
+      y: 0,
+      width: 200,
+      height: 30,
+      descender: 8,
+      capHeight: 12,
+      ascender: 21,
+      xHeight: 8,
+    }
     fireEvent(real!, 'textLayout', { nativeEvent: { lines: [line] } })
 
     const padded = textNodes(`${NBSP}8${NBSP}`)

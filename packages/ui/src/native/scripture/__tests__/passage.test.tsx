@@ -84,14 +84,14 @@ function hiddenCopies(sentence: string): number {
 }
 
 function underlineMaskStrips(): number {
-  const tops = screen.root.findAll((node) => {
-    const style = StyleSheet.flatten(node.props.style)
-    return (
-      style?.height === 1 &&
-      style.position === 'absolute' &&
-      style.backgroundColor === '#ffffff'
-    )
-  }).map((node) => StyleSheet.flatten(node.props.style).top)
+  const tops = screen.root
+    .findAll((node) => {
+      const style = StyleSheet.flatten(node.props.style)
+      return (
+        style?.height === 1 && style.position === 'absolute' && style.backgroundColor === '#ffffff'
+      )
+    })
+    .map((node) => StyleSheet.flatten(node.props.style).top)
   return new Set(tops).size
 }
 

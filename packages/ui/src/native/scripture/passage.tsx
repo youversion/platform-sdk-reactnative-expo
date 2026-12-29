@@ -1221,7 +1221,9 @@ function UnderlineGhost({
   paintGhost: () => ReactNode
 }): ReactNode {
   const shared = strips.filter((strip) => strip.sample === strip.top)
-  const shifted = strips.flatMap((strip, key) => (strip.sample === strip.top ? [] : [{ strip, key }]))
+  const shifted = strips.flatMap((strip, key) =>
+    strip.sample === strip.top ? [] : [{ strip, key }],
+  )
   return (
     <>
       {shared.length > 0 && (
