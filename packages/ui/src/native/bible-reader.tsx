@@ -1273,7 +1273,11 @@ export function BibleReader({
   const onOpenAudio = playEnabled
     ? () => {
         if (audioMode === 'drawer') {
-          lyrics.openReaderDrawer()
+          if (readerAudioDrawerOpen) {
+            lyrics.collapseReaderDrawer()
+          } else {
+            lyrics.openReaderDrawer()
+          }
           return
         }
         lyrics.openLyrics()
