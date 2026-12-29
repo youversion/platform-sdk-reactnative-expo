@@ -1217,6 +1217,93 @@ describe('BibleReaderNative', () => {
       expect(barDirection()).toBe('rtl')
     })
 
+    it('keeps following after a drag that leaves the bar in the top padding', async () => {
+      const scrollTo = jest.fn()
+      const scrollSpy = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(scrollTo)
+      const view = mount({
+        fetchBibleContent: fetchHtml(TWO_VERSES),
+        readAlong: { verses: [1], seekCount: 0, drawerOpen: true, coveredHeight: 160 },
+      })
+      await screen.findByText('He was with God')
+      layoutReadAlong(TWO_VERSES, { lineY: 300, viewport: 400 })
+      await waitFor(() => expect(readAlongBar()).toBeTruthy())
+      // Verse 1 sits at y=16. Scroll so the bar is 8 points below the viewport top.
+      const scroll = screen.UNSAFE_getByType(ScrollView)
+      fireEvent(scroll, 'scrollBeginDrag')
+      fireEvent.scroll(scroll, { nativeEvent: { contentOffset: { x: 0, y: 8 } } })
+      fireEvent(scroll, 'scrollEndDrag', { nativeEvent: { velocity: { x: 0, y: 0 } } })
+      fireEvent(scroll, 'momentumScrollEnd')
+      scrollTo.mockClear()
+
+      view.update({
+        readAlong: { verses: [2], seekCount: 0, drawerOpen: true, coveredHeight: 160 },
+      })
+      layoutReadAlong(TWO_VERSES, { lineY: 300, viewport: 400 })
+
+      try {
+        await waitFor(() => {
+          expect(scrollTo).toHaveBeenCalled()
+        })
+      } finally {
+        scrollSpy.mockRestore()
+      }
+    })
+
+    it('does not scroll a visible verse before its lines are measured', async () => {
+      const scrollTo = jest.fn()
+      const scrollSpy = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(scrollTo)
+      mount({
+        fetchBibleContent: fetchHtml(TWO_VERSES),
+        readAlong: { verses: [1], seekCount: 0, drawerOpen: false, coveredHeight: 0 },
+      })
+      await screen.findByText('He was with God')
+      const paragraph = screen.UNSAFE_getAllByType(Text).find((node) => node.props.onTextLayout)
+      if (paragraph === undefined) {
+        throw new Error('missing paragraph layout')
+      }
+      const ancestors: ReactTestInstance[] = []
+      let parent = paragraph.parent
+      while (parent !== null && ancestors.length < 2) {
+        const { onLayout } = parent.props
+        if (onLayout !== undefined && ancestors.at(-1)?.props.onLayout !== onLayout) {
+          ancestors.push(parent)
+        }
+        parent = parent.parent
+      }
+      const blockView = ancestors[0]
+      const passage = ancestors[1]
+      if (blockView === undefined || passage === undefined) {
+        throw new Error('missing block layout')
+      }
+      // Paragraph ends below the 260-point viewport. Verse 1 itself is fully visible.
+      fireEvent(passage, 'layout', {
+        nativeEvent: { layout: { x: 0, y: 16, width: 300, height: 800 } },
+      })
+      fireEvent(screen.UNSAFE_getByType(ScrollView), 'layout', {
+        nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 260 } },
+      })
+      fireEvent(blockView, 'layout', {
+        nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 286 } },
+      })
+      expect(scrollTo).not.toHaveBeenCalled()
+
+      fireEvent(paragraph, 'textLayout', {
+        nativeEvent: {
+          lines: [
+            { text: verseText(TWO_VERSES, 1), y: 80, height: 48 },
+            { text: verseText(TWO_VERSES, 2), y: 200, height: 48 },
+          ],
+        },
+      })
+
+      try {
+        await waitFor(() => expect(readAlongBar()).toBeTruthy())
+        expect(scrollTo).not.toHaveBeenCalled()
+      } finally {
+        scrollSpy.mockRestore()
+      }
+    })
+
     it('scrolls a drawer-covered verse to the top of the Reader', async () => {
       const scrollTo = jest.fn()
       const scrollSpy = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(scrollTo)

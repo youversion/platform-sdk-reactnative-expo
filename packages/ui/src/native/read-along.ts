@@ -130,8 +130,10 @@ export function readAlongVerseFrame(
 export type ReadAlongVisibleSpan = { top: number; bottom: number }
 
 export function readAlongVisibleSpan(viewport: ReadAlongViewport): ReadAlongVisibleSpan {
+  // Top padding scrolls with the content, so the visible top is the scroll offset.
+  // topPadding still aligns the verse when auto-scroll pins it.
   return {
-    top: viewport.scrollY + viewport.topPadding,
+    top: viewport.scrollY,
     bottom: viewport.scrollY + viewport.height - viewport.coveredHeight,
   }
 }

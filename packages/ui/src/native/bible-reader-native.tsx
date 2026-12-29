@@ -410,14 +410,13 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
   )
   const onVerseLines = useCallback(
     (index: number, boxes: ReadonlyMap<number, LineBox> | null): void => {
-      if (boxes === null || boxes.size === 0) {
-        return
-      }
       const token = lineTokenRef.current
       if (verseLines.current.token !== token) {
         verseLines.current = { token, byIndex: new Map() }
       }
-      verseLines.current.byIndex.set(index, boxes)
+      // An empty map means measurement finished and failed, so Read Along can
+      // use the paragraph instead of waiting forever.
+      verseLines.current.byIndex.set(index, boxes ?? new Map())
       if (readAlongOn) {
         setLayoutEpoch((epoch) => epoch + 1)
       }
@@ -617,9 +616,35 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
     }
     return { y: passageTop.current + readAlongLocal.y, height: readAlongLocal.height }
   }, [layoutEpoch, readAlongLocal])
+  // A multi-verse paragraph is taller than the spoken verse. Until its lines
+  // are measured, auto-scroll would treat the whole paragraph as the verse.
+  const readAlongLinesPending = useMemo((): boolean => {
+    if (
+      readAlong === null ||
+      passage === null ||
+      !isCurrent ||
+      blockLayouts.current.key !== passage.key
+    ) {
+      return false
+    }
+    const linesReady = verseLines.current.token === lineTokenRef.current
+    for (const [index, block] of passage.parsed.blocks.entries()) {
+      if (!readAlong.verses.some((verse) => block.verses.includes(verse))) {
+        continue
+      }
+      if (block.verses.length <= 1) {
+        continue
+      }
+      if (!linesReady || !verseLines.current.byIndex.has(index)) {
+        return true
+      }
+    }
+    return false
+  }, [fontFamily, fontSize, isCurrent, layoutEpoch, lineSpacing, passage, readAlong])
   const readAlongScroll = useReadAlongScroll({
     readAlong,
     frame: readAlongFrame,
+    linesPending: readAlongLinesPending,
     scrollRef,
     scrollY,
     viewportHeight,

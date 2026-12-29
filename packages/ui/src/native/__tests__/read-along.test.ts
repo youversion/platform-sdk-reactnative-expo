@@ -110,6 +110,11 @@ describe('readAlongBarIsVisible', () => {
     expect(readAlongBarIsVisible({ y: 40, height: 32 }, VIEWPORT)).toBe(true)
   })
 
+  it('treats a bar in the top padding as visible', () => {
+    // Padding scrolls with the content, so 8 points below the viewport top is on screen.
+    expect(readAlongBarIsVisible({ y: 8, height: 32 }, VIEWPORT)).toBe(true)
+  })
+
   it('treats a bar covered by the open drawer as hidden', () => {
     expect(
       readAlongBarIsVisible({ y: 340, height: 40 }, { ...VIEWPORT, coveredHeight: 120 }),
