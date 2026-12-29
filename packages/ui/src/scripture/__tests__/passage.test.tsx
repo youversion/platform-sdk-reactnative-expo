@@ -5,8 +5,16 @@ import Svg, { Mask, Path } from 'react-native-svg'
 import type { ReactTestInstance } from 'react-test-renderer'
 
 import { LocaleProvider } from '../../i18n/locale-context'
-import { parsePassage, type Block } from '../parse-passage'
-import { Passage, sampleTop, smallCaps, tableColumnWidths, type PassageLook } from '../passage'
+import { parsePassage, visibleBlocks, type Block } from '../parse-passage'
+import {
+  highlightEndRoom,
+  Passage,
+  sampleTop,
+  smallCaps,
+  tableColumnWidths,
+  type PassageLook,
+} from '../passage'
+import { resolveBlock } from '../styles'
 
 type RunProps = { style: { fontSize: number; letterSpacing: number }; children: string }
 
@@ -198,6 +206,43 @@ function textAligns(sentence: string): string[] {
   })
 }
 
+function runFontSize(sentence: string): number {
+  let current: ReactTestInstance | null = screen.getByText(sentence)
+  while (current !== null) {
+    const size = StyleSheet.flatten(current.props.style)?.fontSize
+    if (size !== undefined) {
+      return size
+    }
+    current = current.parent
+  }
+  throw new Error(`no fontSize for ${sentence}`)
+}
+
+/** The weight and slant a run draws in, from its own style or the paragraph's. */
+function runFace(sentence: string) {
+  let current: ReactTestInstance | null = screen.getByText(sentence)
+  while (current !== null) {
+    const style = StyleSheet.flatten(current.props.style)
+    if (style?.fontStyle !== undefined) {
+      return { fontWeight: style.fontWeight, fontStyle: style.fontStyle }
+    }
+    current = current.parent
+  }
+  throw new Error(`no face for ${sentence}`)
+}
+
+function blockMargins(sentence: string) {
+  let current: ReactTestInstance | null = screen.getByText(sentence)
+  while (current !== null) {
+    const style = StyleSheet.flatten(current.props.style)
+    if (style?.marginBottom !== undefined) {
+      return { marginTop: style.marginTop, marginBottom: style.marginBottom }
+    }
+    current = current.parent
+  }
+  throw new Error(`no block margins for ${sentence}`)
+}
+
 /** End-aligned Selah sits in a full-width row pinned with flex-end (passage direction). */
 function endEdgeJustifies(sentence: string): string[] {
   return screen.getAllByText(sentence).map((node) => {
@@ -262,6 +307,62 @@ describe('paragraph alignment', () => {
     renderBlock(['p'], 'In the beginning', false)
     expect(textAligns('In the beginning')).toEqual(['left'])
   })
+
+  it.each(['pi', 'pi1', 'ipi'])(
+    'indents wrapping %s prose with no top margin and a 0.6em bottom',
+    (name) => {
+      const prose =
+        'In the beginning God created the heavens and the earth, and the earth was without form'
+      render(
+        <LocaleProvider locale="en">
+          <Passage
+            blocks={[block(['q1'], 'A poetic line'), block([name], prose)]}
+            look={LOOK}
+            selected={new Set()}
+            paint={new Map()}
+            focus={null}
+            onVersePress={() => undefined}
+            onNotePress={() => undefined}
+            onBlockLayout={() => undefined}
+            onBlockRef={() => undefined}
+          />
+        </LocaleProvider>,
+      )
+      const node = screen.getByText(prose)
+      let paragraph: ReactTestInstance | null = node
+      while (
+        paragraph !== null &&
+        StyleSheet.flatten(paragraph.props.style)?.paddingStart === undefined
+      ) {
+        paragraph = paragraph.parent
+      }
+      if (paragraph === null) {
+        throw new Error(`no paragraph style for ${name}`)
+      }
+      const rule = resolveBlock([name], LOOK.fontSize)
+      expect(StyleSheet.flatten(paragraph.props.style)?.paddingStart).toBe(
+        rule.headIndent + highlightEndRoom(LOOK.fontSize),
+      )
+      const indent = paragraph.findAll(
+        (child) => StyleSheet.flatten(child.props.style)?.width === rule.firstIndent,
+      )
+      expect(indent.length).toBeGreaterThan(0)
+      let blockNode: ReactTestInstance | null = paragraph
+      while (
+        blockNode !== null &&
+        StyleSheet.flatten(blockNode.props.style)?.marginBottom === undefined
+      ) {
+        blockNode = blockNode.parent
+      }
+      if (blockNode === null) {
+        throw new Error(`no block margins for ${name}`)
+      }
+      expect(StyleSheet.flatten(blockNode.props.style)).toMatchObject({
+        marginTop: 0,
+        marginBottom: 0.6 * LOOK.fontSize,
+      })
+    },
+  )
 
   it('keeps a centred line centred in a right-to-left passage', () => {
     renderBlock(['qc'], 'סלה', true)
@@ -328,6 +429,115 @@ describe('paragraph alignment', () => {
     expect(textAligns('סלה')).toEqual(['right'])
     expect(endEdgeShrinks('סלה')).toEqual([{ flexShrink: 1, maxWidth: '100%' }])
   })
+
+  it.each([
+    ['imte', 20],
+    ['imte', 30],
+    ['imte1', 20],
+    ['imte1', 30],
+    ['imte2', 20],
+    ['imte2', 30],
+  ])(
+    'centers an %s title above body size at %s, keeps that size in nested emphasis, and restores body size after it',
+    (name, fontSize) => {
+      const subtitle = name === 'imte2'
+      const scale = subtitle ? 1.3 : 1.6
+      const weight = subtitle ? 400 : 700
+      const html =
+        '<div><div class="iex">Intro prose.</div>' +
+        `<div class="${name}">The <span class="it">Ending</span> <span class="bd">Title</span> ` +
+        '<span class="pn">Lord</span></div>' +
+        '<div class="p">Following prose.</div></div>'
+      render(
+        <LocaleProvider locale="en">
+          <Passage
+            blocks={parsePassage(html).blocks}
+            look={{
+              ...LOOK,
+              fontSize,
+              face: (faceWeight, italic) => ({
+                fontWeight: faceWeight,
+                fontStyle: italic ? 'italic' : 'normal',
+              }),
+            }}
+            selected={new Set()}
+            paint={new Map()}
+            focus={null}
+            onVersePress={() => undefined}
+            onNotePress={() => undefined}
+            onBlockLayout={() => undefined}
+            onBlockRef={() => undefined}
+          />
+        </LocaleProvider>,
+      )
+      for (const word of ['The ', 'Ending', 'Title', 'Lord']) {
+        expect(runFontSize(word)).toBe(fontSize * scale)
+      }
+      expect(runFace('The ')).toEqual({
+        fontWeight: weight,
+        fontStyle: subtitle ? 'italic' : 'normal',
+      })
+      expect(runFace('Ending')).toEqual({ fontWeight: weight, fontStyle: 'italic' })
+      expect(runFace('Title')).toEqual({
+        fontWeight: 700,
+        fontStyle: subtitle ? 'italic' : 'normal',
+      })
+      expect(runFace('Lord')).toEqual({ fontWeight: 400, fontStyle: 'normal' })
+      expect(textAligns('The ')).toEqual(['center'])
+      expect(blockMargins('The ')).toEqual({
+        marginTop: (subtitle ? 0.5 : 1) * fontSize,
+        marginBottom: (subtitle ? 0.15 : 0.25) * fontSize,
+      })
+      expect(runFontSize('Intro prose.')).toBe(fontSize)
+      expect(runFontSize('Following prose.')).toBe(fontSize)
+      expect(runFace('Following prose.')).toEqual({ fontWeight: 400, fontStyle: 'normal' })
+    },
+  )
+
+  it.each([
+    ['shown', true],
+    ['hidden', false],
+  ])(
+    'draws sibling qs spans once each on their own italic trailing line with notes %s',
+    (_name, notes) => {
+      const html =
+        '<div><div class="q1"><span class="yv-v" v="16"></span>Verse text.' +
+        '<span class="yv-n f"><span class="ft">Before</span></span>' +
+        '<span class="qs">Higgaion</span><span class="qs">Selah</span>' +
+        '<span class="yv-n f"><span class="ft">On Selah</span></span>Continuation.</div></div>'
+      render(
+        <LocaleProvider locale="en">
+          <Passage
+            blocks={visibleBlocks(parsePassage(html).blocks, { verseNumbers: true, notes })}
+            look={{
+              ...LOOK,
+              face: (faceWeight, italic) => ({
+                fontWeight: faceWeight,
+                fontStyle: italic ? 'italic' : 'normal',
+              }),
+            }}
+            selected={new Set()}
+            paint={new Map()}
+            focus={null}
+            onVersePress={() => undefined}
+            onNotePress={() => undefined}
+            onBlockLayout={() => undefined}
+            onBlockRef={() => undefined}
+          />
+        </LocaleProvider>,
+      )
+      for (const pause of ['Higgaion', 'Selah']) {
+        expect(endEdgeJustifies(pause)).toEqual(['flex-end'])
+        expect(textAligns(pause)).toEqual(['right'])
+        expect(runFace(pause).fontStyle).toBe('italic')
+      }
+      for (const prose of ['Verse text.', 'Continuation.']) {
+        expect(textAligns(prose)).toEqual(['left'])
+        expect(runFace(prose).fontStyle).toBe('normal')
+      }
+      expect(screen.queryAllByTestId(/^scripture-footnote-/)).toHaveLength(notes ? 2 : 0)
+    },
+  )
 
   it('keeps the named footnote button aligned after text reflows within the block', () => {
     const html = '<span>Or</span>'
@@ -755,12 +965,12 @@ describe('table columns', () => {
     expect(new Set(ghostWidths)).toEqual(new Set([44.87]))
   })
 
-  it('leaves blank b stanza breaks unpressable and unpainted when the preceding verse is selected and highlighted', () => {
+  it('leaves blank b and ib stanza breaks unpressable and unpainted when the preceding verse is selected and highlighted', () => {
     const onVersePress = jest.fn()
     const { blocks } = parsePassage(
       '<div><div class="q1"><span class="yv-v" v="1"></span><span class="yv-vlbl">1</span>First line</div>' +
         '<div class="b"></div>' +
-        '<div class="b"> \n </div>' +
+        '<div class="ib"> \n </div>' +
         '<div class="q1"><span class="yv-v" v="2"></span><span class="yv-vlbl">2</span>Second line</div></div>',
     )
     render(
@@ -788,6 +998,75 @@ describe('table columns', () => {
       fireEvent.press(node)
     }
     expect(onVersePress).not.toHaveBeenCalled()
+  })
+
+  it('keeps a text-bearing ib in normal flow with room for wrapped lines', () => {
+    const wrapped = 'A long intro blank-line paragraph that wraps onto a second line of text'
+    const { blocks } = parsePassage(
+      `<div><div class="ib"><span class="yv-v" v="1"></span>${wrapped}</div></div>`,
+    )
+    const heights: number[] = []
+    render(
+      <LocaleProvider locale="en">
+        <Passage
+          blocks={blocks}
+          look={LOOK}
+          selected={new Set([1])}
+          paint={new Map()}
+          focus={null}
+          onVersePress={() => undefined}
+          onNotePress={() => undefined}
+          onBlockLayout={(_index, _y, height) => {
+            heights.push(height)
+          }}
+          onBlockRef={() => undefined}
+        />
+      </LocaleProvider>,
+    )
+    const lineHeight = LOOK.fontSize * LOOK.lineMultiple
+    fireWrappedLines([
+      { text: 'A long intro blank-line paragraph that wraps ', y: 0, height: lineHeight },
+      { text: 'onto a second line of text', y: lineHeight, height: lineHeight },
+    ])
+    expect(screen.getByText(wrapped)).toBeTruthy()
+    expect(runFontSize(wrapped)).toBe(LOOK.fontSize)
+    expect(textAligns(wrapped)).toEqual(['left'])
+    expect(heights.at(-1)).toBeGreaterThanOrEqual(lineHeight * 2)
+  })
+
+  it('draws text-bearing ie labels in order with surrounding iex prose', () => {
+    const { blocks } = parsePassage(
+      '<div><div class="ie"></div>' +
+        '<div class="ie">Author:</div>' +
+        '<div class="iex">Moses wrote this.</div>' +
+        '<div class="ie"> \n </div>' +
+        '<div class="ie">Date:</div>' +
+        '<div class="iex">Around 1400 BC.</div></div>',
+    )
+    render(
+      <LocaleProvider locale="en">
+        <Passage
+          blocks={blocks}
+          look={LOOK}
+          selected={new Set()}
+          paint={new Map()}
+          focus={null}
+          onVersePress={() => undefined}
+          onNotePress={() => undefined}
+          onBlockLayout={() => undefined}
+          onBlockRef={() => undefined}
+        />
+      </LocaleProvider>,
+    )
+    const drawn = screen.root
+      .findAll((node) => node.type === Text)
+      .flatMap((node) =>
+        Children.toArray(node.props.children).flatMap((child) =>
+          isValidElement(child) || child === '\u2060' || child === '' ? [] : [child],
+        ),
+      )
+    expect(drawn).toEqual(['Author:', 'Moses wrote this.', 'Date:', 'Around 1400 BC.'])
+    expect(screen.queryByText('\u00a0')).toBeNull()
   })
 })
 

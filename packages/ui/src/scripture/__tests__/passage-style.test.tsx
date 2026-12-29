@@ -1,5 +1,6 @@
 import type { AuthContextValue, Highlight } from '@youversion/platform-react-native-expo-core'
 import { renderHook } from '@testing-library/react-native'
+import * as Font from 'expo-font'
 import type { ComponentType, ReactNode } from 'react'
 
 import { INTER_FONT, UNTITLED_SERIF_FONT } from '../../lib/reader-fonts'
@@ -179,6 +180,48 @@ describe('usePassageStyle host fontFamily', () => {
     )
 
     expect(result.current.look.face(400, false).fontFamily).toBe('Inter')
+  })
+
+  it('maps Inter italics to the registered italic faces', () => {
+    const { result } = renderHook(
+      () =>
+        usePassageStyle({
+          passage: null,
+          highlights: [],
+          fontSize: 16,
+          lineMultiple: 1.5,
+          fontFamily: INTER_FONT,
+        }),
+      { wrapper },
+    )
+
+    expect(result.current.look.face(400, true)).toEqual({ fontFamily: 'Inter_italic' })
+    expect(result.current.look.face(500, true)).toEqual({ fontFamily: 'Inter_medium_italic' })
+    expect(result.current.look.face(700, true)).toEqual({ fontFamily: 'Inter_bold_italic' })
+  })
+
+  it('keeps Inter italics upright until the italic faces are ready', () => {
+    jest.mocked(Font.isLoaded).mockImplementation((face: string) => !face.endsWith('_italic'))
+
+    try {
+      const { result } = renderHook(
+        () =>
+          usePassageStyle({
+            passage: null,
+            highlights: [],
+            fontSize: 16,
+            lineMultiple: 1.5,
+            fontFamily: INTER_FONT,
+          }),
+        { wrapper },
+      )
+
+      expect(result.current.look.face(400, true)).toEqual({ fontFamily: 'Inter' })
+      expect(result.current.look.face(500, true)).toEqual({ fontFamily: 'Inter_medium' })
+      expect(result.current.look.face(700, true)).toEqual({ fontFamily: 'Inter_bold' })
+    } finally {
+      jest.mocked(Font.isLoaded).mockReturnValue(true)
+    }
   })
 
   it('still maps the Untitled Serif token to Untitled Serif', () => {

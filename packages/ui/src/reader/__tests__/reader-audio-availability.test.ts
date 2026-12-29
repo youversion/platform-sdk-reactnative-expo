@@ -1,8 +1,4 @@
-import {
-  readerPlayCanPress,
-  readerPlayPresentation,
-  readerPlayShouldFadeOut,
-} from '../reader-audio-availability'
+import { readerPlayCanPress, readerPlayPresentation } from '../reader-audio-availability'
 
 describe('reader Play availability', () => {
   it('keeps Play hidden until the first lookup confirms audio', () => {
@@ -24,14 +20,6 @@ describe('reader Play availability', () => {
 
   it('hides Play when the lookup finds no audio', () => {
     expect(readerPlayPresentation({ confirmed: false, checking: false })).toBe('hidden')
-  })
-
-  it('fades a visible Play out only when the next state hides it', () => {
-    expect(readerPlayShouldFadeOut('enabled', 'hidden')).toBe(true)
-    expect(readerPlayShouldFadeOut('disabled', 'hidden')).toBe(true)
-    expect(readerPlayShouldFadeOut('hidden', 'hidden')).toBe(false)
-    expect(readerPlayShouldFadeOut('disabled', 'enabled')).toBe(false)
-    expect(readerPlayShouldFadeOut('enabled', 'disabled')).toBe(false)
   })
 
   it('lets only an enabled Play start or reopen playback', () => {

@@ -33,7 +33,9 @@ export function readerAudioDrawerDragShouldCapture(
 type ReaderAudioDrawerProps = {
   open: boolean
   title: string
+  titleLoading: boolean
   versionLabel: string
+  versionLoading: boolean
   blocks: readonly Block[] | null
   rtl: boolean
   book: string
@@ -54,7 +56,9 @@ type ReaderAudioDrawerProps = {
 export function ReaderAudioDrawer({
   open,
   title,
+  titleLoading,
   versionLabel,
+  versionLoading,
   blocks,
   rtl,
   book,
@@ -117,7 +121,9 @@ export function ReaderAudioDrawer({
       >
         <ReaderAudioDrawerPanel
           title={title}
+          titleLoading={titleLoading}
           versionLabel={versionLabel}
+          versionLoading={versionLoading}
           blocks={blocks}
           rtl={rtl}
           book={book}

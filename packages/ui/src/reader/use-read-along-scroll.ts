@@ -51,7 +51,7 @@ export function useReadAlongScroll({
   const versesKey = readAlong === null ? null : readAlong.verses.join(',')
   const seekCount = readAlong?.seekCount ?? 0
   const drawerOpen = readAlong?.drawerOpen ?? false
-  const coveredHeight = readAlong?.drawerCoveredHeight ?? 0
+  const coveredHeight = readAlong?.coveredHeight ?? 0
   const frameY = frame?.y ?? null
   const frameHeight = frame?.height ?? null
 
@@ -59,7 +59,7 @@ export function useReadAlongScroll({
     scrollY: scrollY.current,
     height: viewportHeight.current,
     topPadding,
-    coveredHeight: readAlongRef.current?.drawerCoveredHeight ?? 0,
+    coveredHeight: readAlongRef.current?.coveredHeight ?? 0,
   })
 
   const visibleNow = (): boolean => {
@@ -85,7 +85,7 @@ export function useReadAlongScroll({
     if (bar === null) {
       return
     }
-    const cue = `${current.verses.join(',')}|${current.drawerOpen ? '1' : '0'}|${current.drawerCoveredHeight}|${bar.y}|${bar.height}|${viewportHeightPx}`
+    const cue = `${current.verses.join(',')}|${current.drawerOpen ? '1' : '0'}|${current.coveredHeight}|${bar.y}|${bar.height}|${viewportHeightPx}`
     const cueChanged = cueRef.current !== cue
     cueRef.current = cue
     const target = readAlongScrollTarget(

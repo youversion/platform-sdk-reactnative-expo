@@ -5,6 +5,7 @@ import {
   readAlongActiveVerse,
   readAlongBarIsVisible,
   readAlongBarPlacement,
+  readAlongDrawerCoveredHeight,
   readAlongScrollTarget,
   readAlongScrollY,
   readAlongVerseFrame,
@@ -150,6 +151,14 @@ describe('readAlongScrollTarget', () => {
     )
   })
 
+  it('scrolls a verse out from under the tab bar when the drawer is collapsed', () => {
+    const viewport = { ...VIEWPORT, coveredHeight: 83 }
+    const bar = { y: viewport.scrollY + viewport.height - 60, height: 40 }
+    expect(readAlongScrollTarget(new ReadAlongFollow(), bar, viewport, true, 0)).toBe(
+      bar.y - viewport.topPadding,
+    )
+  })
+
   it('scrolls up after a backward skip when the earlier verse is off screen', () => {
     const follow = new ReadAlongFollow()
     const viewport = { ...VIEWPORT, scrollY: 400 }
@@ -226,6 +235,20 @@ describe('ReadAlongFollow', () => {
   })
 })
 
+describe('readAlongDrawerCoveredHeight', () => {
+  it('counts only the drawer that overlaps the chapter', () => {
+    expect(readAlongDrawerCoveredHeight(240, 140)).toBe(100)
+  })
+
+  it('covers nothing when the drawer sits entirely below the chapter', () => {
+    expect(readAlongDrawerCoveredHeight(120, 140)).toBe(0)
+  })
+
+  it('uses the full drawer height when nothing sits below the chapter', () => {
+    expect(readAlongDrawerCoveredHeight(240, 0)).toBe(240)
+  })
+})
+
 describe('readerReadAlongFrom', () => {
   it('stays off until drawer mode is active', () => {
     expect(readerReadAlongFrom(null, [1], 0)).toBeNull()
@@ -234,22 +257,22 @@ describe('readerReadAlongFrom', () => {
     ).toBeNull()
   })
 
-  it('uses the open drawer height only while the drawer is open', () => {
+  it('passes on the covered height with the drawer open or collapsed', () => {
     expect(
       readerReadAlongFrom({ active: true, open: true, coveredHeight: 240 }, [2], 3),
     ).toEqual({
       verses: [2],
       seekCount: 3,
       drawerOpen: true,
-      drawerCoveredHeight: 240,
+      coveredHeight: 240,
     })
     expect(
-      readerReadAlongFrom({ active: true, open: false, coveredHeight: 240 }, [2], 3),
+      readerReadAlongFrom({ active: true, open: false, coveredHeight: 83 }, [2], 3),
     ).toEqual({
       verses: [2],
       seekCount: 3,
       drawerOpen: false,
-      drawerCoveredHeight: 0,
+      coveredHeight: 83,
     })
   })
 })

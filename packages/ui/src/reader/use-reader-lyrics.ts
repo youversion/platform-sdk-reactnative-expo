@@ -39,6 +39,8 @@ type UseReaderLyricsOptions = {
   textFailed?: boolean
   selection?: AudioBibleSelection
   nextChapter: ReaderChapterStep | null
+  /** The book list is still loading, so a null `nextChapter` is not yet the end of the Bible. */
+  nextChapterPending?: boolean
   previousChapter: ReaderChapterStep | null
   onChapterChange: (next: { book: string; chapter: string }) => void
 }
@@ -98,6 +100,7 @@ export function useReaderLyrics({
   textFailed = false,
   selection,
   nextChapter,
+  nextChapterPending = false,
   previousChapter,
   onChapterChange,
 }: UseReaderLyricsOptions): ReaderLyricsApi {
@@ -111,6 +114,8 @@ export function useReaderLyrics({
   selectionRef.current = selection
   const nextRef = useRef(nextChapter)
   nextRef.current = nextChapter
+  const nextPendingRef = useRef(nextChapterPending)
+  nextPendingRef.current = nextChapterPending
   const changeRef = useRef(onChapterChange)
   changeRef.current = onChapterChange
   const chapterNumber = Number(chapter)
@@ -153,12 +158,31 @@ export function useReaderLyrics({
         if (clip !== undefined) {
           controller.noteIdle(clip.endSeconds)
         }
+        if (nextPendingRef.current) {
+          controller.deferAdvance(chapterKey(versionId, book, chapter))
+        }
         return
       }
       controller.prepareChapter(chapterKey(versionId, next.bookId, next.chapterId), true)
       changeRef.current({ book: next.bookId, chapter: next.chapterId })
     })
-  }, [book, controller, ownerId, versionId])
+  }, [book, chapter, controller, ownerId, versionId])
+
+  // The chapter finished while the book list was loading: advance now that the list has settled.
+  useEffect(() => {
+    if (
+      nextChapterPending ||
+      !controller.takeDeferredAdvance(chapterKey(versionId, book, chapter))
+    ) {
+      return
+    }
+    const next = nextRef.current
+    if (next === null) {
+      return
+    }
+    controller.prepareChapter(chapterKey(versionId, next.bookId, next.chapterId), true)
+    changeRef.current({ book: next.bookId, chapter: next.chapterId })
+  }, [book, chapter, controller, nextChapterPending, versionId])
 
   // Backgrounding stops playback, but a chapter still loading would start it again when it lands.
   useEffect(() => {
@@ -185,6 +209,15 @@ export function useReaderLyrics({
     sharedPlayback()?.stopOwner(ownerId)
   }, [book, chapter, controller, enabled, ownerId, versionId])
 
+  // Introductions and other non-numeric chapters never start an audio lookup.
+  useEffect(() => {
+    if (!enabled || chapterReady) {
+      return
+    }
+    controller.settleUnavailable()
+    sharedPlayback()?.stopOwner(ownerId)
+  }, [book, chapter, chapterReady, controller, enabled, ownerId, versionId])
+
   // Verses gone for the same chapter means the Reader withdrew its text; a chapter change already reset above.
   const textWithdrawn = verseNumbers === null
   useEffect(() => {
@@ -204,7 +237,7 @@ export function useReaderLyrics({
     if (!enabled || !textFailed) {
       return
     }
-    controller.dismiss()
+    controller.settleUnavailable()
     sharedPlayback()?.stopOwner(ownerId)
   }, [controller, enabled, ownerId, textFailed])
 
@@ -417,6 +450,7 @@ export function useReaderLyrics({
     if (recording === null || changingChapter || playback === null) {
       return
     }
+    controller.cancelDeferredAdvance()
     playRecording(playback, controller, ownerId, recording.clip, at)
   }
 

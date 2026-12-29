@@ -46,10 +46,11 @@ import { readerPlayCanPress, readerPlayPresentation } from './reader-audio-avail
 import { ReaderAudioDrawer } from './reader-audio-drawer'
 import { ReaderLyricsLiveView } from './lyrics/reader-lyrics-view'
 import { useReaderLyrics } from './use-reader-lyrics'
+import { readAlongDrawerCoveredHeight } from './read-along'
 import { useReaderReadAlong } from './use-reader-read-along'
 import { DEFAULT_BIBLE_VERSION_ID } from '../lib/constants'
 import {
-  computeReaderBottomScrollPadding,
+  readerChapterEndPadding,
   readerLyricsBottomChromeInset,
 } from '../lib/reader-bottom-scroll-padding'
 import {
@@ -529,12 +530,14 @@ export function BibleReader({
     chapterNotesState.error !== null &&
     chapterNotesErrorStatus !== 401 &&
     chapterNotesErrorStatus !== 403
+  // The audio drawer shows the book and version names, and needs the book list to reach the next chapter.
+  const [drawerNeedsLookups, setDrawerNeedsLookups] = useState(false)
   const {
     abbreviation: versionAbbreviation,
     languageId: versionLanguageId,
     isLoading: isVersionMetaLoading,
   } = useBibleVersionAbbreviation(resolvedVersionId, {
-    enabled: showNativeToolbar,
+    enabled: showNativeToolbar || drawerNeedsLookups,
   })
   const versionLabel = versionAbbreviation ?? ''
   const {
@@ -544,7 +547,7 @@ export function BibleReader({
     catalog: bookCatalog,
   } = useBibleBookTitle(resolvedVersionId, resolvedBook, {
     // Marker drafts and saved-note labels name the book even with the toolbar hidden.
-    enabled: showNativeToolbar || chapterNotes.length > 0,
+    enabled: showNativeToolbar || drawerNeedsLookups || chapterNotes.length > 0,
   })
   const bookLabel = bookTitle ?? ''
   const resolvedChapter = appliedChapter ?? DEFAULT_CHAPTER
@@ -575,6 +578,8 @@ export function BibleReader({
     null,
   )
   const [drawerCoveredHeight, setDrawerCoveredHeight] = useState(0)
+  const [bottomToolbarHostHeight, setBottomToolbarHostHeight] = useState(0)
+  const { bottom: bottomSafeArea } = useSafeAreaInsets()
   const onChapterVerses = useCallback((next: ChapterVerseText | ChapterTextFailure | null) => {
     setChapterVerses(next)
   }, [])
@@ -591,15 +596,25 @@ export function BibleReader({
     textFailed: chapterTextFailed,
     selection: audioBibleSelection,
     nextChapter,
+    nextChapterPending: isBookTitleLoading,
     previousChapter,
     onChapterChange: applyReaderLocation,
   })
+  // Under iOS NativeTabs the bottom inset already includes the tab bar, which floats over the chapter.
+  // The bottom toolbar sits below the chapter and pads that inset itself.
+  const bottomToolbarBelowChapter = showNativeToolbar && toolbarPlacement === 'bottom'
+  const reservedBelowChapter = bottomToolbarBelowChapter ? bottomToolbarHostHeight : 0
+  const collapsedCoveredHeight = bottomToolbarBelowChapter ? 0 : bottomSafeArea
+  const openCoveredHeight = readAlongDrawerCoveredHeight(
+    drawerCoveredHeight,
+    reservedBelowChapter,
+  )
   const readAlongChrome =
     audioMode === 'drawer' && lyrics.readerSession && !lyrics.showsLyrics
       ? {
           active: true,
           open: lyrics.showsDrawer,
-          coveredHeight: lyrics.showsDrawer ? drawerCoveredHeight : 0,
+          coveredHeight: lyrics.showsDrawer ? openCoveredHeight : collapsedCoveredHeight,
         }
       : null
   const readAlong = useReaderReadAlong(lyrics, readAlongChrome)
@@ -1253,13 +1268,23 @@ export function BibleReader({
     Platform.OS !== 'web' && showToolbar && !consumerOnVersionPickerPress
   const showSettingsSheet = Platform.OS !== 'web' && showToolbar
 
-  // Pad the chapter so the closing copyright clears the tab bar and home indicator.
-  // NativeTabs adjusts ScrollViews automatically, but the reader opts out. Clearance is owned here.
-  const { bottom: bottomSafeArea } = useSafeAreaInsets()
-  const bottomScrollPadding = computeReaderBottomScrollPadding(bottomSafeArea, Platform.OS)
   const lyricsBottomChromeInset = readerLyricsBottomChromeInset(bottomSafeArea, Platform.OS)
   const readerAudioDrawerOpen =
     audioMode === 'drawer' && lyrics.readerSession && lyrics.showsDrawer && !lyrics.showsLyrics
+  // Set during render so the lookups never miss a commit; `useReaderLyrics` needs their result first.
+  if (readerAudioDrawerOpen !== drawerNeedsLookups) {
+    setDrawerNeedsLookups(readerAudioDrawerOpen)
+  }
+  // With the drawer collapsed, the toolbar holds the only audio control. Stop rather than play on without one.
+  const audioLostControls =
+    !showNativeToolbar && lyrics.readerSession && !lyrics.showsLyrics && !readerAudioDrawerOpen
+  const dismissAudioRef = useRef(lyrics.dismiss)
+  dismissAudioRef.current = lyrics.dismiss
+  useEffect(() => {
+    if (audioLostControls) {
+      dismissAudioRef.current()
+    }
+  }, [audioLostControls])
   const readerAudioDrawerInset = readerAudioDrawerOpen ? drawerCoveredHeight : 0
   const playPresentation = readerPlayPresentation({
     confirmed: lyrics.audioConfirmed,
@@ -1269,6 +1294,10 @@ export function BibleReader({
   const onOpenAudio = playEnabled
     ? () => {
         if (audioMode === 'drawer') {
+          if (readerAudioDrawerOpen) {
+            lyrics.collapseReaderDrawer()
+            return
+          }
           lyrics.openReaderDrawer()
           return
         }
@@ -1279,7 +1308,14 @@ export function BibleReader({
     readerAudioDrawerInset,
     readerAudioDrawerOpen,
   }
-  const chapterScrollPadding = bottomScrollPadding + readerAudioDrawerInset
+  // Pad the chapter so the closing copyright clears whatever covers it.
+  // NativeTabs adjusts ScrollViews automatically, but the reader opts out. Clearance is owned here.
+  const chapterScrollPadding = readerChapterEndPadding({
+    bottomSafeArea,
+    platform: Platform.OS,
+    toolbarBelowChapter: bottomToolbarBelowChapter,
+    openDrawerOverlap: readerAudioDrawerOpen ? openCoveredHeight : null,
+  })
 
   const versionDirections = useVersionDirections(context.fetchBibleContent, appliedVersionId)
   // Same rule as the Reader's text, so tapping Play never flips the passage's direction.
@@ -1400,7 +1436,9 @@ export function BibleReader({
           {lyrics.showsLyrics && (
             <ReaderLyricsLiveView
               title={`${bookLabel} ${chapterLabel}`.trim()}
+              titleLoading={isBookTitleLoading}
               versionLabel={versionLabel}
+              versionLoading={isVersionMetaLoading}
               blocks={lyricsVerses?.blocks ?? null}
               rtl={lyricsRtl}
               book={appliedBook}
@@ -1437,7 +1475,9 @@ export function BibleReader({
             <ReaderAudioDrawer
               open={readerAudioDrawerOpen}
               title={`${bookLabel} ${chapterLabel}`.trim()}
+              titleLoading={isBookTitleLoading}
               versionLabel={versionLabel}
+              versionLoading={isVersionMetaLoading}
               blocks={lyricsVerses?.blocks ?? null}
               rtl={lyricsRtl}
               book={appliedBook}
@@ -1452,7 +1492,17 @@ export function BibleReader({
             />
           ) : null}
           {showNativeToolbar && !lyrics.showsLyrics && toolbarPlacement === 'bottom' ? (
-            <View style={{ paddingBottom: bottomSafeArea }}>
+            // The drawer is shorter than this bar's bottom edge. Stay mounted so the chapter keeps its height.
+            <View
+              testID="reader-toolbar-bottom-host"
+              style={{ paddingBottom: bottomSafeArea, opacity: readerAudioDrawerOpen ? 0 : 1 }}
+              pointerEvents={readerAudioDrawerOpen ? 'none' : 'auto'}
+              accessibilityElementsHidden={readerAudioDrawerOpen}
+              importantForAccessibility={readerAudioDrawerOpen ? 'no-hide-descendants' : 'auto'}
+              onLayout={(event) => {
+                setBottomToolbarHostHeight(event.nativeEvent.layout.height)
+              }}
+            >
               <BibleReaderToolbar {...toolbarProps} chrome="bottom" />
             </View>
           ) : null}

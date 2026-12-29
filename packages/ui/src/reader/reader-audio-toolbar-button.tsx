@@ -1,22 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import {
-  AccessibilityInfo,
-  Animated,
-  Easing,
-  Pressable,
-  StyleSheet,
-  View,
-  type ViewStyle,
-} from 'react-native'
+import { useEffect, useState, type ReactNode } from 'react'
+import { AccessibilityInfo, Pressable, StyleSheet, View, type ViewStyle } from 'react-native'
 import Svg, { Circle } from 'react-native-svg'
 
 import { useTokens } from '../hooks/use-tokens'
 import { useSdkTranslation } from '../i18n/use-sdk-translation'
-import {
-  readerPlayCanPress,
-  readerPlayShouldFadeOut,
-  type ReaderPlayPresentation,
-} from './reader-audio-availability'
+import { readerPlayCanPress, type ReaderPlayPresentation } from './reader-audio-availability'
 import { TransportNowPlayingIcon, TransportPlayIcon } from '../components/icons/transport-icons'
 import {
   useReaderLyricsLive,
@@ -25,7 +13,6 @@ import {
 
 const BUTTON = 44
 const RING = 2.5
-const FADE_MS = 180
 
 type ReaderAudioToolbarButtonProps = {
   presentation: ReaderPlayPresentation
@@ -37,7 +24,7 @@ type ReaderAudioToolbarButtonProps = {
 }
 
 /**
- * Toolbar Play for drawer mode. Keeps a progress ring in both drawer states.
+ * Toolbar Play for drawer mode. After the first Play it collapses or reopens the drawer. Keeps a progress ring in both drawer states.
  * During playback the Play icon becomes a looping three-bar glyph.
  */
 export function ReaderAudioToolbarButton({
@@ -52,63 +39,7 @@ export function ReaderAudioToolbarButton({
   const { t } = useSdkTranslation()
   const playback = useReaderLyricsLive(live)
   const reduceMotion = useReduceMotion()
-  const [shown, setShown] = useState(presentation !== 'hidden')
-  const [fading, setFading] = useState(false)
-  const previous = useRef(presentation)
-  const opacity = useRef(new Animated.Value(presentation === 'hidden' ? 0 : 1)).current
-  const width = useRef(new Animated.Value(presentation === 'hidden' ? 0 : BUTTON)).current
-
-  useEffect(() => {
-    const next = presentation
-    const prior = previous.current
-    previous.current = next
-    if (next !== 'hidden') {
-      setShown(true)
-      setFading(false)
-      opacity.setValue(1)
-      width.setValue(BUTTON)
-      return
-    }
-    if (!readerPlayShouldFadeOut(prior, next) || !shown) {
-      setShown(false)
-      setFading(false)
-      return
-    }
-    setFading(true)
-    if (reduceMotion) {
-      opacity.setValue(0)
-      width.setValue(0)
-      setShown(false)
-      setFading(false)
-      return
-    }
-    Animated.parallel([
-      Animated.timing(opacity, {
-        toValue: 0,
-        duration: FADE_MS,
-        easing: Easing.out(Easing.quad),
-        useNativeDriver: false,
-      }),
-      Animated.timing(width, {
-        toValue: 0,
-        duration: FADE_MS,
-        easing: Easing.out(Easing.quad),
-        useNativeDriver: false,
-      }),
-    ]).start(({ finished }) => {
-      if (!finished) {
-        return
-      }
-      setShown(false)
-      setFading(false)
-    })
-  }, [opacity, presentation, reduceMotion, shown, width])
-
-  if (!shown && !fading) {
-    return null
-  }
-
-  const enabled = readerPlayCanPress(presentation) && !fading
+  const enabled = readerPlayCanPress(presentation)
   const playing = playback.isPlaying
   const clip = live.controller.getSnapshot().recording?.clip
   let progress = 0
@@ -120,41 +51,39 @@ export function ReaderAudioToolbarButton({
   }
 
   let label = t('audio.play', { defaultValue: 'Play' })
-  if (sessionOpen && !drawerOpen) {
-    label = t('audio.expandControls')
+  if (sessionOpen) {
+    label = drawerOpen ? t('audio.collapseControls') : t('audio.expandControls')
   }
 
   return (
-    <Animated.View style={{ width, opacity, overflow: 'hidden' }}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        accessibilityState={{ disabled: !enabled }}
-        disabled={!enabled}
-        testID="readerAudioOpenLyrics"
-        onPress={() => {
-          if (!enabled) {
-            return
-          }
-          onPress()
-        }}
-        style={({ pressed }) => [
-          styles.audio,
-          capsule,
-          pressed && enabled && styles.pressed,
-          !enabled && styles.disabled,
-        ]}
-      >
-        <ProgressRing progress={progress} color={tokens.foreground} track={tokens.border} />
-        {playing ? (
-          <View testID="readerAudioNowPlaying">
-            <TransportNowPlayingIcon color={tokens.foreground} animated={!reduceMotion} />
-          </View>
-        ) : (
-          <TransportPlayIcon color={tokens.foreground} size={16} />
-        )}
-      </Pressable>
-    </Animated.View>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !enabled }}
+      disabled={!enabled}
+      testID="readerAudioOpenLyrics"
+      onPress={() => {
+        if (!enabled) {
+          return
+        }
+        onPress()
+      }}
+      style={({ pressed }) => [
+        styles.audio,
+        capsule,
+        pressed && enabled && styles.pressed,
+        !enabled && styles.disabled,
+      ]}
+    >
+      <ProgressRing progress={progress} color={tokens.foreground} track={tokens.border} />
+      {playing ? (
+        <View testID="readerAudioNowPlaying">
+          <TransportNowPlayingIcon color={tokens.foreground} animated={!reduceMotion} />
+        </View>
+      ) : (
+        <TransportPlayIcon color={tokens.foreground} size={16} />
+      )}
+    </Pressable>
   )
 }
 

@@ -28,14 +28,6 @@ export function readerPlayPresentation(lookup: ReaderPlayLookup): ReaderPlayPres
   return 'hidden'
 }
 
-/** A visible Play should fade out when the new lookup finds no audio. */
-export function readerPlayShouldFadeOut(
-  previous: ReaderPlayPresentation,
-  next: ReaderPlayPresentation,
-): boolean {
-  return previous !== 'hidden' && next === 'hidden'
-}
-
 /** Disabled and hidden Play cannot start or reopen playback. */
 export function readerPlayCanPress(presentation: ReaderPlayPresentation): boolean {
   return presentation === 'enabled'

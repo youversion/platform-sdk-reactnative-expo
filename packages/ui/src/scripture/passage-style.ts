@@ -15,7 +15,7 @@ import {
   type FontFamily,
 } from '../lib/reader-fonts'
 import { hostFace, sansFace } from '../theme/fonts'
-import { useSerifFace } from '../theme/use-fonts'
+import { useSansItalicReady, useSerifFace } from '../theme/use-fonts'
 import { highlightPaint, type HighlightPaint } from './highlight-colors'
 import type { PassageLook } from './passage'
 import type { LoadedPassage } from './use-passage'
@@ -135,6 +135,7 @@ export function usePassageStyle({
   const theme = useTheme()
   const tokens = useTokens()
   const serifFaceFor = useSerifFace()
+  const sansItalicReady = useSansItalicReady()
   const ink = inkOverride ?? tokens.foreground
   const label = labelOverride ?? tokens.mutedForeground
   const background = backgroundOverride ?? tokens.background
@@ -154,10 +155,10 @@ export function usePassageStyle({
       fontSize,
       lineMultiple,
       rtl,
-      // Inter ships no italic here, so sans keeps the upright face.
       face: (weight, italic) => {
         if (isSans) {
-          return sansFace(tokens.fontFamily.sans, weight)
+          const style = italic && sansItalicReady ? 'italic' : 'normal'
+          return sansFace(tokens.fontFamily.sans, weight, style)
         }
         if (hostFamily !== null) {
           return hostFace(hostFamily, weight, italic)
@@ -171,7 +172,19 @@ export function usePassageStyle({
       underline: tokens.border,
       background,
     }),
-    [fontSize, lineMultiple, rtl, isSans, hostFamily, tokens, serifFaceFor, ink, label, background],
+    [
+      fontSize,
+      lineMultiple,
+      rtl,
+      isSans,
+      hostFamily,
+      tokens,
+      serifFaceFor,
+      sansItalicReady,
+      ink,
+      label,
+      background,
+    ],
   )
 
   const authKey = authIdentityKey(useYVAuthOptional())
