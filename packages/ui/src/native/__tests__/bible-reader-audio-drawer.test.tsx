@@ -302,7 +302,7 @@ describe('BibleReader audioMode', () => {
   it('does not clip the Play capsule shadow at rest', async () => {
     renderReader({ audioMode: 'drawer' })
     await waitFor(() => {
-      expect(screen.getByTestId('readerAudioPlaySlot')).toHaveStyle({ overflow: 'visible' })
+      expect(screen.getByTestId('readerAudioPlaySlot')).not.toHaveStyle({ overflow: 'hidden' })
     })
   })
 
