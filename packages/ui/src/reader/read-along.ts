@@ -84,14 +84,6 @@ export function readerReadAlongFrom(
   }
 }
 
-/** Leading-edge offset. Indent does not move the bar. */
-export function readAlongBarPlacement(rtl: boolean): { left: number } | { right: number } {
-  if (rtl) {
-    return { right: -READ_ALONG_BAR_INSET }
-  }
-  return { left: -READ_ALONG_BAR_INSET }
-}
-
 export function readAlongVerseFrame(
   active: readonly number[],
   blocks: readonly ReadAlongBlockMeasure[],
@@ -138,8 +130,10 @@ export function readAlongVerseFrame(
 export type ReadAlongVisibleSpan = { top: number; bottom: number }
 
 export function readAlongVisibleSpan(viewport: ReadAlongViewport): ReadAlongVisibleSpan {
+  // Top padding scrolls with the content, so the visible top is the scroll offset.
+  // topPadding still aligns the verse when auto-scroll pins it.
   return {
-    top: viewport.scrollY + viewport.topPadding,
+    top: viewport.scrollY,
     bottom: viewport.scrollY + viewport.height - viewport.coveredHeight,
   }
 }
@@ -157,9 +151,12 @@ export function readAlongBarIsVisible(bar: ReadAlongBox, viewport: ReadAlongView
   return bar.y >= top - VISIBLE_SLOP && bar.y + bar.height <= bottom + VISIBLE_SLOP
 }
 
-/** Pin the verse to the top of the visible Reader area. */
-export function readAlongScrollY(bar: ReadAlongBox, topPadding: number): number {
-  return Math.max(0, bar.y - topPadding)
+/** Pin the verse to the top. The gap shrinks so a verse that barely fits stays above the drawer. */
+export function readAlongScrollY(bar: ReadAlongBox, viewport: ReadAlongViewport): number {
+  const { top, bottom } = readAlongVisibleSpan(viewport)
+  const spare = bottom - top - bar.height
+  const gap = spare >= 0 ? Math.min(viewport.topPadding, spare) : viewport.topPadding
+  return Math.max(0, bar.y - gap)
 }
 
 export function probeVersesForReadAlong(
@@ -200,10 +197,20 @@ export class ReadAlongFollow {
     this.scrolling = true
   }
 
-  /** Drag completion can precede the last scroll offset updates. */
-  endDrag(now: number): void {
+  /**
+   * Drag completion can precede the last scroll offset updates. A slow release may never fling, so
+   * no momentum end follows; stop here if the verse is already off screen.
+   */
+  endDrag(now: number, visible: boolean): void {
     this.scrolling = false
-    this.lastMovement = this.previousSeek === null ? null : now
+    if (this.previousSeek === null) {
+      this.lastMovement = null
+      return
+    }
+    this.lastMovement = now
+    if (!visible) {
+      this.suspended = true
+    }
   }
 
   trackDeceleration(now: number): void {
@@ -255,5 +262,5 @@ export function readAlongScrollTarget(
   if (!follow.shouldReveal(visible, cueChanged, seekCount, now)) {
     return null
   }
-  return readAlongScrollY(bar, viewport.topPadding)
+  return readAlongScrollY(bar, viewport)
 }

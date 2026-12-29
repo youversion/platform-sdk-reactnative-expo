@@ -610,7 +610,10 @@ export function BibleReader({
     reservedBelowChapter,
   )
   const readAlongChrome =
-    audioMode === 'drawer' && lyrics.readerSession && !lyrics.showsLyrics
+    audioMode === 'drawer' &&
+    lyrics.readerSession &&
+    !lyrics.showsLyrics &&
+    !lyrics.changingChapter
       ? {
           active: true,
           open: lyrics.showsDrawer,

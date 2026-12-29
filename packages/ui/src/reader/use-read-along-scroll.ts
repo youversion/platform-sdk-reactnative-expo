@@ -14,6 +14,8 @@ type UseReadAlongScrollOptions = {
   readAlong: ReaderReadAlong | null
   /** Verse box in scroll-content coordinates. */
   frame: ReadAlongBox | null
+  /** True while a multi-verse paragraph still has no line measurement. */
+  linesPending: boolean
   scrollRef: RefObject<ScrollView | null>
   scrollY: RefObject<number>
   viewportHeight: RefObject<number>
@@ -28,12 +30,14 @@ export type ReadAlongScrollHandlers = {
   onScrollEndDrag: (velocityY: number) => void
   onMomentumScrollBegin: () => void
   onMomentumScrollEnd: () => void
+  onScrollToTop: () => void
 }
 
 /** Auto-scrolls the narrated verse when it would sit under the drawer or off screen. */
 export function useReadAlongScroll({
   readAlong,
   frame,
+  linesPending,
   scrollRef,
   scrollY,
   viewportHeight,
@@ -82,7 +86,9 @@ export function useReadAlongScroll({
     if (cueRef.current === null) {
       follow.reset()
     }
-    if (bar === null) {
+    // Before the Reader is measured every verse looks off screen.
+    // A multi-verse paragraph also looks hidden until its lines are measured.
+    if (bar === null || viewportHeight.current <= 0 || linesPending) {
       return
     }
     const cue = `${current.verses.join(',')}|${current.drawerOpen ? '1' : '0'}|${current.coveredHeight}|${bar.y}|${bar.height}|${viewportHeightPx}`
@@ -107,6 +113,7 @@ export function useReadAlongScroll({
     follow,
     frameHeight,
     frameY,
+    linesPending,
     reduceMotion,
     scrollRef,
     scrollY,
@@ -133,7 +140,7 @@ export function useReadAlongScroll({
       if (readAlongRef.current === null) {
         return
       }
-      follow.endDrag(Date.now())
+      follow.endDrag(Date.now(), visibleNow())
       if (Math.abs(velocityY) < 0.05) {
         follow.settled(visibleNow())
       }
@@ -144,6 +151,13 @@ export function useReadAlongScroll({
       }
     },
     onMomentumScrollEnd: () => {
+      if (readAlongRef.current !== null) {
+        follow.settled(visibleNow())
+      }
+    },
+    // An iOS status bar tap scrolls without a drag or momentum event.
+    onScrollToTop: () => {
+      scrollY.current = 0
       if (readAlongRef.current !== null) {
         follow.settled(visibleNow())
       }

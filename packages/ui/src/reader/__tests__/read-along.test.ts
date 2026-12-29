@@ -4,7 +4,6 @@ import {
   probeVersesForReadAlong,
   readAlongActiveVerse,
   readAlongBarIsVisible,
-  readAlongBarPlacement,
   readAlongDrawerCoveredHeight,
   readAlongScrollTarget,
   readAlongScrollY,
@@ -77,18 +76,6 @@ describe('readAlongActiveVerse', () => {
   })
 })
 
-describe('readAlongBarPlacement', () => {
-  it('sits on the left in LTR and the right in RTL', () => {
-    expect(readAlongBarPlacement(false)).toEqual({ left: -13 })
-    expect(readAlongBarPlacement(true)).toEqual({ right: -13 })
-  })
-
-  it('keeps the same leading edge for indented and flush verses', () => {
-    expect(readAlongBarPlacement(false)).toEqual(readAlongBarPlacement(false))
-    expect(readAlongBarPlacement(true)).toEqual({ right: -13 })
-  })
-})
-
 describe('readAlongVerseFrame', () => {
   const blocks = [
     { index: 0, verses: [1, 2], y: 40, height: 80 },
@@ -123,6 +110,11 @@ describe('readAlongBarIsVisible', () => {
     expect(readAlongBarIsVisible({ y: 40, height: 32 }, VIEWPORT)).toBe(true)
   })
 
+  it('treats a bar in the top padding as visible', () => {
+    // Padding scrolls with the content, so 8 points below the viewport top is on screen.
+    expect(readAlongBarIsVisible({ y: 8, height: 32 }, VIEWPORT)).toBe(true)
+  })
+
   it('treats a bar covered by the open drawer as hidden', () => {
     expect(
       readAlongBarIsVisible({ y: 340, height: 40 }, { ...VIEWPORT, coveredHeight: 120 }),
@@ -147,8 +139,21 @@ describe('readAlongScrollTarget', () => {
     const follow = new ReadAlongFollow()
     const viewport = { ...VIEWPORT, coveredHeight: 160 }
     expect(readAlongScrollTarget(follow, { y: 300, height: 40 }, viewport, true, 0)).toBe(
-      readAlongScrollY({ y: 300, height: 40 }, 16),
+      readAlongScrollY({ y: 300, height: 40 }, viewport),
     )
+  })
+
+  it('shrinks the top gap so a verse that barely fits stays above the drawer', () => {
+    const viewport = { scrollY: 0, height: 400, topPadding: 16, coveredHeight: 160 }
+    const bar = { y: 316, height: 232 }
+    const scrollY = readAlongScrollTarget(new ReadAlongFollow(), bar, viewport, true, 0)
+    expect(scrollY).toBe(308)
+    expect(readAlongBarIsVisible(bar, { ...viewport, scrollY: 308 })).toBe(true)
+  })
+
+  it('keeps the top gap for a verse taller than the visible area', () => {
+    const viewport = { scrollY: 0, height: 400, topPadding: 16, coveredHeight: 160 }
+    expect(readAlongScrollY({ y: 316, height: 300 }, viewport)).toBe(300)
   })
 
   it('scrolls a verse out from under the tab bar when the drawer is collapsed', () => {
@@ -172,7 +177,7 @@ describe('readAlongScrollTarget', () => {
     follow.shouldReveal(true, true, 0)
     follow.beginDrag()
     expect(readAlongScrollTarget(follow, { y: 40, height: 32 }, viewport, true, 0)).toBeNull()
-    follow.endDrag(0)
+    follow.endDrag(0, false)
     follow.settled(false)
     expect(readAlongScrollTarget(follow, { y: 40, height: 32 }, viewport, true, 0, 1000)).toBeNull()
     expect(readAlongScrollTarget(follow, { y: 40, height: 32 }, viewport, false, 1, 1000)).toBe(24)
@@ -201,7 +206,7 @@ describe('ReadAlongFollow', () => {
     const follow = new ReadAlongFollow()
     expect(follow.shouldReveal(true, true, 0)).toBe(false)
     follow.beginDrag()
-    follow.endDrag(0)
+    follow.endDrag(0, false)
     follow.settled(false)
     expect(follow.shouldReveal(false, true, 0, 1000)).toBe(false)
     expect(follow.shouldReveal(false, false, 1, 1000)).toBe(true)
@@ -210,7 +215,7 @@ describe('ReadAlongFollow', () => {
   it('still reveals the first cue after a drag that finished before playback', () => {
     const follow = new ReadAlongFollow()
     follow.beginDrag()
-    follow.endDrag(0)
+    follow.endDrag(0, false)
     expect(follow.shouldReveal(false, true, 0, 0)).toBe(true)
   })
 
@@ -218,16 +223,34 @@ describe('ReadAlongFollow', () => {
     const follow = new ReadAlongFollow()
     follow.beginDrag()
     expect(follow.shouldReveal(false, true, 3)).toBe(false)
-    follow.endDrag(0)
+    follow.endDrag(0, false)
     expect(follow.shouldReveal(false, true, 3)).toBe(false)
     expect(follow.shouldReveal(false, false, 4)).toBe(true)
+  })
+
+  it('stops following after a drag off the verse that never flings', () => {
+    const follow = new ReadAlongFollow()
+    expect(follow.shouldReveal(true, true, 0)).toBe(false)
+    follow.beginDrag()
+    follow.endDrag(0, false)
+    expect(follow.shouldReveal(false, true, 0, 1000)).toBe(false)
+  })
+
+  it('keeps following when a fling lands back on the verse', () => {
+    const follow = new ReadAlongFollow()
+    expect(follow.shouldReveal(true, true, 0)).toBe(false)
+    follow.beginDrag()
+    follow.endDrag(0, false)
+    follow.beginDrag()
+    follow.settled(true)
+    expect(follow.shouldReveal(false, true, 0, 1000)).toBe(true)
   })
 
   it('suspends following while a swipe is still coasting', () => {
     const follow = new ReadAlongFollow()
     expect(follow.shouldReveal(true, true, 0)).toBe(false)
     follow.beginDrag()
-    follow.endDrag(0)
+    follow.endDrag(0, true)
     follow.trackDeceleration(90)
     expect(follow.shouldReveal(false, false, 0, 180)).toBe(false)
     expect(follow.shouldReveal(false, true, 0, 1000)).toBe(false)

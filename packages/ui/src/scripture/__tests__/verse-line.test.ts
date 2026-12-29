@@ -50,6 +50,20 @@ describe('verseLineBoxes', () => {
     expect(boxes?.get(1)).toEqual({ y: 10, height: 40 })
   })
 
+  it('leaves the next verse label out when that verse starts a line', () => {
+    const boxes = verseLineBoxes(
+      [
+        { text: '\uFFFC\u2060In the beginning ', y: 0, height: 32 },
+        { text: '\uFFFC\u2060He was with God', y: 32, height: 32 },
+      ],
+      blockOf(TWO_VERSES),
+      false,
+    )
+
+    expect(boxes?.get(1)).toEqual({ y: 0, height: 32 })
+    expect(boxes?.get(2)).toEqual({ y: 32, height: 32 })
+  })
+
   it('finds a small-caps verse by the capitals on the line', () => {
     const block = blockOf(
       '<div><div class="pc"><span class="yv-v" v="1"></span><span class="yv-vlbl">1</span>Lord</div></div>',
