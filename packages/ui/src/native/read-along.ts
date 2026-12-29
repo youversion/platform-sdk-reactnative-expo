@@ -151,9 +151,12 @@ export function readAlongBarIsVisible(bar: ReadAlongBox, viewport: ReadAlongView
   return bar.y >= top - VISIBLE_SLOP && bar.y + bar.height <= bottom + VISIBLE_SLOP
 }
 
-/** Pin the verse to the top of the visible Reader area. */
-export function readAlongScrollY(bar: ReadAlongBox, topPadding: number): number {
-  return Math.max(0, bar.y - topPadding)
+/** Pin the verse to the top. The gap shrinks so a verse that barely fits stays above the drawer. */
+export function readAlongScrollY(bar: ReadAlongBox, viewport: ReadAlongViewport): number {
+  const { top, bottom } = readAlongVisibleSpan(viewport)
+  const spare = bottom - top - bar.height
+  const gap = spare >= 0 ? Math.min(viewport.topPadding, spare) : viewport.topPadding
+  return Math.max(0, bar.y - gap)
 }
 
 export function probeVersesForReadAlong(
@@ -259,5 +262,5 @@ export function readAlongScrollTarget(
   if (!follow.shouldReveal(visible, cueChanged, seekCount, now)) {
     return null
   }
-  return readAlongScrollY(bar, viewport.topPadding)
+  return readAlongScrollY(bar, viewport)
 }

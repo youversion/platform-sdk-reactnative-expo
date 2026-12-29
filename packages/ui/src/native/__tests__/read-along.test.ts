@@ -139,8 +139,21 @@ describe('readAlongScrollTarget', () => {
     const follow = new ReadAlongFollow()
     const viewport = { ...VIEWPORT, coveredHeight: 160 }
     expect(readAlongScrollTarget(follow, { y: 300, height: 40 }, viewport, true, 0)).toBe(
-      readAlongScrollY({ y: 300, height: 40 }, 16),
+      readAlongScrollY({ y: 300, height: 40 }, viewport),
     )
+  })
+
+  it('shrinks the top gap so a verse that barely fits stays above the drawer', () => {
+    const viewport = { scrollY: 0, height: 400, topPadding: 16, coveredHeight: 160 }
+    const bar = { y: 316, height: 232 }
+    const scrollY = readAlongScrollTarget(new ReadAlongFollow(), bar, viewport, true, 0)
+    expect(scrollY).toBe(308)
+    expect(readAlongBarIsVisible(bar, { ...viewport, scrollY: 308 })).toBe(true)
+  })
+
+  it('keeps the top gap for a verse taller than the visible area', () => {
+    const viewport = { scrollY: 0, height: 400, topPadding: 16, coveredHeight: 160 }
+    expect(readAlongScrollY({ y: 316, height: 300 }, viewport)).toBe(300)
   })
 
   it('scrolls a verse out from under the tab bar when the drawer is collapsed', () => {

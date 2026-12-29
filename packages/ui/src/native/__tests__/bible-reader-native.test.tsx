@@ -1117,7 +1117,11 @@ describe('BibleReaderNative', () => {
 
     function layoutReadAlong(
       html: string,
-      options: { lineY?: number; viewport?: number } = {},
+      options: {
+        opening?: { y: number; height: number }
+        lineY?: number
+        viewport?: number
+      } = {},
     ): void {
       const paragraph = screen.UNSAFE_getAllByType(Text).find((node) => node.props.onTextLayout)
       if (paragraph === undefined) {
@@ -1143,7 +1147,7 @@ describe('BibleReaderNative', () => {
       fireEvent(paragraph, 'textLayout', {
         nativeEvent: {
           lines: [
-            { text: verseText(html, 1), y: 0, height: lineHeight },
+            { text: verseText(html, 1), ...(options.opening ?? { y: 0, height: lineHeight }) },
             { text: verseText(html, 2), y: lineY, height: lineHeight },
           ],
         },
@@ -1261,6 +1265,37 @@ describe('BibleReaderNative', () => {
       }
     })
 
+    it('follows the next verse after auto-scrolling one that barely fits', async () => {
+      const scrollTo = jest.fn()
+      const scrollSpy = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(scrollTo)
+      try {
+        const view = mount({
+          fetchBibleContent: fetchHtml(TWO_VERSES),
+          readAlong: { verses: [1], seekCount: 0, drawerOpen: true, coveredHeight: 160 },
+        })
+        await screen.findByText('He was with God')
+        // 240 points show above the drawer. Verse 1 leaves 8 to spare.
+        layoutReadAlong(TWO_VERSES, {
+          opening: { y: 300, height: 232 },
+          lineY: 532,
+          viewport: 400,
+        })
+        await waitFor(() => expect(scrollTo).toHaveBeenCalledTimes(1))
+        const [{ y }] = scrollTo.mock.calls[0]
+        const scroll = screen.UNSAFE_getByType(ScrollView)
+        fireEvent.scroll(scroll, { nativeEvent: { contentOffset: { x: 0, y } } })
+        fireEvent(scroll, 'momentumScrollEnd')
+        scrollTo.mockClear()
+
+        view.update({
+          readAlong: { verses: [2], seekCount: 0, drawerOpen: true, coveredHeight: 160 },
+        })
+        await waitFor(() => expect(scrollTo).toHaveBeenCalledWith({ y: 532, animated: true }))
+      } finally {
+        scrollSpy.mockRestore()
+      }
+    })
+
     describe('when Play starts after the paragraph is laid out', () => {
       // The paragraph fits the 260-point viewport but runs past its bottom. Verse 1 is visible.
       // A paragraph taller than the viewport would count as visible and never scroll.
@@ -1328,7 +1363,8 @@ describe('BibleReaderNative', () => {
           expect(scrollTo).not.toHaveBeenCalled()
 
           reportLines([{ text: 'zzz', y: 0, height: 32 }])
-          expect(scrollTo).toHaveBeenCalledWith({ y: 100, animated: true })
+          // The paragraph leaves 10 points to spare, so the top gap is 10.
+          expect(scrollTo).toHaveBeenCalledWith({ y: 106, animated: true })
         } finally {
           scrollSpy.mockRestore()
         }
