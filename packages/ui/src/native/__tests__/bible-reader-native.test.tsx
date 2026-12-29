@@ -2,7 +2,14 @@ import type { FetchBibleContent } from '@youversion/platform-react-native-expo-c
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native'
 import type { BibleReaderVerseSelection } from '../../types/bible-ui-types'
 import type { ComponentProps } from 'react'
-import { ScrollView, StyleSheet, Text, type ColorValue, type TextStyle, type ViewStyle } from 'react-native'
+import {
+  ScrollView,
+  StyleSheet,
+  Text,
+  type ColorValue,
+  type TextStyle,
+  type ViewStyle,
+} from 'react-native'
 import { Path } from 'react-native-svg'
 import type { ReactTestInstance } from 'react-test-renderer'
 import { nearestStyle } from '../../test-utils/nearest-style'
@@ -1108,7 +1115,10 @@ describe('BibleReaderNative', () => {
       return inline.text
     }
 
-    function layoutReadAlong(html: string, options: { lineY?: number; viewport?: number } = {}): void {
+    function layoutReadAlong(
+      html: string,
+      options: { lineY?: number; viewport?: number } = {},
+    ): void {
       const paragraph = screen.UNSAFE_getAllByType(Text).find((node) => node.props.onTextLayout)
       if (paragraph === undefined) {
         throw new Error('missing paragraph layout')
@@ -1145,7 +1155,9 @@ describe('BibleReaderNative', () => {
         nativeEvent: { layout: { x: 0, y: 0, width: 300, height: options.viewport ?? 400 } },
       })
       fireEvent(blockView, 'layout', {
-        nativeEvent: { layout: { x: 0, y: 0, width: 300, height: Math.max(80, lineY + lineHeight) } },
+        nativeEvent: {
+          layout: { x: 0, y: 0, width: 300, height: Math.max(80, lineY + lineHeight) },
+        },
       })
     }
 
@@ -1249,59 +1261,78 @@ describe('BibleReaderNative', () => {
       }
     })
 
-    it('does not scroll a visible verse before its lines are measured', async () => {
-      const scrollTo = jest.fn()
-      const scrollSpy = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(scrollTo)
-      mount({
-        fetchBibleContent: fetchHtml(TWO_VERSES),
-        readAlong: { verses: [1], seekCount: 0, drawerOpen: false, coveredHeight: 0 },
-      })
-      await screen.findByText('He was with God')
-      const paragraph = screen.UNSAFE_getAllByType(Text).find((node) => node.props.onTextLayout)
-      if (paragraph === undefined) {
-        throw new Error('missing paragraph layout')
-      }
-      const ancestors: ReactTestInstance[] = []
-      let parent = paragraph.parent
-      while (parent !== null && ancestors.length < 2) {
-        const { onLayout } = parent.props
-        if (onLayout !== undefined && ancestors.at(-1)?.props.onLayout !== onLayout) {
-          ancestors.push(parent)
+    describe('when Play starts after the paragraph is laid out', () => {
+      // The paragraph fits the 260-point viewport but runs past its bottom. Verse 1 is visible.
+      // A paragraph taller than the viewport would count as visible and never scroll.
+      async function playAfterLayout(): Promise<void> {
+        const view = mount({ fetchBibleContent: fetchHtml(TWO_VERSES) })
+        await screen.findByText('He was with God')
+        const measured: ReactTestInstance[] = []
+        let parent = screen.getByText('He was with God').parent
+        while (parent !== null && measured.length < 2) {
+          const { onLayout } = parent.props
+          if (onLayout !== undefined && measured.at(-1)?.props.onLayout !== onLayout) {
+            measured.push(parent)
+          }
+          parent = parent.parent
         }
-        parent = parent.parent
-      }
-      const blockView = ancestors[0]
-      const passage = ancestors[1]
-      if (blockView === undefined || passage === undefined) {
-        throw new Error('missing block layout')
-      }
-      // Paragraph ends below the 260-point viewport. Verse 1 itself is fully visible.
-      fireEvent(passage, 'layout', {
-        nativeEvent: { layout: { x: 0, y: 16, width: 300, height: 800 } },
-      })
-      fireEvent(screen.UNSAFE_getByType(ScrollView), 'layout', {
-        nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 260 } },
-      })
-      fireEvent(blockView, 'layout', {
-        nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 286 } },
-      })
-      expect(scrollTo).not.toHaveBeenCalled()
-
-      fireEvent(paragraph, 'textLayout', {
-        nativeEvent: {
-          lines: [
-            { text: verseText(TWO_VERSES, 1), y: 80, height: 48 },
-            { text: verseText(TWO_VERSES, 2), y: 200, height: 48 },
-          ],
-        },
-      })
-
-      try {
+        const [blockView, passage] = measured
+        if (blockView === undefined || passage === undefined) {
+          throw new Error('missing block layout')
+        }
+        fireEvent(passage, 'layout', {
+          nativeEvent: { layout: { x: 0, y: 16, width: 300, height: 800 } },
+        })
+        fireEvent(screen.UNSAFE_getByType(ScrollView), 'layout', {
+          nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 260 } },
+        })
+        fireEvent(blockView, 'layout', {
+          nativeEvent: { layout: { x: 0, y: 100, width: 300, height: 250 } },
+        })
+        view.update({
+          readAlong: { verses: [1], seekCount: 0, drawerOpen: false, coveredHeight: 0 },
+        })
         await waitFor(() => expect(readAlongBar()).toBeTruthy())
-        expect(scrollTo).not.toHaveBeenCalled()
-      } finally {
-        scrollSpy.mockRestore()
       }
+
+      function reportLines(lines: { text: string; y: number; height: number }[]): void {
+        const paragraph = screen.UNSAFE_getAllByType(Text).find((node) => node.props.onTextLayout)
+        if (paragraph === undefined) {
+          throw new Error('missing paragraph layout')
+        }
+        fireEvent(paragraph, 'textLayout', { nativeEvent: { lines } })
+      }
+
+      it('does not scroll a visible verse before or after its lines are measured', async () => {
+        const scrollTo = jest.fn()
+        const scrollSpy = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(scrollTo)
+        try {
+          await playAfterLayout()
+          expect(scrollTo).not.toHaveBeenCalled()
+
+          reportLines([
+            { text: verseText(TWO_VERSES, 1), y: 0, height: 48 },
+            { text: verseText(TWO_VERSES, 2), y: 200, height: 48 },
+          ])
+          expect(scrollTo).not.toHaveBeenCalled()
+        } finally {
+          scrollSpy.mockRestore()
+        }
+      })
+
+      it('scrolls to the paragraph when its lines cannot be matched', async () => {
+        const scrollTo = jest.fn()
+        const scrollSpy = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(scrollTo)
+        try {
+          await playAfterLayout()
+          expect(scrollTo).not.toHaveBeenCalled()
+
+          reportLines([{ text: 'zzz', y: 0, height: 32 }])
+          expect(scrollTo).toHaveBeenCalledWith({ y: 100, animated: true })
+        } finally {
+          scrollSpy.mockRestore()
+        }
+      })
     })
 
     it('scrolls a drawer-covered verse to the top of the Reader', async () => {
