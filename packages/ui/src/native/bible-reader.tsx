@@ -529,12 +529,14 @@ export function BibleReader({
     chapterNotesState.error !== null &&
     chapterNotesErrorStatus !== 401 &&
     chapterNotesErrorStatus !== 403
+  // The audio drawer shows the book and version names, and needs the book list to reach the next chapter.
+  const [drawerNeedsLookups, setDrawerNeedsLookups] = useState(false)
   const {
     abbreviation: versionAbbreviation,
     languageId: versionLanguageId,
     isLoading: isVersionMetaLoading,
   } = useBibleVersionAbbreviation(resolvedVersionId, {
-    enabled: showNativeToolbar,
+    enabled: showNativeToolbar || drawerNeedsLookups,
   })
   const versionLabel = versionAbbreviation ?? ''
   const {
@@ -544,7 +546,7 @@ export function BibleReader({
     catalog: bookCatalog,
   } = useBibleBookTitle(resolvedVersionId, resolvedBook, {
     // Marker drafts and saved-note labels name the book even with the toolbar hidden.
-    enabled: showNativeToolbar || chapterNotes.length > 0,
+    enabled: showNativeToolbar || drawerNeedsLookups || chapterNotes.length > 0,
   })
   const bookLabel = bookTitle ?? ''
   const resolvedChapter = appliedChapter ?? DEFAULT_CHAPTER
@@ -1265,6 +1267,10 @@ export function BibleReader({
   const lyricsBottomChromeInset = readerLyricsBottomChromeInset(bottomSafeArea, Platform.OS)
   const readerAudioDrawerOpen =
     audioMode === 'drawer' && lyrics.readerSession && lyrics.showsDrawer && !lyrics.showsLyrics
+  // Set during render so the lookups never miss a commit; `useReaderLyrics` needs their result first.
+  if (readerAudioDrawerOpen !== drawerNeedsLookups) {
+    setDrawerNeedsLookups(readerAudioDrawerOpen)
+  }
   // With the drawer collapsed, the toolbar holds the only audio control. Stop rather than play on without one.
   const audioLostControls =
     !showNativeToolbar && lyrics.readerSession && !lyrics.showsLyrics && !readerAudioDrawerOpen

@@ -637,6 +637,25 @@ describe('BibleReader audio drawer with a host-controlled location', () => {
     expect(onChapterChange).toHaveBeenCalledWith('3')
   })
 
+  it('names the new version and continues when the toolbar is hidden', async () => {
+    const onChapterChange = jest.fn(async () => {})
+    const update = await mountPlaying({ chapter: '2', onChapterChange })
+    await update({ showToolbar: false })
+    await update({ showToolbar: false, versionId: 222 })
+    const drawer = within(screen.getByTestId('readerAudioDrawer'))
+    await waitFor(() => {
+      expect(drawer.getByText('Juan 2')).toBeTruthy()
+      expect(drawer.getByText('NVI')).toBeTruthy()
+    })
+
+    await act(async () => {
+      transport.end()
+    })
+    await flush()
+    expect(onChapterChange).toHaveBeenCalledTimes(1)
+    expect(onChapterChange).toHaveBeenCalledWith('3')
+  })
+
   it('stops collapsed audio when the toolbar is hidden', async () => {
     const update = await mountPlaying()
     const unloads = transport.unloadCalls
