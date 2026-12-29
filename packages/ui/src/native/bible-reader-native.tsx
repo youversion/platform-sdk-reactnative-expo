@@ -389,7 +389,8 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
   const blockLayouts = useRef<BlockLayouts>({ key: null, byIndex: new Map() })
   const verseLines = useRef<VerseLineStore>({ token: '', byIndex: new Map() })
   const lineTokenRef = useRef('')
-  lineTokenRef.current = passage === null ? '' : `${passage.key}|${fontSize}|${lineSpacing}`
+  lineTokenRef.current =
+    passage === null ? '' : `${passage.key}|${fontSize}|${lineSpacing}|${fontFamily ?? ''}`
   const blockRefs = useRef(new Map<number, RNTextInstance>())
   const layoutKey = passage?.key ?? null
   const onBlockLayout = useCallback(
@@ -461,6 +462,7 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
     }
     const chapterId = `${book}.${chapter}`
     if (shownChapter.current !== null && shownChapter.current !== chapterId) {
+      scrollY.current = 0
       scrollRef.current?.scrollTo({ y: 0, animated: false })
     }
     shownChapter.current = chapterId
@@ -668,6 +670,7 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
         }}
         onMomentumScrollBegin={readAlongScroll.onMomentumScrollBegin}
         onMomentumScrollEnd={readAlongScroll.onMomentumScrollEnd}
+        onScrollToTop={readAlongScroll.onScrollToTop}
         contentContainerStyle={{ paddingBottom: bottomScrollPadding }}
       >
         <View
@@ -715,7 +718,11 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
                 }
               }}
               pointerEvents={isCurrent ? 'auto' : 'none'}
-              style={{ opacity: isCurrent ? 1 : 0.4, overflow: 'visible' }}
+              style={{
+                opacity: isCurrent ? 1 : 0.4,
+                overflow: 'visible',
+                direction: look.rtl ? 'rtl' : 'ltr',
+              }}
             >
               <Passage
                 key={passage.key}
@@ -734,7 +741,7 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
                 onVerseLines={onVerseLines}
               />
               {readAlongLocal !== null ? (
-                <ReadAlongBar frame={readAlongLocal} rtl={look.rtl} color={ink} />
+                <ReadAlongBar frame={readAlongLocal} color={ink} />
               ) : null}
             </View>
           )}

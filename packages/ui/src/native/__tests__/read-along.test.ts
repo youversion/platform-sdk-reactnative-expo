@@ -78,14 +78,12 @@ describe('readAlongActiveVerse', () => {
 })
 
 describe('readAlongBarPlacement', () => {
-  it('sits on the left in LTR and the right in RTL', () => {
-    expect(readAlongBarPlacement(false)).toEqual({ left: -13 })
-    expect(readAlongBarPlacement(true)).toEqual({ right: -13 })
+  it('sits on the leading edge once the parent sets direction', () => {
+    expect(readAlongBarPlacement()).toEqual({ start: -13 })
   })
 
   it('keeps the same leading edge for indented and flush verses', () => {
-    expect(readAlongBarPlacement(false)).toEqual(readAlongBarPlacement(false))
-    expect(readAlongBarPlacement(true)).toEqual({ right: -13 })
+    expect(readAlongBarPlacement()).toEqual({ start: -13 })
   })
 })
 
@@ -230,6 +228,15 @@ describe('ReadAlongFollow', () => {
     follow.endDrag(0)
     follow.trackDeceleration(90)
     expect(follow.shouldReveal(false, false, 0, 180)).toBe(false)
+    expect(follow.shouldReveal(false, true, 0, 1000)).toBe(false)
+    expect(follow.shouldReveal(false, false, 1, 1000)).toBe(true)
+  })
+
+  it('does not snap back after a slow drag that never flings', () => {
+    const follow = new ReadAlongFollow()
+    expect(follow.shouldReveal(true, true, 0)).toBe(false)
+    follow.beginDrag()
+    follow.endDrag(0, false)
     expect(follow.shouldReveal(false, true, 0, 1000)).toBe(false)
     expect(follow.shouldReveal(false, false, 1, 1000)).toBe(true)
   })

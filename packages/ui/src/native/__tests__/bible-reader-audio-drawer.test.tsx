@@ -340,6 +340,30 @@ describe('BibleReader audioMode', () => {
     expect(screen.getByTestId('reader-read-along').props.children).toBe('1')
   })
 
+  it('hides Read Along while the next chapter is still loading', async () => {
+    renderReader({ audioMode: 'drawer' })
+    await waitFor(() => {
+      expect(screen.getByTestId('readerAudioOpenLyrics')).toBeTruthy()
+    })
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('readerAudioOpenLyrics'))
+    })
+    await flush()
+    expect(screen.getByTestId('reader-read-along').props.children).toBe('1')
+
+    const release = audio.hold('JHN.2')
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('reader-toolbar-next-chapter'))
+    })
+    await flush()
+    expect(screen.getByTestId('reader-read-along').props.children).toBe('')
+
+    release()
+    await waitFor(() => {
+      expect(screen.getByTestId('reader-read-along').props.children).toBe('1')
+    })
+  })
+
   it('does not clip the Play capsule shadow at rest', async () => {
     renderReader({ audioMode: 'drawer' })
     await waitFor(() => {

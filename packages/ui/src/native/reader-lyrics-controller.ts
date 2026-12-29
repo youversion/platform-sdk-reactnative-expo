@@ -216,7 +216,11 @@ export class ReaderLyricsController {
       return null
     }
     const at = this.sameVerseIn(replacement, live)
-    this.patch({ recording: replacement, idlePosition: at })
+    this.patch({
+      recording: replacement,
+      idlePosition: at,
+      seekCount: this.snapshot.seekCount + 1,
+    })
     return { play: playing, at }
   }
 

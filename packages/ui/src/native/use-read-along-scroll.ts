@@ -28,6 +28,7 @@ export type ReadAlongScrollHandlers = {
   onScrollEndDrag: (velocityY: number) => void
   onMomentumScrollBegin: () => void
   onMomentumScrollEnd: () => void
+  onScrollToTop: () => void
 }
 
 /** Auto-scrolls the narrated verse when it would sit under the drawer or off screen. */
@@ -85,6 +86,9 @@ export function useReadAlongScroll({
     if (bar === null) {
       return
     }
+    if (viewportHeight.current <= 0) {
+      return
+    }
     const cue = `${current.verses.join(',')}|${current.drawerOpen ? '1' : '0'}|${current.coveredHeight}|${bar.y}|${bar.height}|${viewportHeightPx}`
     const cueChanged = cueRef.current !== cue
     cueRef.current = cue
@@ -133,7 +137,7 @@ export function useReadAlongScroll({
       if (readAlongRef.current === null) {
         return
       }
-      follow.endDrag(Date.now())
+      follow.endDrag(Date.now(), visibleNow())
       if (Math.abs(velocityY) < 0.05) {
         follow.settled(visibleNow())
       }
@@ -146,6 +150,11 @@ export function useReadAlongScroll({
     onMomentumScrollEnd: () => {
       if (readAlongRef.current !== null) {
         follow.settled(visibleNow())
+      }
+    },
+    onScrollToTop: () => {
+      if (readAlongRef.current !== null) {
+        follow.beginDrag()
       }
     },
   }

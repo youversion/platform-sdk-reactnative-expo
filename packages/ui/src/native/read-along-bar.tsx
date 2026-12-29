@@ -20,17 +20,15 @@ const EASE_IN_OUT = Easing.inOut(Easing.ease)
 /** Decorative bar beside the verse being narrated. Does not take taps. */
 export function ReadAlongBar({
   frame,
-  rtl,
   color,
 }: {
   frame: ReadAlongBox
-  rtl: boolean
   color: string
 }): ReactNode {
   const reduceMotion = useReducedMotion()
   const y = useSharedValue(frame.y)
   const height = useSharedValue(frame.height)
-  const placement = readAlongBarPlacement(rtl)
+  const placement = readAlongBarPlacement()
 
   useEffect(() => {
     if (reduceMotion) {

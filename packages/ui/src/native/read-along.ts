@@ -84,12 +84,11 @@ export function readerReadAlongFrom(
   }
 }
 
-/** Leading-edge offset. Indent does not move the bar. */
-export function readAlongBarPlacement(rtl: boolean): { left: number } | { right: number } {
-  if (rtl) {
-    return { right: -READ_ALONG_BAR_INSET }
-  }
-  return { left: -READ_ALONG_BAR_INSET }
+export type ReadAlongBarPlacement = { start: number }
+
+/** Leading-edge offset. The parent sets `direction`, so `start` stays on the leading margin in RTL apps. */
+export function readAlongBarPlacement(): ReadAlongBarPlacement {
+  return { start: -READ_ALONG_BAR_INSET }
 }
 
 export function readAlongVerseFrame(
@@ -201,9 +200,15 @@ export class ReadAlongFollow {
   }
 
   /** Drag completion can precede the last scroll offset updates. */
-  endDrag(now: number): void {
+  endDrag(now: number, visible = true): void {
     this.scrolling = false
     this.lastMovement = this.previousSeek === null ? null : now
+    // A release with leftover speed may never fling. If the verse is already
+    // off screen, stop following now instead of waiting for momentum that
+    // may never arrive.
+    if (this.previousSeek !== null && !visible) {
+      this.suspended = true
+    }
   }
 
   trackDeceleration(now: number): void {
