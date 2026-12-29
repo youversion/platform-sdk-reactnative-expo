@@ -715,7 +715,11 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
                 }
               }}
               pointerEvents={isCurrent ? 'auto' : 'none'}
-              style={{ opacity: isCurrent ? 1 : 0.4, overflow: 'visible' }}
+              style={{
+                direction: look.rtl ? 'rtl' : 'ltr',
+                opacity: isCurrent ? 1 : 0.4,
+                overflow: 'visible',
+              }}
             >
               <Passage
                 key={passage.key}
@@ -734,7 +738,7 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
                 onVerseLines={onVerseLines}
               />
               {readAlongLocal !== null ? (
-                <ReadAlongBar frame={readAlongLocal} rtl={look.rtl} color={ink} />
+                <ReadAlongBar frame={readAlongLocal} color={ink} />
               ) : null}
             </View>
           )}

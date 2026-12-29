@@ -10,8 +10,8 @@ import Animated, {
 
 import {
   READ_ALONG_ANIMATION_MS,
+  READ_ALONG_BAR_INSET,
   READ_ALONG_BAR_WIDTH,
-  readAlongBarPlacement,
   type ReadAlongBox,
 } from './read-along'
 
@@ -20,17 +20,14 @@ const EASE_IN_OUT = Easing.inOut(Easing.ease)
 /** Decorative bar beside the verse being narrated. Does not take taps. */
 export function ReadAlongBar({
   frame,
-  rtl,
   color,
 }: {
   frame: ReadAlongBox
-  rtl: boolean
   color: string
 }): ReactNode {
   const reduceMotion = useReducedMotion()
   const y = useSharedValue(frame.y)
   const height = useSharedValue(frame.height)
-  const placement = readAlongBarPlacement(rtl)
 
   useEffect(() => {
     if (reduceMotion) {
@@ -59,7 +56,7 @@ export function ReadAlongBar({
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={[styles.bar, placement, { backgroundColor: color }, animated]}
+      style={[styles.bar, { backgroundColor: color }, animated]}
     />
   )
 }
@@ -67,6 +64,8 @@ export function ReadAlongBar({
 const styles = StyleSheet.create({
   bar: {
     position: 'absolute',
+    // The parent sets the passage's direction. `left` would flip in an RTL app.
+    start: -READ_ALONG_BAR_INSET,
     width: READ_ALONG_BAR_WIDTH,
     borderRadius: READ_ALONG_BAR_WIDTH / 2,
     zIndex: 1,

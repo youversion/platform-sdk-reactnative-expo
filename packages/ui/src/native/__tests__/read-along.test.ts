@@ -4,7 +4,6 @@ import {
   probeVersesForReadAlong,
   readAlongActiveVerse,
   readAlongBarIsVisible,
-  readAlongBarPlacement,
   readAlongDrawerCoveredHeight,
   readAlongScrollTarget,
   readAlongScrollY,
@@ -74,18 +73,6 @@ describe('readAlongActiveVerse', () => {
     expect(readAlongActiveVerse(verses, 0.64)?.verses).toEqual([1])
     expect(readAlongActiveVerse(verses, 7.08)?.verses).toEqual([2])
     expect(readAlongActiveVerse(verses, 0.64)?.verses).toEqual([1])
-  })
-})
-
-describe('readAlongBarPlacement', () => {
-  it('sits on the left in LTR and the right in RTL', () => {
-    expect(readAlongBarPlacement(false)).toEqual({ left: -13 })
-    expect(readAlongBarPlacement(true)).toEqual({ right: -13 })
-  })
-
-  it('keeps the same leading edge for indented and flush verses', () => {
-    expect(readAlongBarPlacement(false)).toEqual(readAlongBarPlacement(false))
-    expect(readAlongBarPlacement(true)).toEqual({ right: -13 })
   })
 })
 

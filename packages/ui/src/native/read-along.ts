@@ -84,14 +84,6 @@ export function readerReadAlongFrom(
   }
 }
 
-/** Leading-edge offset. Indent does not move the bar. */
-export function readAlongBarPlacement(rtl: boolean): { left: number } | { right: number } {
-  if (rtl) {
-    return { right: -READ_ALONG_BAR_INSET }
-  }
-  return { left: -READ_ALONG_BAR_INSET }
-}
-
 export function readAlongVerseFrame(
   active: readonly number[],
   blocks: readonly ReadAlongBlockMeasure[],

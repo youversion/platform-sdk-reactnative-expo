@@ -1153,8 +1153,21 @@ describe('BibleReaderNative', () => {
       return screen.getByTestId('read-along-bar', { includeHiddenElements: true })
     }
 
-    function barStyle(): { left?: number; right?: number; top?: number; height?: number } {
+    function barStyle(): { start?: number; top?: number; height?: number } {
       return StyleSheet.flatten(readAlongBar().props.style)
+    }
+
+    /** The direction the bar's `start` resolves against. */
+    function barDirection(): unknown {
+      let node = readAlongBar().parent
+      while (node !== null) {
+        const direction = StyleSheet.flatten(node.props.style)?.direction
+        if (direction !== undefined) {
+          return direction
+        }
+        node = node.parent
+      }
+      return undefined
     }
 
     it('hides the bar until Read Along is on', async () => {
@@ -1172,13 +1185,13 @@ describe('BibleReaderNative', () => {
       layoutReadAlong(TWO_VERSES, { lineY: 32 })
 
       await waitFor(() => expect(readAlongBar()).toBeTruthy())
-      expect(barStyle().left).toBe(-13)
-      expect(barStyle().right).toBeUndefined()
+      expect(barStyle().start).toBe(-13)
+      expect(barDirection()).toBe('ltr')
       expect(barStyle().top).toBe(32)
       expect(barStyle().height).toBe(32)
     })
 
-    it('draws the bar on the right in RTL', async () => {
+    it('draws the bar on the leading edge in RTL', async () => {
       mount({
         fetchBibleContent: fetchHtml(HEBREW_TWO),
         versionDirections: new Map([[VERSION_ID, 'rtl']]),
@@ -1188,8 +1201,8 @@ describe('BibleReaderNative', () => {
       layoutReadAlong(HEBREW_TWO)
 
       await waitFor(() => expect(readAlongBar()).toBeTruthy())
-      expect(barStyle().right).toBe(-13)
-      expect(barStyle().left).toBeUndefined()
+      expect(barStyle().start).toBe(-13)
+      expect(barDirection()).toBe('rtl')
     })
 
     it('scrolls a drawer-covered verse to the top of the Reader', async () => {
