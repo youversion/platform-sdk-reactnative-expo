@@ -592,6 +592,7 @@ export function BibleReader({
     textFailed: chapterTextFailed,
     selection: audioBibleSelection,
     nextChapter,
+    nextChapterPending: isBookTitleLoading,
     previousChapter,
     onChapterChange: applyReaderLocation,
   })
@@ -1264,6 +1265,16 @@ export function BibleReader({
   const lyricsBottomChromeInset = readerLyricsBottomChromeInset(bottomSafeArea, Platform.OS)
   const readerAudioDrawerOpen =
     audioMode === 'drawer' && lyrics.readerSession && lyrics.showsDrawer && !lyrics.showsLyrics
+  // With the drawer collapsed, the toolbar holds the only audio control. Stop rather than play on without one.
+  const audioLostControls =
+    !showNativeToolbar && lyrics.readerSession && !lyrics.showsLyrics && !readerAudioDrawerOpen
+  const dismissAudioRef = useRef(lyrics.dismiss)
+  dismissAudioRef.current = lyrics.dismiss
+  useEffect(() => {
+    if (audioLostControls) {
+      dismissAudioRef.current()
+    }
+  }, [audioLostControls])
   const readerAudioDrawerInset = readerAudioDrawerOpen ? drawerCoveredHeight : 0
   const playPresentation = readerPlayPresentation({
     confirmed: lyrics.audioConfirmed,
@@ -1275,9 +1286,9 @@ export function BibleReader({
         if (audioMode === 'drawer') {
           if (readerAudioDrawerOpen) {
             lyrics.collapseReaderDrawer()
-          } else {
-            lyrics.openReaderDrawer()
+            return
           }
+          lyrics.openReaderDrawer()
           return
         }
         lyrics.openLyrics()
@@ -1408,7 +1419,9 @@ export function BibleReader({
           {lyrics.showsLyrics && (
             <ReaderLyricsLiveView
               title={`${bookLabel} ${chapterLabel}`.trim()}
+              titleLoading={isBookTitleLoading}
               versionLabel={versionLabel}
+              versionLoading={isVersionMetaLoading}
               blocks={lyricsVerses?.blocks ?? null}
               rtl={lyricsRtl}
               book={appliedBook}
@@ -1445,7 +1458,9 @@ export function BibleReader({
             <ReaderAudioDrawer
               open={readerAudioDrawerOpen}
               title={`${bookLabel} ${chapterLabel}`.trim()}
+              titleLoading={isBookTitleLoading}
               versionLabel={versionLabel}
+              versionLoading={isVersionMetaLoading}
               blocks={lyricsVerses?.blocks ?? null}
               rtl={lyricsRtl}
               book={appliedBook}

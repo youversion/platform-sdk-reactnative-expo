@@ -1,6 +1,9 @@
 import { Inter_400Regular } from '@expo-google-fonts/inter/400Regular'
+import { Inter_400Regular_Italic } from '@expo-google-fonts/inter/400Regular_Italic'
 import { Inter_500Medium } from '@expo-google-fonts/inter/500Medium'
+import { Inter_500Medium_Italic } from '@expo-google-fonts/inter/500Medium_Italic'
 import { Inter_700Bold } from '@expo-google-fonts/inter/700Bold'
+import { Inter_700Bold_Italic } from '@expo-google-fonts/inter/700Bold_Italic'
 import { SourceSerif4_400Regular } from '@expo-google-fonts/source-serif-4/400Regular'
 import { SourceSerif4_400Regular_Italic } from '@expo-google-fonts/source-serif-4/400Regular_Italic'
 import { SourceSerif4_500Medium } from '@expo-google-fonts/source-serif-4/500Medium'
@@ -36,6 +39,12 @@ export const bundledSans = {
   Inter: Inter_400Regular,
   Inter_medium: Inter_500Medium,
   Inter_bold: Inter_700Bold,
+}
+
+export const bundledSansItalic = {
+  Inter_italic: Inter_400Regular_Italic,
+  Inter_medium_italic: Inter_500Medium_Italic,
+  Inter_bold_italic: Inter_700Bold_Italic,
 }
 
 export const untitledSerifFallback = {
@@ -127,6 +136,21 @@ function sansIsRegistered(): boolean {
   return Object.keys(bundledSans).every((face) => Font.isLoaded(face))
 }
 
+function sansItalicIsRegistered(): boolean {
+  return Object.keys(bundledSansItalic).every((face) => Font.isLoaded(face))
+}
+
+async function loadSansItalicBestEffort(scope: FontLoadScope): Promise<void> {
+  if (!scope.isActive()) {
+    return
+  }
+  try {
+    await Font.loadAsync(bundledSansItalic)
+  } catch (cause) {
+    logSdkError('sans italic faces failed to load:', cause)
+  }
+}
+
 function serifIsRegistered(): boolean {
   return untitledSerifIsRegistered() || Font.isLoaded(sourceSerifFamily)
 }
@@ -144,21 +168,33 @@ function registeredSerifFamily(): SerifFamily {
 
 const SerifFamilyContext = createContext<SerifFamily>(fontFamily.serif)
 const SerifReadyContext = createContext(true)
+const SansItalicReadyContext = createContext(true)
 
 export function SerifFamilyProvider({
   family,
   ready = true,
+  sansItalicReady = true,
   children,
 }: {
   family: SerifFamily
   ready?: boolean
+  sansItalicReady?: boolean
   children: ReactNode
 }): ReactNode {
   return createElement(
     SerifFamilyContext.Provider,
     { value: family },
-    createElement(SerifReadyContext.Provider, { value: ready }, children),
+    createElement(
+      SerifReadyContext.Provider,
+      { value: ready },
+      createElement(SansItalicReadyContext.Provider, { value: sansItalicReady }, children),
+    ),
   )
+}
+
+/** True once every Inter italic face has registered. */
+export function useSansItalicReady(): boolean {
+  return useContext(SansItalicReadyContext)
 }
 
 /** Native serif text names this family; pass it to `fontMapKey` for a weight or style. */
@@ -186,6 +222,7 @@ export function useSerifFace(): SerifFaceFor {
 
 type BrandFontReadiness = {
   sansReady: boolean
+  sansItalicReady: boolean
   serifReady: boolean
   serifFamily: SerifFamily
 }
@@ -202,25 +239,28 @@ type BrandFontReadiness = {
  */
 export function useBrandFonts(appKey: string, apiHost?: string): BrandFontReadiness {
   const [sansReady, setSansReady] = useState(sansIsRegistered)
+  const [sansItalicReady, setSansItalicReady] = useState(sansItalicIsRegistered)
   const [serifFamily, setSerifFamily] = useState(registeredSerifFamily)
   const [serifReady, setSerifReady] = useState(serifIsRegistered)
 
   useEffect(() => {
     let cancelled = false
-    Font.loadAsync(bundledSans).then(
-      () => {
-        if (!cancelled) {
-          setSansReady(true)
-        }
-      },
-      (cause: unknown) => {
-        logSdkError('sans faces failed to load:', cause)
-        if (!cancelled) {
-          setSansReady(true)
-        }
-      },
-    )
     const scope: FontLoadScope = { isActive: () => !cancelled }
+    const markSansReady = (): void => {
+      if (!cancelled) {
+        setSansReady(true)
+      }
+    }
+    const markSansItalicReady = (): void => {
+      if (!cancelled) {
+        setSansItalicReady(sansItalicIsRegistered())
+      }
+    }
+    void Font.loadAsync(bundledSans).then(markSansReady, (cause: unknown) => {
+      logSdkError('sans faces failed to load:', cause)
+      markSansReady()
+    })
+    void loadSansItalicBestEffort(scope).then(markSansItalicReady)
     const refreshSerifFamily = (): void => {
       if (!cancelled) {
         setSerifFamily(registeredSerifFamily())
@@ -234,5 +274,5 @@ export function useBrandFonts(appKey: string, apiHost?: string): BrandFontReadin
     }
   }, [appKey, apiHost])
 
-  return { sansReady, serifReady, serifFamily }
+  return { sansReady, sansItalicReady, serifReady, serifFamily }
 }

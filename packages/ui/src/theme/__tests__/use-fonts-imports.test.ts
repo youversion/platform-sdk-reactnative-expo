@@ -9,8 +9,11 @@ describe('use-fonts font package imports', () => {
     expect(useFontsSource).not.toMatch(/from '@expo-google-fonts\/source-serif-4'/)
 
     expect(useFontsSource).toContain("from '@expo-google-fonts/inter/400Regular'")
+    expect(useFontsSource).toContain("from '@expo-google-fonts/inter/400Regular_Italic'")
     expect(useFontsSource).toContain("from '@expo-google-fonts/inter/500Medium'")
+    expect(useFontsSource).toContain("from '@expo-google-fonts/inter/500Medium_Italic'")
     expect(useFontsSource).toContain("from '@expo-google-fonts/inter/700Bold'")
+    expect(useFontsSource).toContain("from '@expo-google-fonts/inter/700Bold_Italic'")
     expect(useFontsSource).toContain("from '@expo-google-fonts/source-serif-4/400Regular'")
     expect(useFontsSource).toContain("from '@expo-google-fonts/source-serif-4/400Regular_Italic'")
     expect(useFontsSource).toContain("from '@expo-google-fonts/source-serif-4/500Medium'")

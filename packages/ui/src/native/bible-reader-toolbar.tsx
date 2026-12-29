@@ -8,6 +8,7 @@ import {
   useWindowDimensions,
 } from 'react-native'
 import type { BoxShadowValue, LayoutChangeEvent, TextStyle, ViewStyle } from 'react-native'
+import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated'
 
 import { Button } from '../components/ui/button'
 import { Popover } from '../components/ui/popover'
@@ -28,6 +29,7 @@ import { TransportPlayIcon } from './icons/transport-icons'
 import type { ReaderPlayPresentation } from './reader-audio-availability'
 import { ReaderAudioToolbarButton } from './reader-audio-toolbar-button'
 import type { ReaderLyricsLiveSource } from './use-reader-lyrics'
+import { toolbarSlotLayout, useReaderPlayTransition } from './use-reader-play-transition'
 
 // Swift sets the picker labels in `.subheadline` (15/20). Inter ships no
 // semibold face, so bold is the closest registered weight.
@@ -291,7 +293,41 @@ function VersionContent({
   )
 }
 
-function ToolbarSearchAction({ onPress }: { onPress: () => void }): ReactNode {
+/** A 44pt toolbar slot that opens and closes along `progress`, or against it when `inverse`. */
+function ToolbarSlot({
+  progress,
+  inverse = false,
+  gapSide,
+  testID,
+  children,
+}: {
+  progress: SharedValue<number>
+  inverse?: boolean
+  gapSide: 'start' | 'end'
+  testID: string
+  children: ReactNode
+}): ReactNode {
+  const slotStyle = useAnimatedStyle(() => {
+    const open = inverse ? 1 - progress.value : progress.value
+    const { margin, ...layout } = toolbarSlotLayout(open, CHEVRON_HIT, CAPSULE_GAP)
+    return gapSide === 'start'
+      ? { ...layout, marginStart: margin }
+      : { ...layout, marginEnd: margin }
+  })
+  return (
+    <Animated.View testID={testID} style={[styles.toolbarSlot, slotStyle]}>
+      {children}
+    </Animated.View>
+  )
+}
+
+function ToolbarSearchAction({
+  onPress,
+  disabled = false,
+}: {
+  onPress: () => void
+  disabled?: boolean
+}): ReactNode {
   const tokens = useTokens()
   const { t } = useSdkTranslation()
 
@@ -300,6 +336,7 @@ function ToolbarSearchAction({ onPress }: { onPress: () => void }): ReactNode {
       testID="reader-toolbar-search"
       accessibilityRole="button"
       accessibilityLabel={t('search')}
+      disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [styles.search, pressed && styles.searchPressed]}
     >
@@ -463,7 +500,16 @@ export function BibleReaderToolbar({
   const searchInMore = audioDrawer
     ? drawerSearchMovesToMoreMenu(rowWidth, showsAudio, toolbarPlacement)
     : searchMovesToMoreMenu(rowWidth, showsAudio)
-  const versionWidth = versionLabelWidth(rowWidth, showsAudio, !searchInMore) + 2 * VERSION_PADDING
+  const playVisible = presentation !== 'hidden'
+  const { progress: playProgress, moving: playMoving } = useReaderPlayTransition(
+    audioDrawer && playVisible,
+  )
+  const playSwapsWithSearch =
+    audioDrawer && drawerSearchMovesToMoreMenu(rowWidth, true, toolbarPlacement)
+  // Size the version capsule as if Play were in, or it jumps when Play arrives. A swap keeps the width by itself.
+  const reservesPlay = showsAudio || (audioDrawer && !playSwapsWithSearch)
+  const versionWidth =
+    versionLabelWidth(rowWidth, reservesPlay, !searchInMore) + 2 * VERSION_PADDING
   const onRowLayout = (event: LayoutChangeEvent): void => {
     setRowWidth(event.nativeEvent.layout.width)
   }
@@ -492,16 +538,20 @@ export function BibleReaderToolbar({
 
   const playButton =
     audioDrawer && audioLive !== undefined ? (
-      <ReaderAudioToolbarButton
-        presentation={presentation}
-        live={audioLive}
-        drawerOpen={audioDrawerOpen}
-        sessionOpen={audioSessionOpen}
-        capsule={capsule}
-        onPress={() => {
-          onOpenAudio?.()
-        }}
-      />
+      playVisible || playMoving ? (
+        <ToolbarSlot testID="readerAudioPlaySlot" progress={playProgress} gapSide="end">
+          <ReaderAudioToolbarButton
+            presentation={presentation}
+            live={audioLive}
+            drawerOpen={audioDrawerOpen}
+            sessionOpen={audioSessionOpen}
+            capsule={capsule}
+            onPress={() => {
+              onOpenAudio?.()
+            }}
+          />
+        </ToolbarSlot>
+      ) : null
     ) : onOpenAudio !== undefined || presentation !== 'hidden' ? (
       <Pressable
         accessibilityRole="button"
@@ -525,6 +575,24 @@ export function BibleReaderToolbar({
         <TransportPlayIcon color={tokens.foreground} size={16} />
       </Pressable>
     ) : null
+
+  let searchAction: ReactNode = null
+  if (playSwapsWithSearch) {
+    if (!searchInMore || playMoving) {
+      searchAction = (
+        <ToolbarSlot
+          testID="readerToolbarSearchSlot"
+          progress={playProgress}
+          inverse
+          gapSide="start"
+        >
+          <ToolbarSearchAction onPress={onSearchPress} disabled={searchInMore} />
+        </ToolbarSlot>
+      )
+    }
+  } else if (!searchInMore) {
+    searchAction = <ToolbarSearchAction onPress={onSearchPress} />
+  }
 
   return (
     <View
@@ -594,7 +662,7 @@ export function BibleReaderToolbar({
           </Button>
         </View>
       </View>
-      {chrome !== 'bottom' && !searchInMore && <ToolbarSearchAction onPress={onSearchPress} />}
+      {chrome !== 'bottom' && searchAction}
       {chrome !== 'bottom' ? (
         <ToolbarMoreMenu
           showAuth={showAuth}
@@ -611,6 +679,8 @@ export function BibleReaderToolbar({
 }
 
 const styles = StyleSheet.create({
+  // Centers the button in a slot that is narrower than it mid-swap.
+  toolbarSlot: { alignItems: 'center' },
   row: {
     // Above the chapter below, so the capsule shadow falls onto the page.
     zIndex: 1,

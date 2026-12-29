@@ -71,6 +71,8 @@ export class ReaderLyricsController {
   private chapterIntent: ChapterIntent | null = null
   private pendingPlay = false
   private enteredKey: string | null = null
+  /** A finished chapter whose next chapter is not known yet. Any later action by the listener drops it. */
+  private deferredAdvanceKey: string | null = null
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
@@ -160,6 +162,7 @@ export class ReaderLyricsController {
     this.hasOpenedAudio = false
     this.chapterIntent = null
     this.pendingPlay = false
+    this.deferredAdvanceKey = null
     this.patch({
       idlePosition: null,
       showsLyrics: false,
@@ -199,6 +202,7 @@ export class ReaderLyricsController {
       this.chapterIntent = { ...this.chapterIntent, shouldPlay: false }
     }
     this.pendingPlay = false
+    this.deferredAdvanceKey = null
   }
 
   select(id: string, live: number | null, playing: boolean): { play: boolean; at: number } | null {
@@ -207,6 +211,7 @@ export class ReaderLyricsController {
       return null
     }
     this.preferredId = id
+    this.deferredAdvanceKey = null
     if (this.snapshot.recording?.id === id) {
       return null
     }
@@ -318,6 +323,7 @@ export class ReaderLyricsController {
     if (clip === undefined || !Number.isFinite(seconds)) {
       return null
     }
+    this.deferredAdvanceKey = null
     const target = Math.min(Math.max(seconds, clip.startSeconds), clip.endSeconds)
     this.patch({ idlePosition: target, seekCount: this.snapshot.seekCount + 1 })
     return target
@@ -336,7 +342,24 @@ export class ReaderLyricsController {
     this.preferredId = id
   }
 
+  /** The chapter finished before the book list could name the next one. */
+  deferAdvance(key: string): void {
+    this.deferredAdvanceKey = key
+  }
+
+  cancelDeferredAdvance(): void {
+    this.deferredAdvanceKey = null
+  }
+
+  /** True once, when `key` finished and is still waiting for its next chapter. */
+  takeDeferredAdvance(key: string): boolean {
+    const deferred = this.deferredAdvanceKey === key
+    this.deferredAdvanceKey = null
+    return deferred
+  }
+
   prepareChapter(key: string, shouldPlay: boolean): void {
+    this.deferredAdvanceKey = null
     this.chapterIntent = { key, shouldPlay }
   }
 
@@ -360,6 +383,7 @@ export class ReaderLyricsController {
       return
     }
     this.enteredKey = key
+    this.deferredAdvanceKey = null
     if (this.chapterIntent?.key === key) {
       this.patch({ changingChapter: true, available: false, checking: true, idlePosition: null })
       return
@@ -372,6 +396,16 @@ export class ReaderLyricsController {
     this.generation += 1
     this.chapterIntent = null
     this.resetChapter()
+  }
+
+  /**
+   * This chapter cannot play: an introduction, failed text, or a refused version.
+   * Finish the lookup as a miss so Play does not stay disabled, and drop any play intent.
+   */
+  settleUnavailable(): void {
+    this.generation += 1
+    this.chapterIntent = null
+    this.clearRecordings()
   }
 
   startLoad(key: string): ReaderLoadStart {
@@ -401,6 +435,7 @@ export class ReaderLyricsController {
   }
 
   private resetChapter(): void {
+    this.deferredAdvanceKey = null
     this.hasOpenedAudio = false
     this.pendingPlay = false
     this.patch({
@@ -470,6 +505,7 @@ export class ReaderLyricsController {
   }
 
   private clearRecordings(): void {
+    this.deferredAdvanceKey = null
     this.pendingPlay = false
     this.hasOpenedAudio = false
     this.patch({

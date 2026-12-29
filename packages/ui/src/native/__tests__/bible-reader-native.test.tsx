@@ -714,6 +714,33 @@ describe('BibleReaderNative', () => {
     })
   })
 
+  it('reports a chapter missing from the book list to Lyrics as failed', async () => {
+    const restore = stubFetch((url) =>
+      url.includes('/books')
+        ? metadataResponse(
+            JSON.stringify({ data: [{ id: 'JHN', title: 'John', chapters: [{ id: '1' }] }] }),
+          )
+        : undefined,
+    )
+    const onChapterVerses = jest.fn()
+    try {
+      // Text that never arrives leaves the book list as the only source of the failure.
+      mount({
+        chapter: '4',
+        onChapterVerses,
+        fetchBibleContent: () => new Promise(() => undefined),
+      })
+
+      await screen.findByText(UNAVAILABLE)
+      expect(onChapterVerses).toHaveBeenLastCalledWith({
+        key: expect.stringContaining('JHN.4'),
+        failed: true,
+      })
+    } finally {
+      restore()
+    }
+  })
+
   it('hides an excluded version and does not load its chapter', async () => {
     const fetchBibleContent = jest.fn(
       fetchChapters({ '1': { status: 200, sentence: 'In the beginning' } }),
