@@ -1258,10 +1258,10 @@ export function BibleReader({
     ? () => {
         if (audioMode === 'drawer') {
           if (readerAudioDrawerOpen) {
-            lyrics.collapseReaderDrawer()
-          } else {
-            lyrics.openReaderDrawer()
+            lyrics.togglePlay()
+            return
           }
+          lyrics.openReaderDrawer()
           return
         }
         lyrics.openLyrics()

@@ -370,6 +370,16 @@ export class ReaderLyricsController {
     this.resetChapter()
   }
 
+  /**
+   * This chapter cannot play: an introduction, failed text, or a refused version.
+   * Finish the lookup as a miss so Play does not stay disabled, and drop any play intent.
+   */
+  settleUnavailable(): void {
+    this.generation += 1
+    this.chapterIntent = null
+    this.clearRecordings()
+  }
+
   startLoad(key: string): ReaderLoadStart {
     this.generation += 1
     const intent = this.chapterIntent
