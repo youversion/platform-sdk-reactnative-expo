@@ -1,3 +1,5 @@
+import * as Font from 'expo-font'
+
 import {
   buildFontMap,
   fetchUntitledSerifFont,
@@ -308,6 +310,21 @@ describe('sansFace', () => {
   it('names the mapped face without a fontWeight', () => {
     expect(sansFace('Inter', 700)).toEqual({ fontFamily: 'Inter_bold' })
     expect(sansFace('Inter', 500)).toEqual({ fontFamily: 'Inter_medium' })
+    expect(sansFace('Inter', 400)).toEqual({ fontFamily: 'Inter' })
+  })
+
+  it('names italic Inter faces when those faces are registered', () => {
+    expect(sansFace('Inter', 400, 'italic')).toEqual({ fontFamily: 'Inter_italic' })
+    expect(sansFace('Inter', 500, 'italic')).toEqual({ fontFamily: 'Inter_medium_italic' })
+    expect(sansFace('Inter', 700, 'italic')).toEqual({ fontFamily: 'Inter_bold_italic' })
+  })
+
+  it('keeps the upright Inter face when the italic face is not registered', () => {
+    jest.mocked(Font.isLoaded).mockImplementation((face: string) => !face.includes('italic'))
+
+    expect(sansFace('Inter', 400, 'italic')).toEqual({ fontFamily: 'Inter' })
+    expect(sansFace('Inter', 500, 'italic')).toEqual({ fontFamily: 'Inter_medium' })
+    expect(sansFace('Inter', 700, 'italic')).toEqual({ fontFamily: 'Inter_bold' })
     expect(sansFace('Inter', 400)).toEqual({ fontFamily: 'Inter' })
   })
 })

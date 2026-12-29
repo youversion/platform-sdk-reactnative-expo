@@ -1,4 +1,5 @@
 import { DEFAULT_API_HOST } from '@youversion/platform-react-native-expo-core/default-api-host'
+import * as Font from 'expo-font'
 import { Platform, type TextStyle } from 'react-native'
 import { z } from 'zod'
 
@@ -77,11 +78,23 @@ export function fontMapKey(
 }
 
 /**
- * Text style for a sans weight. The provider holds children until these
- * faces register, so this always names the mapped Inter face — never a
+ * Text style for a sans weight and slant. The provider holds children until the
+ * upright faces register, so this names the mapped Inter face — never a
  * `fontWeight` on the system font, and never a PostScript name plus weight.
+ * Italic uses the matching Inter italic face when that face has registered.
+ * A missing italic face keeps the upright Inter face.
  */
-export function sansFace(family: string, weight: FontFace['weight']): TextStyle {
+export function sansFace(
+  family: string,
+  weight: FontFace['weight'],
+  style: FontFace['style'] = 'normal',
+): TextStyle {
+  if (style === 'italic') {
+    const italicFamily = fontMapKey(family, weight, 'italic')
+    if (Font.isLoaded(italicFamily)) {
+      return { fontFamily: italicFamily }
+    }
+  }
   return { fontFamily: fontMapKey(family, weight, 'normal') }
 }
 
