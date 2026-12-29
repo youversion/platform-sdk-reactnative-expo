@@ -493,6 +493,50 @@ describe('YouVersionProvider brand fonts', () => {
     expect(maps).toContainEqual(bundledSansItalic)
   })
 
+  it('shows children when upright Inter registers, even if italics are still loading', async () => {
+    const registered = new Map<string, unknown>()
+    jest.mocked(Font.isLoaded).mockImplementation((face: string) => registered.has(face))
+    let resolveItalic: () => void = () => {}
+    jest.mocked(Font.loadAsync).mockImplementation((map) => {
+      if (map === bundledSansItalic) {
+        return new Promise<void>((resolve) => {
+          resolveItalic = () => {
+            for (const [face, source] of Object.entries(map)) {
+              if (!registered.has(face)) {
+                registered.set(face, source)
+              }
+            }
+            resolve()
+          }
+        })
+      }
+      for (const [face, source] of Object.entries(map)) {
+        if (!registered.has(face)) {
+          registered.set(face, source)
+        }
+      }
+      return Promise.resolve()
+    })
+
+    const { getByTestId } = render(
+      <YouVersionProvider appKey="test-key" hookOverrides={defaultHookOverrides}>
+        <SansItalicReadyProbe />
+      </YouVersionProvider>,
+    )
+
+    await waitFor(() => {
+      expect(getByTestId('sans-italic-ready').props.children).toBe('false')
+    })
+
+    await act(async () => {
+      resolveItalic()
+    })
+
+    await waitFor(() => {
+      expect(getByTestId('sans-italic-ready').props.children).toBe('true')
+    })
+  })
+
   it('updates italic readiness when a later font retry registers Inter italics', async () => {
     jest.spyOn(console, 'error').mockImplementation(() => {})
     const registered = new Map<string, unknown>()

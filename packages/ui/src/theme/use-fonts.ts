@@ -249,16 +249,18 @@ export function useBrandFonts(appKey: string, apiHost?: string): BrandFontReadin
     const markSansReady = (): void => {
       if (!cancelled) {
         setSansReady(true)
+      }
+    }
+    const markSansItalicReady = (): void => {
+      if (!cancelled) {
         setSansItalicReady(sansItalicIsRegistered())
       }
     }
-    const sansLoad = Font.loadAsync(bundledSans).then(
-      () => undefined,
-      (cause: unknown) => {
-        logSdkError('sans faces failed to load:', cause)
-      },
-    )
-    void Promise.all([sansLoad, loadSansItalicBestEffort(scope)]).then(markSansReady)
+    void Font.loadAsync(bundledSans).then(markSansReady, (cause: unknown) => {
+      logSdkError('sans faces failed to load:', cause)
+      markSansReady()
+    })
+    void loadSansItalicBestEffort(scope).then(markSansItalicReady)
     const refreshSerifFamily = (): void => {
       if (!cancelled) {
         setSerifFamily(registeredSerifFamily())
