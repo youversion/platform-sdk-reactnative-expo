@@ -1439,7 +1439,14 @@ export function BibleReader({
             />
           ) : null}
           {showNativeToolbar && !lyrics.showsLyrics && toolbarPlacement === 'bottom' ? (
-            <View style={{ paddingBottom: bottomSafeArea }}>
+            // The drawer is shorter than this bar's bottom edge. Stay mounted so the chapter keeps its height.
+            <View
+              testID="reader-toolbar-bottom-host"
+              style={{ paddingBottom: bottomSafeArea, opacity: readerAudioDrawerOpen ? 0 : 1 }}
+              pointerEvents={readerAudioDrawerOpen ? 'none' : 'auto'}
+              accessibilityElementsHidden={readerAudioDrawerOpen}
+              importantForAccessibility={readerAudioDrawerOpen ? 'no-hide-descendants' : 'auto'}
+            >
               <BibleReaderToolbar {...toolbarProps} chrome="bottom" />
             </View>
           ) : null}
