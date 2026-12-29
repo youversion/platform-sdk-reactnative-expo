@@ -1,11 +1,11 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native'
 import {
   mmkvStorage,
   type AudioBible,
   type AudioBibleChapter,
   type UseAudioBiblesResult,
 } from '@youversion/platform-react-native-expo-core'
-import { useEffect } from 'react'
+import { useEffect, type ComponentProps } from 'react'
 import { Text, View } from 'react-native'
 
 import {
@@ -27,6 +27,7 @@ import {
 } from '../bible-audio-session'
 import type { BibleReaderBodyProps } from '../bible-reader-body-props'
 import { BibleReader } from '../bible-reader'
+import { BibleReaderNative } from '../bible-reader-native'
 import { useReaderAudioChrome } from '../reader-audio-chrome'
 import {
   readerAudioDrawerDragCollapses,
@@ -81,7 +82,7 @@ function catalogEntry(): AudioBible {
     has_timings: true,
     copyright: '© 3',
     organization_id: null,
-    bible_ids: [3034],
+    bible_ids: [3034, 222],
     language_tag: 'en',
   }
 }
@@ -185,37 +186,59 @@ function urlFromFetchInput(input: RequestInfo | URL): string {
   return input
 }
 
-function installFetches() {
+function jsonResponse(body: string): Response {
+  return new Response(body, {
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+  })
+}
+
+const VERSIONS = new Map([
+  ['3034', { abbreviation: 'NIV', language: 'en', john: 'John' }],
+  ['222', { abbreviation: 'NVI', language: 'es', john: 'Juan' }],
+])
+
+/** `holds` delays a version's metadata and book list until the promise settles. */
+function installFetches(holds = new Map<string, Promise<void>>()) {
   const fetchMock = jest.mocked(global.fetch)
-  fetchMock.mockImplementation((input: RequestInfo | URL) => {
+  fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
     const url = urlFromFetchInput(input)
-    if (/\/v1\/bibles\/3034(?:\?|$)/.test(url)) {
-      return Promise.resolve(
-        new Response(JSON.stringify({ abbreviation: 'NIV', language_tag: 'en' }), {
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-        }),
-      )
-    }
-    if (/\/v1\/bibles\/3034\/books(?:\?|$)/.test(url)) {
-      return Promise.resolve(
-        new Response(
+    const [, id = '', path = ''] = /\/v1\/bibles\/(\d+)([^?]*)/.exec(url) ?? []
+    const version = VERSIONS.get(id)
+    if (version !== undefined) {
+      const passage = /^\/passages\/([^/]+)/.exec(path)?.[1]
+      if (passage !== undefined) {
+        return jsonResponse(
           JSON.stringify({
-            data: [{ id: 'JHN', title: 'John', chapters: [{ id: '1' }, { id: '2' }, { id: '3' }] }],
+            id: passage,
+            reference: passage,
+            content:
+              '<div><div class="p"><span class="yv-v" v="1"></span><span class="yv-vlbl">1</span>In the beginning</div></div>',
           }),
-          { status: 200, headers: { 'content-type': 'application/json' } },
-        ),
-      )
+        )
+      }
+      await holds.get(id)
+      if (path === '') {
+        return jsonResponse(
+          JSON.stringify({ abbreviation: version.abbreviation, language_tag: version.language }),
+        )
+      }
+      if (path === '/books') {
+        return jsonResponse(
+          JSON.stringify({
+            data: [
+              { id: 'JHN', title: version.john, chapters: [{ id: '1' }, { id: '2' }, { id: '3' }] },
+            ],
+          }),
+        )
+      }
     }
     if (url.includes('/v1/fonts/')) {
-      return Promise.resolve(
-        new Response(
-          JSON.stringify({ id: 1, slug: 'untitled-serif', family: 'Untitled Serif', variants: [] }),
-          { status: 200, headers: { 'content-type': 'application/json' } },
-        ),
+      return jsonResponse(
+        JSON.stringify({ id: 1, slug: 'untitled-serif', family: 'Untitled Serif', variants: [] }),
       )
     }
-    return Promise.reject(new Error(`unexpected fetch in UI tests: ${url}`))
+    throw new Error(`unexpected fetch in UI tests: ${url}`)
   })
 }
 
@@ -485,6 +508,120 @@ describe('BibleReader audioMode', () => {
       pointerEvents: 'auto',
       accessibilityElementsHidden: false,
     })
+  })
+})
+
+describe('BibleReader audio drawer with a host-controlled location', () => {
+  function reader(props: Partial<ComponentProps<typeof BibleReader>>) {
+    return (
+      <BibleReader audioMode="drawer" book="JHN" chapter="1" versionId={3034} {...props} />
+    )
+  }
+
+  async function mountPlaying(props: Partial<ComponentProps<typeof BibleReader>> = {}) {
+    const view = render(reader(props), {
+      wrapper: youVersionProviderWrapper('light', undefined, { useAudioBibles: () => audio.api }),
+    })
+    await waitFor(() => {
+      expect(screen.getByTestId('readerAudioOpenLyrics')).toBeTruthy()
+    })
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('readerAudioOpenLyrics'))
+    })
+    await waitFor(() => {
+      expect(screen.getByTestId('readerAudioDrawer')).toBeTruthy()
+    })
+    await flush()
+    return async (next: Partial<ComponentProps<typeof BibleReader>>) => {
+      view.rerender(reader({ ...props, ...next }))
+      await flush()
+    }
+  }
+
+  it('closes audio on a chapter the version does not have, and does not resume later', async () => {
+    setImpl('BibleReaderNative', BibleReaderNative)
+    const update = await mountPlaying()
+    const plays = transport.playCalls
+    expect(plays).toBeGreaterThan(0)
+
+    await update({ chapter: '4' })
+    await waitFor(() => {
+      expect(screen.queryByTestId('readerAudioDrawer')).toBeNull()
+    })
+    expect(screen.queryByTestId('readerAudioChapterLoading')).toBeNull()
+
+    await update({ chapter: '2' })
+    await waitFor(() => {
+      expect(screen.getByTestId('readerAudioOpenLyrics').props.accessibilityState).toMatchObject({
+        disabled: false,
+      })
+    })
+    expect(screen.queryByTestId('readerAudioDrawer')).toBeNull()
+    expect(transport.playCalls).toBe(plays)
+  })
+
+  it("hides the previous version's labels and continues once the new book list loads", async () => {
+    let release = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    installFetches(new Map([['222', held]]))
+    const onChapterChange = jest.fn(async () => {})
+    const update = await mountPlaying({ chapter: '2', onChapterChange })
+    const drawer = () => within(screen.getByTestId('readerAudioDrawer'))
+    await waitFor(() => {
+      expect(drawer().getByText('John 2')).toBeTruthy()
+      expect(drawer().getByText('NIV')).toBeTruthy()
+    })
+
+    await update({ versionId: 222 })
+    expect(drawer().queryByText('John 2')).toBeNull()
+    expect(drawer().queryByText('NIV')).toBeNull()
+
+    await act(async () => {
+      transport.end()
+    })
+    await flush()
+    expect(onChapterChange).not.toHaveBeenCalled()
+
+    await act(async () => {
+      release()
+    })
+    await waitFor(() => {
+      expect(drawer().getByText('Juan 2')).toBeTruthy()
+      expect(drawer().getByText('NVI')).toBeTruthy()
+    })
+    expect(onChapterChange).toHaveBeenCalledTimes(1)
+    expect(onChapterChange).toHaveBeenCalledWith('3')
+  })
+
+  it('stops collapsed audio when the toolbar is hidden', async () => {
+    const update = await mountPlaying()
+    const unloads = transport.unloadCalls
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('readerAudioCollapse'))
+    })
+    await waitFor(() => {
+      expect(screen.queryByTestId('readerAudioDrawer')).toBeNull()
+    })
+    expect(transport.unloadCalls).toBe(unloads)
+
+    await update({ showToolbar: false })
+    expect(transport.unloadCalls).toBeGreaterThan(unloads)
+  })
+
+  it('keeps an open drawer playing when the toolbar is hidden, until it is collapsed', async () => {
+    const update = await mountPlaying()
+    const unloads = transport.unloadCalls
+    await update({ showToolbar: false })
+    expect(screen.getByTestId('readerAudioDrawer')).toBeTruthy()
+    expect(transport.unloadCalls).toBe(unloads)
+
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('readerAudioCollapse'))
+    })
+    await flush()
+    expect(transport.unloadCalls).toBeGreaterThan(unloads)
   })
 })
 

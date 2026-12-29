@@ -6,7 +6,7 @@ import {
   type UseAudioBiblesResult,
 } from '@youversion/platform-react-native-expo-core'
 import { useState } from 'react'
-import { AppState } from 'react-native'
+import { AppState, type AppStateStatus } from 'react-native'
 
 import { READER_AUDIO_BIBLE_STABLE_ID_PERSIST_KEY } from '../../lib/constants'
 import { FakeAudioTransport } from '../../test-utils/fake-audio-transport'
@@ -246,13 +246,25 @@ type HarnessProps = {
   heldVerses?: string[]
   /** Passages whose verse text failed to load, as the Reader reports behind its error and Retry. */
   failedVerses?: string[]
+  /** The book list has not arrived, so the next chapter is not known yet. */
+  booksPending?: boolean
+  /** The book list settled without naming a next chapter. */
+  booksFailed?: boolean
 }
 
 let harnessRenders = 0
 
 function useHarness(
   start: string,
-  { selection, versionId = 111, verses, heldVerses, failedVerses }: HarnessProps,
+  {
+    selection,
+    versionId = 111,
+    verses,
+    heldVerses,
+    failedVerses,
+    booksPending = false,
+    booksFailed = false,
+  }: HarnessProps,
 ) {
   harnessRenders += 1
   const [location, setLocation] = useState(() => {
@@ -276,7 +288,8 @@ function useHarness(
         : (verses ?? VERSES.get(passage) ?? null),
     textFailed: failedVerses?.includes(passage) ?? false,
     selection,
-    nextChapter: step(ORDER[index + 1]),
+    nextChapter: booksPending || booksFailed ? null : step(ORDER[index + 1]),
+    nextChapterPending: booksPending,
     previousChapter: index > 0 ? step(ORDER[index - 1]) : null,
     onChapterChange: (next) => setLocation(next),
   })
@@ -888,6 +901,65 @@ describe('useReaderLyrics — chapter navigation', () => {
     await flush()
     expect(result.current.passage).toBe('REV.22')
     expect(result.current.lyrics.isPlaying).toBe(false)
+  })
+
+  describe('when the chapter finishes before the book list loads', () => {
+    async function finishWhilePending() {
+      const hook = await mount('JHN.1', { booksPending: true })
+      await press(() => hook.result.current.lyrics.openLyrics())
+      await act(async () => {
+        transport.end()
+      })
+      await flush()
+      expect(hook.result.current.passage).toBe('JHN.1')
+      expect(hook.result.current.lyrics.isPlaying).toBe(false)
+      return hook
+    }
+
+    it('continues once the list names the next chapter', async () => {
+      const { result, rerender } = await finishWhilePending()
+      rerender({ booksPending: false })
+      await flush()
+      expect(result.current.passage).toBe('JHN.2')
+      expect(result.current.lyrics.isPlaying).toBe(true)
+      expect(transport.url).toBe('https://audio.test/3/JHN.2.mp3')
+    })
+
+    it('stays put when the list settles without a next chapter', async () => {
+      const { result, rerender } = await finishWhilePending()
+      rerender({ booksFailed: true })
+      await flush()
+      rerender({})
+      await flush()
+      expect(result.current.passage).toBe('JHN.1')
+      expect(result.current.lyrics.isPlaying).toBe(false)
+    })
+
+    it.each<[string, (reader: ReturnType<typeof useHarness>) => void, string]>([
+      ['closes the audio', ({ lyrics }) => lyrics.dismiss(), 'JHN.1'],
+      ['seeks', ({ lyrics }) => lyrics.seek(6), 'JHN.1'],
+      ['replays the chapter', ({ lyrics }) => lyrics.togglePlay(), 'JHN.1'],
+      ['opens another chapter', ({ go }) => go('ACT.1'), 'ACT.1'],
+    ])('does not continue after the listener %s', async (_name, action, passage) => {
+      const { result, rerender } = await finishWhilePending()
+      await press(() => action(result.current))
+      rerender({ booksPending: false })
+      await flush()
+      expect(result.current.passage).toBe(passage)
+    })
+
+    it('does not continue after the app goes to the background', async () => {
+      const listeners: ((state: AppStateStatus) => void)[] = []
+      jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, listener) => {
+        listeners.push(listener)
+        return { remove: () => {} }
+      })
+      const { result, rerender } = await finishWhilePending()
+      await press(() => listeners.forEach((listener) => listener('background')))
+      rerender({ booksPending: false })
+      await flush()
+      expect(result.current.passage).toBe('JHN.1')
+    })
   })
 
   it('closes Lyrics when the catalog fails during a chapter step', async () => {

@@ -10,6 +10,7 @@ import {
   useWindowDimensions,
   type GestureResponderEvent,
   type LayoutChangeEvent,
+  type TextProps,
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Defs, Mask, Path, Rect } from 'react-native-svg'
@@ -50,7 +51,11 @@ import { useReaderLyricsLive, type ReaderLyricsLive, type ReaderLyricsLiveSource
 
 export type ReaderLyricsViewProps = {
   title: string
+  /** `title` may still name the previous version's book. */
+  titleLoading?: boolean
   versionLabel: string
+  /** `versionLabel` may still name the previous version. */
+  versionLoading?: boolean
   /** Null while the chapter's text loads. Empty for audio-only text: nothing to follow, but still playable. */
   blocks: readonly Block[] | null
   rtl: boolean
@@ -378,10 +383,20 @@ function ChevronDownIcon({ color, size }: { color: string; size: number }): Reac
   return <ChevronLeftIcon color={color} size={size} style={CHEVRON_DOWN} />
 }
 
+/** Hides a label that is still loading but keeps its space, so the drawer does not jump. */
+function staleLabelProps(
+  loading: boolean | undefined,
+): Pick<TextProps, 'accessibilityElementsHidden' | 'importantForAccessibility'> {
+  return loading === true
+    ? { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' }
+    : {}
+}
+
 function CompactDrawer(
   props: ReaderLyricsViewProps & DrawerChromeProps & { recording: ReaderRecording | null },
 ): ReactNode {
-  const { tokens, t, title, versionLabel, isPlaying, onToggleDrawer, onTogglePlay } = props
+  const { tokens, t, title, titleLoading, versionLabel, versionLoading } = props
+  const { isPlaying, onToggleDrawer, onTogglePlay } = props
   const playLabel = isPlaying
     ? t('audio.pause', { defaultValue: 'Pause' })
     : t('audio.play', { defaultValue: 'Play' })
@@ -421,15 +436,27 @@ function CompactDrawer(
       </View>
       <View style={styles.compactMeta} pointerEvents="none">
         <Text
+          {...staleLabelProps(titleLoading)}
           style={{
             ...drawerTitleStyle(tokens.foreground),
             ...sansFace(tokens.fontFamily.sans, 700),
+            ...(titleLoading === true && styles.staleLabel),
           }}
           numberOfLines={1}
         >
           {title}
         </Text>
-        {versionLabel.length > 0 && <Text style={versionStyle(tokens.mutedForeground, true)}>{versionLabel}</Text>}
+        {versionLabel.length > 0 && (
+          <Text
+            {...staleLabelProps(versionLoading)}
+            style={[
+              versionStyle(tokens.mutedForeground, true),
+              versionLoading === true && styles.staleLabel,
+            ]}
+          >
+            {versionLabel}
+          </Text>
+        )}
       </View>
       {props.changingChapter ? (
         <ActivityIndicator
@@ -448,23 +475,36 @@ function DrawerHeader({
   tokens,
   t,
   title,
+  titleLoading,
   versionLabel,
+  versionLoading,
   onToggleDrawer,
 }: ReaderLyricsViewProps & DrawerChromeProps): ReactNode {
   return (
     <View style={styles.headerStack}>
       <View style={styles.headerTitles} pointerEvents="none">
         <Text
+          {...staleLabelProps(titleLoading)}
           style={{
             ...drawerTitleStyle(tokens.foreground),
             ...sansFace(tokens.fontFamily.sans, 700),
+            ...(titleLoading === true && styles.staleLabel),
           }}
           numberOfLines={2}
         >
           {title}
         </Text>
         {versionLabel.length > 0 && (
-          <Text style={[versionStyle(tokens.mutedForeground), styles.versionExpanded]}>{versionLabel}</Text>
+          <Text
+            {...staleLabelProps(versionLoading)}
+            style={[
+              versionStyle(tokens.mutedForeground),
+              styles.versionExpanded,
+              versionLoading === true && styles.staleLabel,
+            ]}
+          >
+            {versionLabel}
+          </Text>
         )}
       </View>
       <View style={styles.headerControls}>
@@ -1082,6 +1122,7 @@ const styles = StyleSheet.create({
   compactMeta: { paddingTop: 24, alignItems: 'center', paddingHorizontal: 48 },
   compactLoading: { position: 'absolute', top: 64, alignSelf: 'center' },
   headerStack: { minHeight: 44 },
+  staleLabel: { opacity: 0 },
   headerTitles: { alignItems: 'center', paddingHorizontal: 48 },
   // Fill the header so a drag on the title stays on the drawer. The titles ignore touches so the caret stays tappable.
   headerControls: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, flexDirection: 'row', alignItems: 'flex-start' },
