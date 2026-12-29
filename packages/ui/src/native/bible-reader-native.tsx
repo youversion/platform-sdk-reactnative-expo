@@ -389,8 +389,11 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
   const blockLayouts = useRef<BlockLayouts>({ key: null, byIndex: new Map() })
   const verseLines = useRef<VerseLineStore>({ token: '', byIndex: new Map() })
   const lineTokenRef = useRef('')
+  // The resolved face, as in the block key: blocks remount and report lines when it changes.
   lineTokenRef.current =
-    passage === null ? '' : `${passage.key}|${fontFamily}|${fontSize}|${lineSpacing}`
+    passage === null
+      ? ''
+      : `${passage.key}|${look.face(400, false).fontFamily}|${fontSize}|${lineSpacing}`
   const blockRefs = useRef(new Map<number, RNTextInstance>())
   const layoutKey = passage?.key ?? null
   const onBlockLayout = useCallback(
@@ -740,9 +743,7 @@ export function BibleReaderNative(props: BibleReaderNativeProps): ReactNode {
                 probeVerses={probeVerses}
                 onVerseLines={onVerseLines}
               />
-              {readAlongLocal !== null ? (
-                <ReadAlongBar frame={readAlongLocal} color={ink} />
-              ) : null}
+              {readAlongLocal !== null ? <ReadAlongBar frame={readAlongLocal} color={ink} /> : null}
             </View>
           )}
 

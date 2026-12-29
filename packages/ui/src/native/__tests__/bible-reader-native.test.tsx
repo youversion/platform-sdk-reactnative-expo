@@ -2,7 +2,7 @@ import type { FetchBibleContent } from '@youversion/platform-react-native-expo-c
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native'
 import type { BibleReaderVerseSelection } from '../../types/bible-ui-types'
 import type { ComponentProps } from 'react'
-import { ScrollView, StyleSheet, Text, type ColorValue, type TextStyle } from 'react-native'
+import { ScrollView, StyleSheet, Text, type ColorValue, type TextStyle, type ViewStyle } from 'react-native'
 import { Path } from 'react-native-svg'
 import type { ReactTestInstance } from 'react-test-renderer'
 import { nearestStyle } from '../../test-utils/nearest-style'
@@ -1149,6 +1149,18 @@ describe('BibleReaderNative', () => {
       })
     }
 
+    /** The View that reports the first paragraph's position. */
+    function readAlongBlock(): ReactTestInstance {
+      let node = screen.UNSAFE_getAllByType(Text).find((text) => text.props.onTextLayout)?.parent
+      while (node != null && node.props.onLayout === undefined) {
+        node = node.parent
+      }
+      if (node == null) {
+        throw new Error('missing block layout')
+      }
+      return node
+    }
+
     function readAlongBar() {
       return screen.getByTestId('read-along-bar', { includeHiddenElements: true })
     }
@@ -1158,11 +1170,11 @@ describe('BibleReaderNative', () => {
     }
 
     /** The direction the bar's `start` resolves against. */
-    function barDirection(): 'ltr' | 'rtl' | undefined {
+    function barDirection(): ViewStyle['direction'] {
       let node = readAlongBar().parent
       while (node !== null) {
         const direction = StyleSheet.flatten(node.props.style)?.direction
-        if (direction === 'ltr' || direction === 'rtl') {
+        if (direction !== undefined) {
           return direction
         }
         node = node.parent
@@ -1330,11 +1342,13 @@ describe('BibleReaderNative', () => {
       layoutReadAlong(TWO_VERSES, { lineY: 32 })
       await waitFor(() => expect(readAlongBar()).toBeTruthy())
       expect(barStyle().top).toBe(32)
+
       view.update({ fontFamily: 'Georgia' })
-      // Stale line boxes are ignored, so the bar falls back to the paragraph until new lines arrive.
-      expect(readAlongBar()).toBeTruthy()
-      expect(barStyle().top).toBe(0)
-      expect(barStyle().height).toBe(80)
+      fireEvent(readAlongBlock(), 'layout', {
+        nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 120 } },
+      })
+      // No new line boxes yet, so the bar spans the paragraph.
+      await waitFor(() => expect(barStyle()).toMatchObject({ top: 0, height: 120 }))
     })
 
     it('scrolls the spoken verse up when the Reader gets shorter', async () => {
