@@ -22,7 +22,7 @@ import { resetImpls, setImpl } from '../../test-utils/install-test-impls'
 import { stubDeviceLocale } from '../../test-utils/stub-device-locale'
 import { youVersionProviderWrapper } from '../../test-utils/youversion-provider-wrapper'
 import { getTokens } from '../../theme'
-import { bundledSans, untitledSerifFallback } from '../../theme/use-fonts'
+import { bundledSans, bundledSansItalic, untitledSerifFallback } from '../../theme/use-fonts'
 import { BibleReaderSettingsSheet } from '../bible-reader-settings-sheet'
 
 let latestSheetTheme: string | undefined
@@ -123,7 +123,7 @@ describe('BibleReaderSettingsSheet', () => {
     const loadAsync = jest.mocked(Font.loadAsync)
     let resolveRemoteSerif: () => void = () => {}
     loadAsync.mockImplementation((map) => {
-      if (map === bundledSans || map === untitledSerifFallback) {
+      if (map === bundledSans || map === bundledSansItalic || map === untitledSerifFallback) {
         return Promise.resolve()
       }
       return new Promise<void>((resolve) => {

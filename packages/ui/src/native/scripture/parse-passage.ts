@@ -4,9 +4,25 @@ import { parseHTML } from 'linkedom'
 import { footnoteMarker } from '../../lib/footnote-html'
 
 export type Inline =
-  | { kind: 'text'; text: string; classes: readonly string[] }
-  | { kind: 'label'; text: string }
-  | { kind: 'note'; html: string }
+  | {
+      kind: 'text'
+      text: string
+      classes: readonly string[]
+      /** Source `qs` span. Sibling Selahs keep separate ids so they stay on separate lines. */
+      qsSpan?: number
+    }
+  | {
+      kind: 'label'
+      text: string
+      /** Source `qs` span. Sibling Selahs keep separate ids so they stay on separate lines. */
+      qsSpan?: number
+    }
+  | {
+      kind: 'note'
+      html: string
+      /** Source `qs` span. Sibling Selahs keep separate ids so they stay on separate lines. */
+      qsSpan?: number
+    }
 
 export type Segment = { verse: number | null; inlines: Inline[] }
 
@@ -76,13 +92,19 @@ export function visibleBlocks(blocks: readonly Block[], marks: PassageMarks): re
     }
     return true
   }
-  return blocks.map((block) => ({
-    ...block,
-    segments: block.segments.map((segment) => ({
-      ...segment,
-      inlines: segment.inlines.filter(shows),
-    })),
-  }))
+  return blocks.flatMap((block) => {
+    const segments = block.segments
+      .map((segment) => ({
+        ...segment,
+        inlines: segment.inlines.filter(shows),
+      }))
+      .filter((segment) => segment.inlines.length > 0)
+    // A note-only Selah leaves an empty pause line when notes are hidden.
+    if (segments.length === 0) {
+      return []
+    }
+    return [{ ...block, segments }]
+  })
 }
 
 function walk(doc: Document): Block[] {
@@ -130,11 +152,29 @@ function walk(doc: Document): Block[] {
       }
     }
 
-    const visit = (node: Node, verse: number | null, chars: readonly string[]): void => {
+    // Core wraps a verse in a `yv-v` span, but stops at an element that holds the next
+    // marker. What it leaves bare (a `qs` that runs over a verse boundary) belongs to the
+    // verse opened last, as in Swift. A bare count cell carries its row's verse the same
+    // way, so it highlights with the name (unlike web). A heading takes no verse.
+    const verseOf = (wrapped: number | null): number | null => {
+      if (wrapped !== null || heading) {
+        return wrapped
+      }
+      return carried
+    }
+
+    let qsSpans = 0
+    const visit = (
+      node: Node,
+      /** The enclosing `yv-v` span's verse; null outside one. */
+      wrapped: number | null,
+      chars: readonly string[],
+      qsSpan: number | null,
+    ): void => {
       if (node.nodeType === 3) {
         const text = (node.textContent ?? '').replace(/[ \t\n\r]+/g, ' ')
         if (text !== '') {
-          push(verse, { kind: 'text', text, classes: chars })
+          push(verseOf(wrapped), withQsSpan({ kind: 'text', text, classes: chars }, qsSpan))
         }
         return
       }
@@ -160,7 +200,7 @@ function walk(doc: Document): Block[] {
       }
       const noteHtml = child.getAttribute('data-verse-footnote-content')
       if (noteHtml !== null) {
-        push(verse, { kind: 'note', html: noteHtml })
+        push(verseOf(wrapped), withQsSpan({ kind: 'note', html: noteHtml }, qsSpan))
         return
       }
       const childClasses = classList(child)
@@ -168,27 +208,44 @@ function walk(doc: Document): Block[] {
         return
       }
       if (childClasses.includes('yv-vlbl')) {
-        push(verse, { kind: 'label', text: (child.textContent ?? '').trim() })
+        push(
+          verseOf(wrapped),
+          withQsSpan({ kind: 'label', text: (child.textContent ?? '').trim() }, qsSpan),
+        )
         return
       }
-      let nextVerse = verse
+      let nextVerse = wrapped
       if (childClasses.includes('yv-v')) {
         const v = Number(child.getAttribute('v'))
-        nextVerse = Number.isInteger(v) && v > 0 ? v : verse
-        carried = nextVerse
+        if (Number.isInteger(v) && v > 0) {
+          nextVerse = v
+        }
+        // A marker without a usable number keeps the verse around it.
+        carried = verseOf(nextVerse)
       }
       const nextChars = childClasses.length > 0 ? [...chars, ...childClasses] : chars
+      // Nested markup and entities stay in the same source span; a sibling `qs` starts a new one.
+      let nextQs = qsSpan
+      if (childClasses.includes('qs') && qsSpan === null) {
+        qsSpans += 1
+        nextQs = qsSpans
+      }
       for (const grandchild of Array.from(child.childNodes)) {
-        visit(grandchild, nextVerse, nextChars)
+        visit(grandchild, nextVerse, nextChars, nextQs)
       }
     }
 
     function flush(): void {
-      // Swift draws a blank `b` (a stanza break, or NIV's line around a table) as an
+      // Swift draws a blank `b` or `ib` (a stanza break, or NIV's line around a table) as an
       // unlinked no-break-space line, and emits no block for any other empty paragraph.
       // Empty cells stay: they hold their column.
-      if (table === undefined && classes.includes('b') && segments.every(isBlankSegment)) {
+      if (table === undefined && isBlankLineClass(classes) && segments.every(isBlankSegment)) {
         segments = [{ verse: null, inlines: [{ kind: 'text', text: ' ', classes: [] }] }]
+      }
+      // Empty and whitespace-only `ie` markers take no height.
+      if (table === undefined && classes.includes('ie') && segments.every(isBlankSegment)) {
+        movedSpace = null
+        return
       }
       if (table === undefined && segments.length === 0) {
         movedSpace = null
@@ -208,10 +265,8 @@ function walk(doc: Document): Block[] {
       movedSpace = null
     }
 
-    // A bare count cell carries the row's verse, so it highlights with the name (unlike web).
-    const blockVerse = heading ? null : carried
     for (const node of nodes) {
-      visit(node, blockVerse, [])
+      visit(node, null, [], null)
     }
     if (!split || segments.length > 0) {
       flush()
@@ -283,10 +338,41 @@ function isSelahText(inline: Inline): boolean {
   return inline.kind === 'text' && inline.classes.includes('qs')
 }
 
-/** A blank `b` line: a stanza break, or NIV's line around a table. */
+/** A pause starts on Selah text, or on a note that sits alone inside a `qs` span. */
+function isSelahRun(inline: Inline): boolean {
+  return isSelahText(inline) || inline.qsSpan !== undefined
+}
+
+/** Punctuation that opens the next sibling `qs` stays with that pause. */
+function inOtherSelahSpan(inline: Inline, span: number | undefined): boolean {
+  return inline.qsSpan !== undefined && inline.qsSpan !== span
+}
+
+function withQsSpan(inline: Inline, qsSpan: number | null): Inline {
+  if (qsSpan === null) {
+    return inline
+  }
+  return { ...inline, qsSpan }
+}
+
+/** Same source `qs` span. Hand-built inlines without an id still combine, as before. */
+function sameSelahSpan(inline: Inline, span: number | undefined): boolean {
+  if (span !== undefined) {
+    return inline.qsSpan === span
+  }
+  return isSelahText(inline) && inline.qsSpan === undefined
+}
+
+function isBlankLineClass(classes: readonly string[]): boolean {
+  return classes.includes('b') || classes.includes('ib')
+}
+
+/** A blank `b` or `ib` line: a stanza break, or NIV's line around a table. */
 export function isSpacer(block: Block): boolean {
   return (
-    block.table === undefined && block.classes.includes('b') && block.segments.every(isBlankSegment)
+    block.table === undefined &&
+    isBlankLineClass(block.classes) &&
+    block.segments.every(isBlankSegment)
   )
 }
 
@@ -423,10 +509,12 @@ function skipBlanks(placed: readonly PlacedInline[], start: number): number {
 }
 
 function selahRunEnd(placed: readonly PlacedInline[], start: number): number {
+  const startInline = placed[start]?.inline
+  const span = startInline?.qsSpan
   let end = start
   while (end < placed.length) {
     const item = placed[end]
-    if (item === undefined || !isSelahText(item.inline)) {
+    if (item === undefined || !sameSelahSpan(item.inline, span)) {
       break
     }
     end += 1
@@ -435,7 +523,8 @@ function selahRunEnd(placed: readonly PlacedInline[], start: number): number {
   let cursor = skipBlanks(placed, end)
   let runEnd = end
   const marker = placed[cursor]
-  if (marker !== undefined && marker.inline.kind === 'note') {
+  // A note inside the next sibling `qs` belongs to that pause, not this one.
+  if (marker !== undefined && marker.inline.kind === 'note' && marker.inline.qsSpan === undefined) {
     runEnd = cursor + 1
     cursor = skipBlanks(placed, runEnd)
   }
@@ -444,6 +533,7 @@ function selahRunEnd(placed: readonly PlacedInline[], start: number): number {
   while (
     punct !== undefined &&
     isPausePunctuation(punct.inline) &&
+    !inOtherSelahSpan(punct.inline, span) &&
     !opensFollowingWords(placed, runEnd, cursor)
   ) {
     runEnd = cursor + 1
@@ -453,21 +543,33 @@ function selahRunEnd(placed: readonly PlacedInline[], start: number): number {
   return runEnd
 }
 
+function isBareVerseLabel(placed: readonly PlacedInline[]): boolean {
+  return (
+    placed.some((item) => item.inline.kind === 'label') &&
+    placed.every((item) => item.inline.kind === 'label' || isBlankText(item.inline))
+  )
+}
+
 function splitSelahPauses(block: Block): Block[] {
-  if (block.classes.includes('qr') || block.table !== undefined) {
+  if (block.table !== undefined) {
     return [block]
   }
   const placed = placedInlines(block)
-  if (!placed.some((item) => isSelahText(item.inline))) {
+  if (!placed.some((item) => isSelahRun(item.inline))) {
     return [block]
   }
   const blocks: Block[] = []
+  let leadingLabel: readonly PlacedInline[] = []
   let cursor = 0
   while (cursor < placed.length) {
     const current = placed[cursor]
-    if (current !== undefined && isSelahText(current.inline)) {
+    if (current !== undefined && isSelahRun(current.inline)) {
       const end = selahRunEnd(placed, cursor)
-      const pauseClasses = block.classes.includes('qs') ? block.classes : [...block.classes, 'qs']
+      // `qr` already sits on the trailing edge. Adding `qs` would change that to `end`.
+      const pauseClasses =
+        block.classes.includes('qs') || block.classes.includes('qr')
+          ? block.classes
+          : [...block.classes, 'qs']
       const pauseItems = placed.slice(cursor, end).map((item) => {
         if (item.inline.kind !== 'text' || !isPausePunctuation(item.inline)) {
           return item
@@ -481,7 +583,10 @@ function splitSelahPauses(block: Block): Block[] {
       const shared = placed[end]
       let proseHead: PlacedInline | undefined
       let nextCursor = end
-      if (shared?.inline.kind === 'text') {
+      if (
+        shared?.inline.kind === 'text' &&
+        !inOtherSelahSpan(shared.inline, placed[cursor]?.inline.qsSpan)
+      ) {
         const split = splitLeadingPausePunctuation(shared.inline.text)
         if (split !== null) {
           const peeled = peelPausePunctBeforeOpeningQuote(split)
@@ -522,7 +627,8 @@ function splitSelahPauses(block: Block): Block[] {
           }
         }
       }
-      const pause = blockFromPlaced(pauseClasses, block.heading, pauseItems)
+      const pause = blockFromPlaced(pauseClasses, block.heading, [...leadingLabel, ...pauseItems])
+      leadingLabel = []
       if (pause !== null) {
         blocks.push(pause)
       }
@@ -530,7 +636,7 @@ function splitSelahPauses(block: Block): Block[] {
         let proseEnd = nextCursor
         while (proseEnd < placed.length) {
           const next = placed[proseEnd]
-          if (next !== undefined && isSelahText(next.inline)) {
+          if (next !== undefined && isSelahRun(next.inline)) {
             break
           }
           proseEnd += 1
@@ -551,12 +657,19 @@ function splitSelahPauses(block: Block): Block[] {
     let end = cursor + 1
     while (end < placed.length) {
       const next = placed[end]
-      if (next !== undefined && isSelahText(next.inline)) {
+      if (next !== undefined && isSelahRun(next.inline)) {
         break
       }
       end += 1
     }
-    const prose = blockFromPlaced(block.classes, block.heading, placed.slice(cursor, end))
+    const proseItems = placed.slice(cursor, end)
+    // Every `qr` line is right-aligned, so a verse number shares the line of the pause it opens.
+    if (block.classes.includes('qr') && end < placed.length && isBareVerseLabel(proseItems)) {
+      leadingLabel = proseItems
+      cursor = end
+      continue
+    }
+    const prose = blockFromPlaced(block.classes, block.heading, proseItems)
     if (prose !== null) {
       blocks.push(prose)
     }
