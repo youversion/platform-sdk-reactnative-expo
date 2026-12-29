@@ -22,6 +22,10 @@ export default function BibleScreen() {
       <BibleReader
         defaultVersionId={DEFAULT_READER_VERSION_ID}
         navigation={readerNavigation}
+        audioMode="drawer"
+        toolbarPlacement={
+          process.env.EXPO_PUBLIC_READER_TOOLBAR === 'bottom' ? 'bottom' : 'top'
+        }
         onVersionChange={(next) => {
           setReaderVersionId(next)
           return Promise.resolve()

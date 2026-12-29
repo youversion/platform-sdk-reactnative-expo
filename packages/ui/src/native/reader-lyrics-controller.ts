@@ -17,6 +17,15 @@ export type ReaderLyricsSnapshot = {
   sleepMinutes: number | null
   sleepUntil: number | null
   available: boolean
+  /** True while this chapter's audio lookup has not finished. */
+  checking: boolean
+  /**
+   * Last finished lookup. Null until the first one finishes. Stays true while the
+   * next chapter is checking if the previous chapter had audio.
+   */
+  confirmed: boolean | null
+  /** Drawer mode has started. Survives collapse. Cleared when the session ends. */
+  readerSession: boolean
   /** Where playback resumes while the player holds no position. Published so a paused step redraws. */
   idlePosition: number | null
 }
@@ -42,6 +51,9 @@ const EMPTY: ReaderLyricsSnapshot = {
   sleepMinutes: null,
   sleepUntil: null,
   available: false,
+  checking: true,
+  confirmed: null,
+  readerSession: false,
   idlePosition: null,
 }
 
@@ -56,6 +68,8 @@ export class ReaderLyricsController {
   private chapterIntent: ChapterIntent | null = null
   private pendingPlay = false
   private enteredKey: string | null = null
+  /** A finished chapter whose next chapter is not known yet. Any later action by the listener drops it. */
+  private deferredAdvanceKey: string | null = null
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
@@ -96,16 +110,61 @@ export class ReaderLyricsController {
     return play
   }
 
+  /**
+   * Opens the reader drawer over the chapter. The first open starts playback.
+   * A later open, after collapse, only shows the drawer again.
+   */
+  openReaderDrawer(): boolean {
+    if (
+      this.snapshot.recording === null ||
+      this.snapshot.changingChapter ||
+      this.snapshot.showsLyrics
+    ) {
+      return false
+    }
+    if (this.snapshot.readerSession && this.snapshot.showsDrawer) {
+      return false
+    }
+    const play = !this.snapshot.readerSession
+    this.hasOpenedAudio = true
+    this.patch({ showsLyrics: false, showsDrawer: true, readerSession: true })
+    return play
+  }
+
+  /** Hides the reader drawer. Playback and the session stay. */
+  collapseReaderDrawer(): void {
+    if (!this.snapshot.readerSession || this.snapshot.showsLyrics) {
+      return
+    }
+    this.patch({ showsDrawer: false })
+  }
+
+  /**
+   * A toolbar chapter or version change keeps a reader-drawer session, the way
+   * Lyrics keeps its session across a prepared chapter step.
+   */
+  followLocation(key: string, shouldPlay: boolean): void {
+    if (!this.snapshot.readerSession) {
+      return
+    }
+    if (this.chapterIntent?.key === key || key === this.enteredKey) {
+      return
+    }
+    this.prepareChapter(key, shouldPlay)
+  }
+
   /** Leaves Lyrics and stops the session. */
   dismiss(): void {
     // A lookup in flight still lands, so Play returns; clearing pendingPlay keeps it from auto-playing.
     this.hasOpenedAudio = false
     this.chapterIntent = null
     this.pendingPlay = false
+    this.deferredAdvanceKey = null
     this.patch({
       idlePosition: null,
       showsLyrics: false,
       showsDrawer: false,
+      readerSession: false,
       changingChapter: false,
       sleepMinutes: null,
       sleepUntil: null,
@@ -139,6 +198,7 @@ export class ReaderLyricsController {
       this.chapterIntent = { ...this.chapterIntent, shouldPlay: false }
     }
     this.pendingPlay = false
+    this.deferredAdvanceKey = null
   }
 
   select(id: string, live: number | null, playing: boolean): { play: boolean; at: number } | null {
@@ -147,6 +207,7 @@ export class ReaderLyricsController {
       return null
     }
     this.preferredId = id
+    this.deferredAdvanceKey = null
     if (this.snapshot.recording?.id === id) {
       return null
     }
@@ -198,7 +259,13 @@ export class ReaderLyricsController {
         : recordings.find((recording) => recording.id === preferredId)
     if (preferred !== undefined) {
       if (current !== null && current.id === preferred.id) {
-        this.patch({ recordings, narratorsPending: false, available: true })
+        this.patch({
+          recordings,
+          narratorsPending: false,
+          available: true,
+          checking: false,
+          confirmed: true,
+        })
         return false
       }
       this.patch({
@@ -206,12 +273,20 @@ export class ReaderLyricsController {
         narratorsPending: false,
         recording: preferred,
         available: true,
+        checking: false,
+        confirmed: true,
         idlePosition: current === null ? null : this.sameVerseIn(preferred, live),
       })
       return current !== null
     }
     if (current !== null && recordings.some((recording) => recording.id === current.id)) {
-      this.patch({ recordings, narratorsPending: false, available: true })
+      this.patch({
+        recordings,
+        narratorsPending: false,
+        available: true,
+        checking: false,
+        confirmed: true,
+      })
       return false
     }
     // The narrator on screen was dropped: show the first selected one at the same verse, paused.
@@ -224,6 +299,8 @@ export class ReaderLyricsController {
       narratorsPending: false,
       recording: replacement,
       available: true,
+      checking: false,
+      confirmed: true,
       idlePosition: current === null ? null : this.sameVerseIn(replacement, live),
     })
     return current !== null
@@ -242,6 +319,7 @@ export class ReaderLyricsController {
     if (clip === undefined || !Number.isFinite(seconds)) {
       return null
     }
+    this.deferredAdvanceKey = null
     const target = Math.min(Math.max(seconds, clip.startSeconds), clip.endSeconds)
     this.patch({ idlePosition: target })
     return target
@@ -260,7 +338,24 @@ export class ReaderLyricsController {
     this.preferredId = id
   }
 
+  /** The chapter finished before the book list could name the next one. */
+  deferAdvance(key: string): void {
+    this.deferredAdvanceKey = key
+  }
+
+  cancelDeferredAdvance(): void {
+    this.deferredAdvanceKey = null
+  }
+
+  /** True once, when `key` finished and is still waiting for its next chapter. */
+  takeDeferredAdvance(key: string): boolean {
+    const deferred = this.deferredAdvanceKey === key
+    this.deferredAdvanceKey = null
+    return deferred
+  }
+
   prepareChapter(key: string, shouldPlay: boolean): void {
+    this.deferredAdvanceKey = null
     this.chapterIntent = { key, shouldPlay }
   }
 
@@ -284,8 +379,9 @@ export class ReaderLyricsController {
       return
     }
     this.enteredKey = key
+    this.deferredAdvanceKey = null
     if (this.chapterIntent?.key === key) {
-      this.patch({ changingChapter: true, available: false, idlePosition: null })
+      this.patch({ changingChapter: true, available: false, checking: true, idlePosition: null })
       return
     }
     this.resetChapter()
@@ -296,6 +392,16 @@ export class ReaderLyricsController {
     this.generation += 1
     this.chapterIntent = null
     this.resetChapter()
+  }
+
+  /**
+   * This chapter cannot play: an introduction, failed text, or a refused version.
+   * Finish the lookup as a miss so Play does not stay disabled, and drop any play intent.
+   */
+  settleUnavailable(): void {
+    this.generation += 1
+    this.chapterIntent = null
+    this.clearRecordings()
   }
 
   startLoad(key: string): ReaderLoadStart {
@@ -315,6 +421,7 @@ export class ReaderLyricsController {
       this.patch({
         changingChapter: true,
         available: false,
+        checking: true,
         narratorsPending: false,
         idlePosition: null,
       })
@@ -324,6 +431,7 @@ export class ReaderLyricsController {
   }
 
   private resetChapter(): void {
+    this.deferredAdvanceKey = null
     this.hasOpenedAudio = false
     this.pendingPlay = false
     this.patch({
@@ -331,11 +439,13 @@ export class ReaderLyricsController {
       idlePosition: null,
       showsLyrics: false,
       showsDrawer: false,
+      readerSession: false,
       changingChapter: false,
       recordings: [],
       narratorsPending: false,
       recording: null,
       available: false,
+      checking: true,
       sleepMinutes: null,
       sleepUntil: null,
     })
@@ -359,6 +469,8 @@ export class ReaderLyricsController {
       narratorsPending: hasMore,
       changingChapter: false,
       available: true,
+      checking: false,
+      confirmed: true,
     })
     return play
   }
@@ -381,11 +493,14 @@ export class ReaderLyricsController {
       recording: this.snapshot.recording ?? recording,
       changingChapter: false,
       available: true,
+      checking: false,
+      confirmed: true,
     })
     return play
   }
 
   private clearRecordings(): void {
+    this.deferredAdvanceKey = null
     this.pendingPlay = false
     this.hasOpenedAudio = false
     this.patch({
@@ -394,8 +509,11 @@ export class ReaderLyricsController {
       recording: null,
       changingChapter: false,
       available: false,
+      checking: false,
+      confirmed: false,
       showsLyrics: false,
       showsDrawer: false,
+      readerSession: false,
       sleepMinutes: null,
       sleepUntil: null,
     })

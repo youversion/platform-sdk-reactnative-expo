@@ -274,6 +274,22 @@ describe('ReaderLyricsView — scrubber drag', () => {
 
     expect(onSeek).not.toHaveBeenCalled()
   })
+
+  it('clears a scrub when chapter loading removes the scrubber', () => {
+    const onSeek = jest.fn()
+    const onScrubbingChange = jest.fn()
+    const view = show({ position: 5, onSeek, onScrubbingChange })
+    fireEvent(layOut(), 'responderGrant', touch(158))
+    expect(onScrubbingChange).toHaveBeenLastCalledWith(true)
+
+    view.rerender(
+      <ReaderLyricsView {...props({ position: 5, onSeek, onScrubbingChange, changingChapter: true })} />,
+    )
+
+    expect(screen.queryByTestId('readerAudioPosition')).toBeNull()
+    expect(onScrubbingChange).toHaveBeenLastCalledWith(false)
+    expect(onSeek).not.toHaveBeenCalled()
+  })
 })
 
 describe('ReaderLyricsView — sleep timer', () => {

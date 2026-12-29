@@ -40,6 +40,7 @@ import {
 import { BibleReader } from '../bible-reader'
 import {
   BibleReaderToolbar,
+  drawerSearchMovesToMoreMenu,
   searchMovesToMoreMenu,
   versionLabelWidth,
 } from '../bible-reader-toolbar'
@@ -1549,6 +1550,19 @@ describe('searchMovesToMoreMenu', () => {
     expect(searchMovesToMoreMenu(320)).toBe(false)
     expect(searchMovesToMoreMenu(375, false)).toBe(false)
     expect(searchMovesToMoreMenu(0, false)).toBe(false)
+  })
+})
+
+describe('drawerSearchMovesToMoreMenu', () => {
+  it('moves Search to More on a phone top toolbar when Play is showing', () => {
+    expect(drawerSearchMovesToMoreMenu(402, true, 'top')).toBe(true)
+    expect(drawerSearchMovesToMoreMenu(375, true, 'top')).toBe(true)
+  })
+
+  it('keeps Search on a tablet, a bottom toolbar, or when Play is hidden', () => {
+    expect(drawerSearchMovesToMoreMenu(768, true, 'top')).toBe(false)
+    expect(drawerSearchMovesToMoreMenu(402, true, 'bottom')).toBe(false)
+    expect(drawerSearchMovesToMoreMenu(402, false, 'top')).toBe(false)
   })
 })
 

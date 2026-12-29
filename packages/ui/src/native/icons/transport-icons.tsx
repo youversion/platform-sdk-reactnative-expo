@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react'
-import { View } from 'react-native'
+import { useEffect, useRef, type ReactNode } from 'react'
+import { Animated, Easing, View } from 'react-native'
 import Svg, { G, Path, Rect } from 'react-native-svg'
 
 /*
@@ -43,11 +43,61 @@ export function TransportPauseIcon({ color, size = 24 }: IconProps): ReactNode {
 
 const NOW_PLAYING_BAR_HEIGHTS = [12, 16, 9] as const
 
-export function TransportNowPlayingIcon({ color }: { color: string }): ReactNode {
+export function TransportNowPlayingIcon({
+  color,
+  animated = false,
+}: {
+  color: string
+  /** Loop the bars. Leave false for a static glyph, including Reduce Motion. */
+  animated?: boolean
+}): ReactNode {
+  const scales = useRef(NOW_PLAYING_BAR_HEIGHTS.map(() => new Animated.Value(1))).current
+
+  useEffect(() => {
+    if (!animated) {
+      for (const scale of scales) {
+        scale.setValue(1)
+      }
+      return
+    }
+    const loops = scales.map((scale, index) =>
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(scale, {
+            toValue: 0.45,
+            duration: 280 + index * 70,
+            easing: Easing.inOut(Easing.quad),
+            useNativeDriver: true,
+          }),
+          Animated.timing(scale, {
+            toValue: 1,
+            duration: 280 + index * 70,
+            easing: Easing.inOut(Easing.quad),
+            useNativeDriver: true,
+          }),
+        ]),
+      ),
+    )
+    for (const loop of loops) {
+      loop.start()
+    }
+    return () => {
+      for (const loop of loops) {
+        loop.stop()
+      }
+    }
+  }, [animated, scales])
+
   return (
     <View style={nowPlayingStyles.row} accessible={false}>
       {NOW_PLAYING_BAR_HEIGHTS.map((height, index) => (
-        <View key={index} style={[nowPlayingStyles.bar, { height, backgroundColor: color }]} />
+        <Animated.View
+          key={index}
+          style={[
+            nowPlayingStyles.bar,
+            { height, backgroundColor: color, transform: [{ scaleY: scales[index] ?? 1 }] },
+          ]}
+        />
       ))}
     </View>
   )

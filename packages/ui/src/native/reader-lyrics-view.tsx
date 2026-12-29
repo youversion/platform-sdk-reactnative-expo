@@ -10,6 +10,7 @@ import {
   useWindowDimensions,
   type GestureResponderEvent,
   type LayoutChangeEvent,
+  type TextProps,
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Defs, Mask, Path, Rect } from 'react-native-svg'
@@ -50,7 +51,11 @@ import { useReaderLyricsLive, type ReaderLyricsLive, type ReaderLyricsLiveSource
 
 export type ReaderLyricsViewProps = {
   title: string
+  /** `title` may still name the previous version's book. */
+  titleLoading?: boolean
   versionLabel: string
+  /** `versionLabel` may still name the previous version. */
+  versionLoading?: boolean
   /** Null while the chapter's text loads. Empty for audio-only text: nothing to follow, but still playable. */
   blocks: readonly Block[] | null
   rtl: boolean
@@ -86,6 +91,8 @@ export type ReaderLyricsViewProps = {
   onPreviousChapter: () => void
   onNextChapter: () => void
   onSeek: (seconds: number) => void
+  /** Reader drawer only: a scrubber drag must not collapse the drawer. */
+  onScrubbingChange?: (scrubbing: boolean) => void
   onRate: (rate: number) => void
   onSleep: (minutes: number | null) => void
   onSelectNarrator: (id: string) => void
@@ -104,6 +111,14 @@ export type ReaderLyricsLiveViewProps = Omit<ReaderLyricsViewProps, keyof Reader
 export function ReaderLyricsLiveView({ live, ...props }: ReaderLyricsLiveViewProps): ReactNode {
   const state = useReaderLyricsLive(live)
   return <ReaderLyricsView {...props} {...state} />
+}
+
+/**
+ * The audio card Lyrics docks at the bottom. Reader drawer mode reuses the
+ * expanded card over the chapter instead of covering the reader.
+ */
+export function ReaderAudioDrawerPanel(props: ReaderLyricsViewProps): ReactNode {
+  return <Drawer {...props} />
 }
 
 export function ReaderLyricsView(props: ReaderLyricsViewProps): ReactNode {
@@ -291,6 +306,7 @@ function Drawer(props: ReaderLyricsViewProps): ReactNode {
                 rate={props.rate}
                 sleepMinutes={props.sleepMinutes}
                 onSeek={props.onSeek}
+                onScrubbingChange={props.onScrubbingChange}
                 onRate={props.onRate}
                 onSleep={props.onSleep}
                 t={t}
@@ -367,10 +383,20 @@ function ChevronDownIcon({ color, size }: { color: string; size: number }): Reac
   return <ChevronLeftIcon color={color} size={size} style={CHEVRON_DOWN} />
 }
 
+/** Hides a label that is still loading but keeps its space, so the drawer does not jump. */
+function staleLabelProps(
+  loading: boolean | undefined,
+): Pick<TextProps, 'accessibilityElementsHidden' | 'importantForAccessibility'> {
+  return loading === true
+    ? { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' }
+    : {}
+}
+
 function CompactDrawer(
   props: ReaderLyricsViewProps & DrawerChromeProps & { recording: ReaderRecording | null },
 ): ReactNode {
-  const { tokens, t, title, versionLabel, isPlaying, onToggleDrawer, onTogglePlay } = props
+  const { tokens, t, title, titleLoading, versionLabel, versionLoading } = props
+  const { isPlaying, onToggleDrawer, onTogglePlay } = props
   const playLabel = isPlaying
     ? t('audio.pause', { defaultValue: 'Pause' })
     : t('audio.play', { defaultValue: 'Play' })
@@ -410,15 +436,27 @@ function CompactDrawer(
       </View>
       <View style={styles.compactMeta} pointerEvents="none">
         <Text
+          {...staleLabelProps(titleLoading)}
           style={{
             ...drawerTitleStyle(tokens.foreground),
             ...sansFace(tokens.fontFamily.sans, 700),
+            ...(titleLoading === true && styles.staleLabel),
           }}
           numberOfLines={1}
         >
           {title}
         </Text>
-        {versionLabel.length > 0 && <Text style={versionStyle(tokens.mutedForeground, true)}>{versionLabel}</Text>}
+        {versionLabel.length > 0 && (
+          <Text
+            {...staleLabelProps(versionLoading)}
+            style={[
+              versionStyle(tokens.mutedForeground, true),
+              versionLoading === true && styles.staleLabel,
+            ]}
+          >
+            {versionLabel}
+          </Text>
+        )}
       </View>
       {props.changingChapter ? (
         <ActivityIndicator
@@ -437,23 +475,36 @@ function DrawerHeader({
   tokens,
   t,
   title,
+  titleLoading,
   versionLabel,
+  versionLoading,
   onToggleDrawer,
 }: ReaderLyricsViewProps & DrawerChromeProps): ReactNode {
   return (
     <View style={styles.headerStack}>
       <View style={styles.headerTitles} pointerEvents="none">
         <Text
+          {...staleLabelProps(titleLoading)}
           style={{
             ...drawerTitleStyle(tokens.foreground),
             ...sansFace(tokens.fontFamily.sans, 700),
+            ...(titleLoading === true && styles.staleLabel),
           }}
           numberOfLines={2}
         >
           {title}
         </Text>
         {versionLabel.length > 0 && (
-          <Text style={[versionStyle(tokens.mutedForeground), styles.versionExpanded]}>{versionLabel}</Text>
+          <Text
+            {...staleLabelProps(versionLoading)}
+            style={[
+              versionStyle(tokens.mutedForeground),
+              styles.versionExpanded,
+              versionLoading === true && styles.staleLabel,
+            ]}
+          >
+            {versionLabel}
+          </Text>
         )}
       </View>
       <View style={styles.headerControls}>
@@ -483,6 +534,7 @@ function PlaybackMeter({
   rate,
   sleepMinutes,
   onSeek,
+  onScrubbingChange,
   onRate,
   onSleep,
   t,
@@ -496,6 +548,7 @@ function PlaybackMeter({
   rate: number
   sleepMinutes: number | null
   onSeek: (seconds: number) => void
+  onScrubbingChange?: (scrubbing: boolean) => void
   onRate: (rate: number) => void
   onSleep: (minutes: number | null) => void
   t: DrawerChromeProps['t']
@@ -517,6 +570,7 @@ function PlaybackMeter({
         color={ink}
         track={tokens.border}
         onSeek={onSeek}
+        onScrubbingChange={onScrubbingChange}
         leading={<SpeedMenu rate={rate} onRate={onRate} compact />}
         trailing={<SleepMenu minutes={sleepMinutes} onSleep={onSleep} />}
       />
@@ -754,6 +808,7 @@ function Scrubber({
   color,
   track,
   onSeek,
+  onScrubbingChange,
   leading,
   trailing,
 }: {
@@ -764,6 +819,7 @@ function Scrubber({
   color: string
   track: string
   onSeek: (seconds: number) => void
+  onScrubbingChange?: (scrubbing: boolean) => void
   leading?: ReactNode
   trailing?: ReactNode
 }): ReactNode {
@@ -773,11 +829,19 @@ function Scrubber({
   // Swift's scrubPosition: the thumb and clocks follow the finger, and the seek waits for release.
   const [scrubbed, setScrubbed] = useState<number | null>(null)
   const scrubbedRef = useRef<number | null>(null)
+  const onScrubbingChangeRef = useRef(onScrubbingChange)
+  onScrubbingChangeRef.current = onScrubbingChange
   // A drag's seconds belong to the clip it started on; a narrator or chapter change drops them.
   useLayoutEffect(() => {
     scrubbedRef.current = null
     setScrubbed(null)
   }, [clipKey])
+  // Chapter loading can remove the scrubber before the finger lifts. Clear the flag without seeking.
+  useEffect(() => {
+    return () => {
+      onScrubbingChangeRef.current?.(false)
+    }
+  }, [])
   const duration = Math.max(end - start, 0)
   const elapsed = Math.min(Math.max((scrubbed ?? position) - start, 0), duration)
   const fraction = duration === 0 ? 0 : elapsed / duration
@@ -795,6 +859,7 @@ function Scrubber({
     const target = scrubbedRef.current
     scrubbedRef.current = null
     setScrubbed(null)
+    onScrubbingChange?.(false)
     if (target !== null) {
       onSeek(target)
     }
@@ -823,7 +888,10 @@ function Scrubber({
         onStartShouldSetResponder={() => duration > 0}
         onMoveShouldSetResponder={() => duration > 0}
         onResponderTerminationRequest={() => false}
-        onResponderGrant={follow}
+        onResponderGrant={(event) => {
+          onScrubbingChange?.(true)
+          follow(event)
+        }}
         onResponderMove={follow}
         onResponderRelease={release}
         onResponderTerminate={release}
@@ -1054,9 +1122,11 @@ const styles = StyleSheet.create({
   compactMeta: { paddingTop: 24, alignItems: 'center', paddingHorizontal: 48 },
   compactLoading: { position: 'absolute', top: 64, alignSelf: 'center' },
   headerStack: { minHeight: 44 },
+  staleLabel: { opacity: 0 },
   headerTitles: { alignItems: 'center', paddingHorizontal: 48 },
-  headerControls: { position: 'absolute', left: 0, right: 0, top: 0, flexDirection: 'row', alignItems: 'flex-start' },
-  headerSpacer: { flex: 1 },
+  // Fill the header so a drag on the title stays on the drawer. The titles ignore touches so the caret stays tappable.
+  headerControls: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, flexDirection: 'row', alignItems: 'flex-start' },
+  headerSpacer: { flex: 1, alignSelf: 'stretch' },
   versionExpanded: { marginTop: 4, marginBottom: 0 },
   iconHit: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   attributionRow: {
