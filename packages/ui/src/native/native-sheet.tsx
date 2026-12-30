@@ -288,6 +288,7 @@ function SheetHost({
   const lastOpenKeyRef = useRef(openKey)
   const closingRef = useRef(false)
   const openedRef = useRef(false)
+  const pendingBackDismissRef = useRef(false)
   const showSafeAreaFooter = bottom > 0
   // Safe-area spacing is rendered as a dedicated footer inset (below) rather
   // than paddingBottom here, so it can carry its own color (bottomInsetColor)
@@ -339,10 +340,15 @@ function SheetHost({
     // again even when the boolean state did not change.
     const openKeyChanged = openKey !== lastOpenKeyRef.current
     if (isActive && (!wasActiveRef.current || openKeyChanged)) {
+      pendingBackDismissRef.current = false
       closingRef.current = false
+      if (!wasActiveRef.current) {
+        openedRef.current = false
+      }
       sheetRef.current?.snapToIndex(0)
       setShowShadow(true)
     } else if (!isActive && wasActiveRef.current) {
+      pendingBackDismissRef.current = false
       closingRef.current = true
       sheetRef.current?.close()
       // Dismissible sheets sync the parent closed so a later open is a real
@@ -354,11 +360,23 @@ function SheetHost({
   }, [isActive, isOpen, openKey, onClose, dismissible])
 
   // Close through Gorhom, like a backdrop tap, so the dismiss callbacks still fire.
+  // Keep the dismiss intent until the sheet settles: on Android reopen, an early
+  // close() during the opening animation can no-op inside Gorhom, so
+  // handleSheetAnimate and handleSheetChange retry close() once Gorhom accepts it.
   useEffect(() => {
+    if (!isActive || !dismissible || onHardwareBackPress) {
+      pendingBackDismissRef.current = false
+    }
     if (Platform.OS !== 'android' || !isActive) return
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (onHardwareBackPress) onHardwareBackPress()
-      else if (dismissible) sheetRef.current?.close()
+      if (onHardwareBackPress) {
+        onHardwareBackPress()
+        return true
+      }
+      if (dismissible) {
+        pendingBackDismissRef.current = true
+        sheetRef.current?.close()
+      }
       return true
     })
     return () => subscription.remove()
@@ -369,15 +387,22 @@ function SheetHost({
       if (index !== -1) {
         openedRef.current = true
         closingRef.current = false
+        if (pendingBackDismissRef.current) {
+          pendingBackDismissRef.current = false
+          if (dismissible && !onHardwareBackPress && wasActiveRef.current) {
+            sheetRef.current?.close()
+          }
+        }
         return
       }
+      pendingBackDismissRef.current = false
       // User pan/backdrop dismiss while the parent still thinks the sheet is open.
       // Do not clear `closingRef` here — `handleSheetClosed` owns that so a
       // parent-driven close still sees the guard when Gorhom fires `onClose`
       // after `onChange(-1)`.
       if (!closingRef.current && wasActiveRef.current) onClose()
     },
-    [onClose],
+    [onClose, dismissible, onHardwareBackPress],
   )
 
   // Gorhom's `onClose` runs whenever a close animation finishes at -1, including
@@ -385,19 +410,33 @@ function SheetHost({
   // `onChange(-1)` is skipped). That path is what drains pending verse actions.
   const handleSheetClosed = useCallback(() => {
     const finishedDismiss = closingRef.current || wasActiveRef.current
-    // Back can interrupt an unfinished open, which skips `onChange(-1)`.
-    if (!openedRef.current && !closingRef.current && wasActiveRef.current) onClose()
+    const shouldNotifyClose = !openedRef.current && !closingRef.current && wasActiveRef.current
+    pendingBackDismissRef.current = false
     openedRef.current = false
     closingRef.current = false
     setShowShadow(false)
+    // Back can interrupt an unfinished open, which skips `onChange(-1)`.
+    if (shouldNotifyClose) onClose()
     if (finishedDismiss) onClosed?.()
   }, [onClose, onClosed])
 
   const handleSheetAnimate = useCallback(
     (fromIndex: number, toIndex: number) => {
-      if (toIndex === -1 && fromIndex >= 0) onDismissKeyboardStart?.()
+      if (toIndex === -1 && fromIndex >= 0) {
+        onDismissKeyboardStart?.()
+        return
+      }
+      if (
+        toIndex >= 0 &&
+        pendingBackDismissRef.current &&
+        dismissible &&
+        !onHardwareBackPress &&
+        wasActiveRef.current
+      ) {
+        sheetRef.current?.close()
+      }
     },
-    [onDismissKeyboardStart],
+    [onDismissKeyboardStart, dismissible, onHardwareBackPress],
   )
 
   const renderSheetBackdrop = useCallback(

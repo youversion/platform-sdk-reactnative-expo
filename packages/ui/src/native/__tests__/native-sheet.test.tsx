@@ -6,9 +6,11 @@ import { SafeAreaProvider } from 'react-native-safe-area-context'
 import {
   latestBottomSheetProps,
   completePendingClose,
+  completePendingOpen,
   resetLatestBottomSheetProps,
   setDeferCloseCompletion,
   setDeferOpenCompletion,
+  setIgnoreCloseWhileOpening,
 } from '../../../jest.gorhom-mock'
 import {
   mockWindowDimensions,
@@ -1154,6 +1156,143 @@ describe('NativeSheet', () => {
       expect(spies.onClose).toHaveBeenCalledTimes(1)
       expect(spies.onClosed).toHaveBeenCalledTimes(1)
       expect(back.pressBack()).toBe(false)
+    })
+
+    it('closes on one Back press after reopen even when the first close() has no effect', () => {
+      const back = mockBackHandler()
+      const spies = callbacks()
+
+      function ReopenHarness() {
+        const [isOpen, setIsOpen] = useState(true)
+        return (
+          <SheetProvider>
+            <Text testID="reopen-sheet" onPress={() => setIsOpen(true)}>
+              Reopen
+            </Text>
+            <NativeSheet
+              {...spies}
+              isOpen={isOpen}
+              onClose={() => {
+                spies.onClose()
+                setIsOpen(false)
+              }}
+            >
+              <Text testID="sheet-content">Sheet content</Text>
+            </NativeSheet>
+          </SheetProvider>
+        )
+      }
+
+      render(<ReopenHarness />)
+      expect(back.pressBack()).toBe(true)
+      expect(screen.queryByTestId('sheet-content')).toBeNull()
+
+      spies.onDismissKeyboardStart.mockClear()
+      spies.onClose.mockClear()
+      spies.onClosed.mockClear()
+
+      // Reopen while the opening animation is still running and Gorhom ignores close().
+      setDeferOpenCompletion(true)
+      setIgnoreCloseWhileOpening(true)
+      act(() => {
+        screen.getByTestId('reopen-sheet').props.onPress()
+      })
+      expect(screen.getByTestId('sheet-content')).toBeTruthy()
+
+      // First Back press is consumed while close() has no effect.
+      expect(back.pressBack()).toBe(true)
+      expect(spies.onClose).not.toHaveBeenCalled()
+
+      // When the opening animation finishes, the preserved dismissal closes the sheet.
+      act(() => {
+        completePendingOpen()
+      })
+
+      expect(screen.queryByTestId('sheet-content')).toBeNull()
+      expect(spies.onDismissKeyboardStart).toHaveBeenCalledTimes(1)
+      expect(spies.onClose).toHaveBeenCalledTimes(1)
+      expect(spies.onClosed).toHaveBeenCalledTimes(1)
+      expect(back.listeners).toHaveLength(0)
+      expect(back.pressBack()).toBe(false)
+    })
+
+    it('retries close when an open animation restarts after an ineffective Back close()', () => {
+      setDeferOpenCompletion(true)
+      setIgnoreCloseWhileOpening(true)
+      const back = mockBackHandler()
+      const spies = callbacks()
+      render(<BackHarness {...spies} />)
+
+      expect(back.pressBack()).toBe(true)
+      expect(spies.onClose).not.toHaveBeenCalled()
+
+      setIgnoreCloseWhileOpening(false)
+      act(() => {
+        latestBottomSheetProps.onAnimate?.(-1, 0)
+      })
+
+      expect(screen.queryByTestId('sheet-content')).toBeNull()
+      expect(spies.onClose).toHaveBeenCalledTimes(1)
+      expect(spies.onClosed).toHaveBeenCalledTimes(1)
+      expect(back.pressBack()).toBe(false)
+    })
+
+    it('drops a pending Back dismissal if a new openKey arrives or dismissible becomes false', () => {
+      setDeferOpenCompletion(true)
+      setIgnoreCloseWhileOpening(true)
+      const back = mockBackHandler()
+      const spies = callbacks()
+
+      const view = render(
+        <SheetProvider>
+          <NativeSheet {...spies} isOpen={true} openKey={1} dismissible={true}>
+            <Text testID="sheet-content">Sheet content</Text>
+          </NativeSheet>
+        </SheetProvider>,
+      )
+
+      expect(back.pressBack()).toBe(true)
+      // A new open signal supersedes the stale Back press.
+      view.rerender(
+        <SheetProvider>
+          <NativeSheet {...spies} isOpen={true} openKey={2} dismissible={true}>
+            <Text testID="sheet-content">Sheet content</Text>
+          </NativeSheet>
+        </SheetProvider>,
+      )
+      act(() => {
+        completePendingOpen()
+      })
+      expect(spies.onClose).not.toHaveBeenCalled()
+
+      // Same if the sheet becomes non-dismissible before settling.
+      view.rerender(
+        <SheetProvider>
+          <NativeSheet {...spies} isOpen={false} openKey={2} dismissible={true}>
+            <Text testID="sheet-content">Sheet content</Text>
+          </NativeSheet>
+        </SheetProvider>,
+      )
+      spies.onClose.mockClear()
+      view.rerender(
+        <SheetProvider>
+          <NativeSheet {...spies} isOpen={true} openKey={2} dismissible={true}>
+            <Text testID="sheet-content">Sheet content</Text>
+          </NativeSheet>
+        </SheetProvider>,
+      )
+      expect(back.pressBack()).toBe(true)
+      view.rerender(
+        <SheetProvider>
+          <NativeSheet {...spies} isOpen={true} openKey={2} dismissible={false}>
+            <Text testID="sheet-content">Sheet content</Text>
+          </NativeSheet>
+        </SheetProvider>,
+      )
+      act(() => {
+        completePendingOpen()
+      })
+      expect(spies.onClose).not.toHaveBeenCalled()
     })
 
     it('consumes Back and stays open when not dismissible', () => {
