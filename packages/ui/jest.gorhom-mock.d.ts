@@ -50,6 +50,9 @@ export function setDeferCloseCompletion(value: boolean): void
 /** Finish a deferred close, as Gorhom does when the close animation ends. */
 export function completePendingClose(): void
 
+/** When true, `snapToIndex` skips `onChange` if the sheet is already at that index. */
+export function setSkipOnChangeWhenSnapToCurrentIndex(value: boolean): void
+
 export function createGorhomMock(): {
   __esModule: true
   default: unknown

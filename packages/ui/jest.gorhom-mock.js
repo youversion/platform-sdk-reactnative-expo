@@ -113,6 +113,8 @@ const MockBottomSheet = React.forwardRef(
         finish()
       },
       snapToIndex: (index) => {
+        // A parent that reopens mid-close cancels the unfinished close, as Gorhom does.
+        pendingCloseCompletion = null
         if (deferOpenCompletion) {
           pendingOpenIndexRef.current = index
           pendingOpenCompletion = () => {

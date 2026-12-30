@@ -1398,6 +1398,12 @@ describe('NativeSheet', () => {
 
         return (
           <SheetProvider>
+            <Text testID="set-closed" onPress={() => setIsOpen(false)}>
+              Close
+            </Text>
+            <Text testID="set-open" onPress={() => setIsOpen(true)}>
+              Open
+            </Text>
             <NativeSheet
               modal={false}
               isOpen={isOpen}
@@ -1413,17 +1419,11 @@ describe('NativeSheet', () => {
         )
       }
 
-      const view = render(<DeferredParentHarness />)
+      render(<DeferredParentHarness />)
 
-      // Parent reversal: isOpen false then true while Gorhom can remain at index 0.
+      // Same sheet: isOpen false then true while Gorhom can remain at index 0.
       act(() => {
-        view.rerender(
-          <SheetProvider>
-            <NativeSheet modal={false} isOpen={false} onClose={spies.onClose}>
-              <Text testID="sheet-content">Sheet content</Text>
-            </NativeSheet>
-          </SheetProvider>,
-        )
+        screen.getByTestId('set-closed').props.onPress()
       })
 
       act(() => {
@@ -1432,13 +1432,9 @@ describe('NativeSheet', () => {
 
       setSkipOnChangeWhenSnapToCurrentIndex(true)
       act(() => {
-        view.rerender(<DeferredParentHarness />)
+        screen.getByTestId('set-open').props.onPress()
       })
       setSkipOnChangeWhenSnapToCurrentIndex(false)
-
-      act(() => {
-        completePendingClose()
-      })
 
       spies.onClose.mockClear()
       spies.onClosed.mockClear()
