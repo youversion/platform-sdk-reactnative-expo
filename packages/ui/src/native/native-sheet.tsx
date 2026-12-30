@@ -289,6 +289,7 @@ function SheetHost({
   const closingRef = useRef(false)
   const openedRef = useRef(false)
   const pendingBackDismissRef = useRef(false)
+  const userDismissNotifiedRef = useRef(false)
   const showSafeAreaFooter = bottom > 0
   // Safe-area spacing is rendered as a dedicated footer inset (below) rather
   // than paddingBottom here, so it can carry its own color (bottomInsetColor)
@@ -341,10 +342,8 @@ function SheetHost({
     const openKeyChanged = openKey !== lastOpenKeyRef.current
     if (isActive && (!wasActiveRef.current || openKeyChanged)) {
       pendingBackDismissRef.current = false
+      userDismissNotifiedRef.current = false
       closingRef.current = false
-      if (!wasActiveRef.current) {
-        openedRef.current = false
-      }
       sheetRef.current?.snapToIndex(0)
       setShowShadow(true)
     } else if (!isActive && wasActiveRef.current) {
@@ -358,6 +357,12 @@ function SheetHost({
     wasActiveRef.current = isActive
     lastOpenKeyRef.current = openKey
   }, [isActive, isOpen, openKey, onClose, dismissible])
+
+  const notifyUserDismissed = useCallback(() => {
+    if (userDismissNotifiedRef.current || closingRef.current || !wasActiveRef.current) return
+    userDismissNotifiedRef.current = true
+    onClose()
+  }, [onClose])
 
   // Close through Gorhom, like a backdrop tap, so the dismiss callbacks still fire.
   // Keep the dismiss intent until the sheet settles: on Android reopen, an early
@@ -386,6 +391,7 @@ function SheetHost({
     (index: number) => {
       if (index !== -1) {
         openedRef.current = true
+        userDismissNotifiedRef.current = false
         closingRef.current = false
         if (pendingBackDismissRef.current) {
           pendingBackDismissRef.current = false
@@ -400,9 +406,9 @@ function SheetHost({
       // Do not clear `closingRef` here — `handleSheetClosed` owns that so a
       // parent-driven close still sees the guard when Gorhom fires `onClose`
       // after `onChange(-1)`.
-      if (!closingRef.current && wasActiveRef.current) onClose()
+      notifyUserDismissed()
     },
-    [onClose, dismissible, onHardwareBackPress],
+    [notifyUserDismissed, dismissible, onHardwareBackPress],
   )
 
   // Gorhom's `onClose` runs whenever a close animation finishes at -1, including
@@ -410,15 +416,15 @@ function SheetHost({
   // `onChange(-1)` is skipped). That path is what drains pending verse actions.
   const handleSheetClosed = useCallback(() => {
     const finishedDismiss = closingRef.current || wasActiveRef.current
-    const shouldNotifyClose = !openedRef.current && !closingRef.current && wasActiveRef.current
+    const notifySkippedChange = !openedRef.current
     pendingBackDismissRef.current = false
     openedRef.current = false
     closingRef.current = false
     setShowShadow(false)
     // Back can interrupt an unfinished open, which skips `onChange(-1)`.
-    if (shouldNotifyClose) onClose()
+    if (notifySkippedChange) notifyUserDismissed()
     if (finishedDismiss) onClosed?.()
-  }, [onClose, onClosed])
+  }, [notifyUserDismissed, onClosed])
 
   const handleSheetAnimate = useCallback(
     (fromIndex: number, toIndex: number) => {

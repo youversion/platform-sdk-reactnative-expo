@@ -11,6 +11,7 @@ import {
   setDeferCloseCompletion,
   setDeferOpenCompletion,
   setIgnoreCloseWhileOpening,
+  setSkipOnChangeWhenSnapToCurrentIndex,
 } from '../../../jest.gorhom-mock'
 import {
   mockWindowDimensions,
@@ -1365,6 +1366,96 @@ describe('NativeSheet', () => {
       const back = mockBackHandler()
       render(<SheetHarness isOpen={true} />)
       expect(back.listeners).toHaveLength(0)
+    })
+
+    it('notifies the parent once when Gorhom fires onChange(-1) and onClose for the same dismiss', async () => {
+      const spies = callbacks()
+      render(
+        <SheetProvider>
+          <NativeSheet isOpen={true} modal={false} onClose={spies.onClose} onClosed={spies.onClosed}>
+            <Text testID="sheet-content">Sheet content</Text>
+          </NativeSheet>
+        </SheetProvider>,
+      )
+
+      await act(async () => {
+        latestBottomSheetProps.onChange?.(-1)
+        latestBottomSheetProps.onClose?.()
+      })
+
+      expect(spies.onClose).toHaveBeenCalledTimes(1)
+      expect(spies.onClosed).toHaveBeenCalledTimes(1)
+    })
+
+    it('calls onClose once when the parent applies isOpen=false after notification', () => {
+      jest.useFakeTimers()
+      setDeferCloseCompletion(true)
+      const back = mockBackHandler()
+      const spies = callbacks()
+
+      function DeferredParentHarness() {
+        const [isOpen, setIsOpen] = useState(true)
+
+        return (
+          <SheetProvider>
+            <NativeSheet
+              modal={false}
+              isOpen={isOpen}
+              onClose={() => {
+                spies.onClose()
+                setTimeout(() => setIsOpen(false), 250)
+              }}
+              onClosed={spies.onClosed}
+            >
+              <Text testID="sheet-content">Sheet content</Text>
+            </NativeSheet>
+          </SheetProvider>
+        )
+      }
+
+      const view = render(<DeferredParentHarness />)
+
+      // Parent reversal: isOpen false then true while Gorhom can remain at index 0.
+      act(() => {
+        view.rerender(
+          <SheetProvider>
+            <NativeSheet modal={false} isOpen={false} onClose={spies.onClose}>
+              <Text testID="sheet-content">Sheet content</Text>
+            </NativeSheet>
+          </SheetProvider>,
+        )
+      })
+
+      act(() => {
+        jest.advanceTimersByTime(100)
+      })
+
+      setSkipOnChangeWhenSnapToCurrentIndex(true)
+      act(() => {
+        view.rerender(<DeferredParentHarness />)
+      })
+      setSkipOnChangeWhenSnapToCurrentIndex(false)
+
+      act(() => {
+        completePendingClose()
+      })
+
+      spies.onClose.mockClear()
+      spies.onClosed.mockClear()
+
+      expect(back.pressBack()).toBe(true)
+
+      act(() => {
+        completePendingClose()
+      })
+
+      expect(spies.onClose).toHaveBeenCalledTimes(1)
+      expect(spies.onClosed).toHaveBeenCalledTimes(1)
+
+      act(() => {
+        jest.advanceTimersByTime(250)
+      })
+      jest.useRealTimers()
     })
   })
 })

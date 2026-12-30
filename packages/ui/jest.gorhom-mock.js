@@ -25,6 +25,8 @@ let pendingOpenCompletion = null
 /** When true, `close()` starts a close; `completePendingClose()` finishes it. */
 let deferCloseCompletion = false
 let pendingCloseCompletion = null
+/** When true, `snapToIndex` skips `onChange` if the sheet is already at that index. */
+let skipOnChangeWhenSnapToCurrentIndex = false
 
 function clearCapturedProps() {
   for (const key of Object.keys(latestBottomSheetProps)) {
@@ -39,6 +41,11 @@ function resetLatestBottomSheetProps() {
   pendingOpenCompletion = null
   deferCloseCompletion = false
   pendingCloseCompletion = null
+  skipOnChangeWhenSnapToCurrentIndex = false
+}
+
+function setSkipOnChangeWhenSnapToCurrentIndex(value) {
+  skipOnChangeWhenSnapToCurrentIndex = Boolean(value)
 }
 
 function setDeferOpenCompletion(value) {
@@ -118,8 +125,11 @@ const MockBottomSheet = React.forwardRef(
         }
         pendingOpenIndexRef.current = null
         pendingOpenCompletion = null
+        const alreadyAtIndex = currentIndexRef.current === index
         currentIndexRef.current = index
-        callbacksRef.current.onChange?.(index)
+        if (!(skipOnChangeWhenSnapToCurrentIndex && alreadyAtIndex)) {
+          callbacksRef.current.onChange?.(index)
+        }
       },
       /** Test helper: finish a deferred open so the index leaves -1. */
       completeOpen: () => {
@@ -162,4 +172,5 @@ module.exports = {
   completePendingOpen,
   setDeferCloseCompletion,
   completePendingClose,
+  setSkipOnChangeWhenSnapToCurrentIndex,
 }
