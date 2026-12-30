@@ -609,6 +609,7 @@ export function BibleReader({
     drawerCoveredHeight,
     reservedBelowChapter,
   )
+  // Off while a chapter loads: the recording still belongs to the previous one.
   const readAlongChrome =
     audioMode === 'drawer' &&
     lyrics.readerSession &&
