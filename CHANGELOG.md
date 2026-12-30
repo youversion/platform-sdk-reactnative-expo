@@ -10,6 +10,58 @@ it affected.
 Generated from the per-package changelogs by `scripts/build-root-changelog.mjs`. Edit those,
 or the changeset, rather than this file.
 
+## 2.9.0
+
+### Minor Changes
+
+- _(@youversion/platform-react-native-expo-core)_ 03b347b: Browse licensed videos one page at a time with `useVideos().list()` without a search term or publisher. Filter by organization, playlist, language, or runtime. Typed `UseVideosResult` overrides now need a `list` method alongside `get`.
+
+- _(@youversion/platform-react-native-expo-ui)_ f398c29: BibleReader marks the verse being narrated with a bar in the leading margin when audio plays in drawer mode (YPE-7191).
+
+  On iOS, a reader with `toolbarPlacement="bottom"` leaves less blank space after the last verse of a chapter.
+
+### Patch Changes
+
+- _(all packages)_ 1713c20: chore: tidy internal error conversion, SDK log prefixes, and lint tooling (YPE-6554).
+
+- _(@youversion/platform-react-native-expo-core)_ 78c9df7: `useSearch().videos` treats HTTP 424 as `transient` and keeps the status and message. The service is asking the app to try again. The query is still valid.
+
+- _(all packages)_ 49450be: Latest callback and value refs that are safe to publish during render now do so, instead of in a follow-up effect (YPE-7110). Auth bootstrap and the highlight queue drain still update their refs after commit, so a suspended render cannot send work to a host the tree never committed. `useHighlights` comments and write-error paths are easier to read (YPE-6552).
+
+- _(@youversion/platform-react-native-expo-ui)_ 4afdcbc: On Android, the system Back button now closes the open sheet instead of leaving the app. A sheet that can only be closed with its own buttons stays open, and Back in the note editor still returns to the previous view.
+
+- _(@youversion/platform-react-native-expo-ui)_ d2501ba: On Android, highlight and selection backdrops in the native passage now stop at the last word of a wrapped line instead of running over its trailing space, in left-to-right and right-to-left text. A right-to-left last line that ends in a space keeps both edges of the words.
+
+- _(@youversion/platform-react-native-expo-ui)_ 973d937: Fix a dark band along the bottom of the screen on iOS caused by closed native sheets casting shadows.
+
+- _(@youversion/platform-react-native-expo-ui)_ cc93334: Keep the Bible Reader toolbar behind modal sheets so tapping over it dismisses the sheet instead of activating a toolbar button.
+
+- _(@youversion/platform-react-native-expo-ui)_ 9abeac9: Highlights in the native reader, `BibleTextView`, and the cards now draw like Swift: one rounded shape per color that runs across lines and paragraphs with no gaps, stops before the next verse number, and puts its straight edge at the margin, on the right in RTL. Android scripture text now breaks lines greedily, as on iOS, so some Android lines wrap differently.
+
+- _(@youversion/platform-react-native-expo-ui)_ 697e9e0: Sync localization from platform-localization (85b8208): update 27 keys in af, hu, ig.
+
+- _(@youversion/platform-react-native-expo-ui)_ a4d3d91: Sync localization from platform-localization (ed1baac): update 4 keys in ru, tr, uk, vi.
+
+- _(@youversion/platform-react-native-expo-ui)_ 5b30ea5: Keep sibling Selah lines separate, enlarge intro ending titles, show intro blank lines, and indent pi paragraphs like pi1 (YPE-7173, YPE-7179, YPE-7182, YPE-7185). A Selah that runs over a verse boundary keeps each part with its own verse.
+
+- _(@youversion/platform-react-native-expo-ui)_ c395233: Fix native reader focus landing on the previous verse when a verse starts with a space before its words (YPE-6544).
+
+- _(@youversion/platform-react-native-expo-ui)_ 6f266a0: chore: remove unused internal primitives and test-only DOM picker helpers (YPE-6445).
+
+- _(@youversion/platform-react-native-expo-ui)_ 949c546: perf: share one highlight ghost per scripture block, clipping only lines that need a sample offset (YPE-6540).
+
+- _(@youversion/platform-react-native-expo-ui)_ 752b99b: Render italic scripture markers in Inter instead of upright text (YPE-6773).
+
+- _(@youversion/platform-react-native-expo-ui)_ 39809b8: Give saved Reader notes a dedicated Edit view inside the notes sheet, with Cancel and Save actions, and a list-only saved-notes view when opening a note marker.
+
+- _(@youversion/platform-react-native-expo-ui)_ 1e6a960: Close a Bible Card or Verse of the Day footnote on the same render as a passage change, and drop deleted reader notes when the chapter changes (YPE-7109).
+
+- _(@youversion/platform-react-native-expo-ui)_ e194269: Remember the Reader's explicitly chosen Audio Bible recording across relaunch when that recording is still available (YPE-7142).
+
+- _(@youversion/platform-react-native-expo-ui)_ c387d08: Move BibleReader Search into the More menu when the audio Play button crowds a narrow phone toolbar (YPE-7148).
+
+- _(@youversion/platform-react-native-expo-ui)_ 9f97e8d: BibleReader can open chapter audio in a bottom drawer over the text, and Play stays in place while the next chapter's audio is still being checked. `toolbarPlacement="bottom"` moves Play and the chapter and version pickers to a bottom bar (YPE-7190).
+
 ## 2.8.0
 
 ### Minor Changes
