@@ -10,7 +10,6 @@ import {
 } from 'react'
 import {
   ActivityIndicator,
-  BackHandler,
   I18nManager,
   Keyboard,
   Pressable,
@@ -147,16 +146,6 @@ export function BibleNoteComposer({
     }
     wasEditing.current = view === 'edit'
   }, [view])
-  useEffect(() => {
-    if (!isOpen || view !== 'edit') {
-      return
-    }
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      onBack()
-      return true
-    })
-    return () => subscription.remove()
-  }, [isOpen, view, onBack])
   const keyboard = useKeyboardFrame(isOpen && typing && view !== 'savedNotes')
   const showInlineSaved = view === 'create' && savedNotes.length > 0 && draft.text.length === 0
   const [bodyHeight, setBodyHeight] = useState(0)
@@ -209,6 +198,7 @@ export function BibleNoteComposer({
       openKey={openKey}
       onClose={onDismiss}
       dismissible={view !== 'edit' && !saving}
+      onHardwareBackPress={view === 'edit' ? onBack : undefined}
       onDismissKeyboardStart={() => {
         Keyboard.dismiss()
       }}
