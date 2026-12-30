@@ -41,6 +41,7 @@ const CHIP_INSET = CHIP_GAP / 2
 const CHAPTER_HEIGHT = 48
 const SCROLL_MARGIN = 8
 const MOTION_DURATION = 200
+const SORT_ORDERS = ['traditional', 'alphabetical'] as const satisfies readonly ChapterPickerOrder[]
 
 const accordionTransition = LinearTransition.duration(MOTION_DURATION)
   .easing(Easing.out(Easing.cubic))
@@ -432,7 +433,7 @@ export function ChapterPickerContent({
       </View>
 
       <View style={[styles.sortBar, { backgroundColor: tokens.muted, borderColor: tokens.border }]}>
-        {(['traditional', 'alphabetical'] as const).map((value) => {
+        {SORT_ORDERS.map((value) => {
           const selected = order === value
           return (
             <Pressable

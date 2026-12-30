@@ -1,6 +1,6 @@
 # Native UI localization (P0)
 
-Applies to native UI under `packages/ui/src/{reader,text-view,card,audio,votd,scripture,sheets,notes,auth}/**`, the native picker wrappers in `packages/ui/src/pickers/`, `packages/ui/src/youversion-provider.tsx`, and the former native icons and logos now under `packages/ui/src/components/`. Full guide: [docs/contributing/native-i18n.md](../docs/contributing/native-i18n.md).
+Applies to `packages/ui/src/**`. Full guide: [docs/contributing/native-i18n.md](../docs/contributing/native-i18n.md).
 
 ## Required pattern
 
@@ -47,6 +47,7 @@ const { t } = useSdkTranslation()
 ## Do not flag
 
 - Test files (`__tests__/**`, `*.test.tsx`) asserting rendered English output
+- Test helpers and fixtures in `test-utils/**`
 - Strings passed through from consumer props (e.g. `YouVersionAuthButton` `text` override)
 - Non-user-facing literals (test IDs, log messages, style tokens, route names)
 

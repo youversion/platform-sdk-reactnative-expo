@@ -36,6 +36,7 @@ import type {
 const SIDE_PADDING = 24
 const BADGE_SIZE = 52
 const BADGE_FONT_SIZE = 20
+const LANGUAGE_TABS = ['suggested', 'all'] as const satisfies readonly VersionPickerLanguageTab[]
 
 function PickerPanel({
   visible,
@@ -609,7 +610,7 @@ function LanguagesPanel({
             { backgroundColor: tokens.muted, borderColor: tokens.border },
           ]}
         >
-          {(['suggested', 'all'] as const).map((tab) => {
+          {LANGUAGE_TABS.map((tab) => {
             const selected = languageTab === tab
             return (
               <Pressable
