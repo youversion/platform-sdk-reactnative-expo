@@ -19,9 +19,14 @@ const latestBottomSheetProps = {}
 
 /** When true, `snapToIndex` starts an open without completing `onChange`. */
 let deferOpenCompletion = false
+/** When true, `close()` has no effect while a deferred open has not completed yet. */
+let ignoreCloseWhileOpening = false
+let pendingOpenCompletion = null
 /** When true, `close()` starts a close; `completePendingClose()` finishes it. */
 let deferCloseCompletion = false
 let pendingCloseCompletion = null
+/** When true, `snapToIndex` skips `onChange` if the sheet is already at that index. */
+let skipOnChangeWhenSnapToCurrentIndex = false
 
 function clearCapturedProps() {
   for (const key of Object.keys(latestBottomSheetProps)) {
@@ -32,12 +37,30 @@ function clearCapturedProps() {
 function resetLatestBottomSheetProps() {
   clearCapturedProps()
   deferOpenCompletion = false
+  ignoreCloseWhileOpening = false
+  pendingOpenCompletion = null
   deferCloseCompletion = false
   pendingCloseCompletion = null
+  skipOnChangeWhenSnapToCurrentIndex = false
+}
+
+function setSkipOnChangeWhenSnapToCurrentIndex(value) {
+  skipOnChangeWhenSnapToCurrentIndex = Boolean(value)
 }
 
 function setDeferOpenCompletion(value) {
   deferOpenCompletion = Boolean(value)
+}
+
+function setIgnoreCloseWhileOpening(value) {
+  ignoreCloseWhileOpening = Boolean(value)
+}
+
+/** Finish a deferred open, the way Gorhom does when the open animation ends. */
+function completePendingOpen() {
+  const complete = pendingOpenCompletion
+  pendingOpenCompletion = null
+  complete?.()
 }
 
 function setDeferCloseCompletion(value) {
@@ -67,8 +90,14 @@ const MockBottomSheet = React.forwardRef(
     React.useImperativeHandle(ref, () => ({
       close: () => {
         const currentIndex = currentIndexRef.current
+        // Gorhom ignores close() when the sheet is already at the closed position.
+        if (currentIndex === -1 && pendingOpenIndexRef.current === null) return
+        // Gorhom can also ignore close() early in an opening animation when the
+        // sheet is still at its closed position or layout is still settling.
+        if (ignoreCloseWhileOpening && pendingOpenIndexRef.current !== null) return
         onAnimate?.(currentIndex >= 0 ? currentIndex : 0, -1)
         pendingOpenIndexRef.current = null
+        pendingOpenCompletion = null
         const finish = () => {
           // Gorhom skips onChange when nextIndex === animatedCurrentIndex.
           if (currentIndexRef.current !== -1) {
@@ -84,20 +113,32 @@ const MockBottomSheet = React.forwardRef(
         finish()
       },
       snapToIndex: (index) => {
+        // A parent that reopens mid-close cancels the unfinished close, as Gorhom does.
+        pendingCloseCompletion = null
         if (deferOpenCompletion) {
           pendingOpenIndexRef.current = index
+          pendingOpenCompletion = () => {
+            if (pendingOpenIndexRef.current == null) return
+            currentIndexRef.current = pendingOpenIndexRef.current
+            pendingOpenIndexRef.current = null
+            callbacksRef.current.onChange?.(currentIndexRef.current)
+          }
           return
         }
         pendingOpenIndexRef.current = null
+        pendingOpenCompletion = null
+        const alreadyAtIndex = currentIndexRef.current === index
         currentIndexRef.current = index
-        onChange?.(index)
+        if (!(skipOnChangeWhenSnapToCurrentIndex && alreadyAtIndex)) {
+          callbacksRef.current.onChange?.(index)
+        }
       },
       /** Test helper: finish a deferred open so the index leaves -1. */
       completeOpen: () => {
         if (pendingOpenIndexRef.current == null) return
         currentIndexRef.current = pendingOpenIndexRef.current
         pendingOpenIndexRef.current = null
-        onChange?.(currentIndexRef.current)
+        callbacksRef.current.onChange?.(currentIndexRef.current)
       },
     }))
     return React.createElement(View, { testID: 'bottom-sheet' }, children)
@@ -129,6 +170,9 @@ module.exports = {
   latestBottomSheetProps,
   resetLatestBottomSheetProps,
   setDeferOpenCompletion,
+  setIgnoreCloseWhileOpening,
+  completePendingOpen,
   setDeferCloseCompletion,
   completePendingClose,
+  setSkipOnChangeWhenSnapToCurrentIndex,
 }

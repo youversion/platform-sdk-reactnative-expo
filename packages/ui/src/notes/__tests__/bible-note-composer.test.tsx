@@ -1,9 +1,10 @@
 import type { Note } from '@youversion/platform-react-native-expo-core'
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import type { ReactNode } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { Platform, StyleSheet, View } from 'react-native'
 
 import { resetImpls, setImpl } from '../../test-utils/install-test-impls'
+import { mockBackHandler } from '../../test-utils/mock-back-handler'
 import { youVersionProviderWrapper } from '../../test-utils/youversion-provider-wrapper'
 import { BibleNoteComposer, type NoteSheetMode, type SavedNoteItem } from '../bible-note-composer'
 import { SwipeToDelete } from '../swipe-to-delete'
@@ -191,5 +192,68 @@ describe('BibleNoteComposer saved list', () => {
     fireEvent(body, 'layout', layout(700))
     fireEvent(list, 'layout', layout(100))
     expect(listMax()).toBe(settled)
+  })
+})
+
+describe('BibleNoteComposer Android Back', () => {
+  const originalOs = Platform.OS
+  const setOs = (value: string) =>
+    Object.defineProperty(Platform, 'OS', { configurable: true, enumerable: true, value })
+
+  beforeEach(() => {
+    // The real sheet, so its Back handling and the composer's meet.
+    resetImpls()
+    setOs('android')
+  })
+
+  afterEach(() => {
+    jest.restoreAllMocks()
+    setOs(originalOs)
+  })
+
+  function pressBackInEdit(arrange: (mode: NoteSheetMode, onDismiss: () => void) => void) {
+    const back = mockBackHandler()
+    const onBack = jest.fn()
+    const onDismiss = jest.fn()
+    arrange({ view: 'edit', canSave: true, onBack }, onDismiss)
+
+    expect(back.pressBack()).toBe(true)
+
+    expect(onBack).toHaveBeenCalledTimes(1)
+    expect(onDismiss).not.toHaveBeenCalled()
+  }
+
+  it('leaves edit mode when the composer opens straight into it', () => {
+    pressBackInEdit((mode, onDismiss) => {
+      renderComposer({ onDismiss }, mode)
+    })
+  })
+
+  it('leaves edit mode when the sheet opens later, already in it', () => {
+    pressBackInEdit((mode, onDismiss) => {
+      const view = renderComposer({ isOpen: false, onDismiss }, mode)
+      view.rerender(<BibleNoteComposer {...composerProps({ onDismiss }, mode)} />)
+    })
+  })
+
+  it('leaves edit mode after onDismiss changes identity', () => {
+    pressBackInEdit((mode, onDismiss) => {
+      const view = renderComposer({ onDismiss }, mode)
+      view.rerender(
+        <BibleNoteComposer {...composerProps({ onDismiss: () => onDismiss() }, mode)} />,
+      )
+    })
+  })
+
+  it('closes the sheet from the list, and stays put while saving', () => {
+    const back = mockBackHandler()
+    const onDismiss = jest.fn()
+    const view = renderComposer({ onDismiss, saving: true })
+    expect(back.pressBack()).toBe(true)
+    expect(onDismiss).not.toHaveBeenCalled()
+
+    view.rerender(<BibleNoteComposer {...composerProps({ onDismiss })} />)
+    expect(back.pressBack()).toBe(true)
+    expect(onDismiss).toHaveBeenCalledTimes(1)
   })
 })
