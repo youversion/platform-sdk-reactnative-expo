@@ -8,7 +8,7 @@ import { useSdkTranslation } from '../i18n/use-sdk-translation'
 import { sansFace } from '../theme/fonts'
 import { BibleAppLogo } from '../components/bible-app-logo'
 import { logSdkError } from '../lib/sdk-log'
-import { useSignOutGuard } from '../reader/use-sign-out-guard'
+import { useSignOutGuard } from './use-sign-out-guard'
 
 export type YouVersionAuthButtonProps = {
   /** Forces the light or dark token scheme. Defaults to light. */

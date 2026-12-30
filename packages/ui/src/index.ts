@@ -61,7 +61,7 @@ export {
   type UseChapterNotesOptions,
   type UseChapterNotesResult,
 } from './notes/use-chapter-notes'
-export { useSignOutGuard } from './reader/use-sign-out-guard'
+export { useSignOutGuard } from './auth/use-sign-out-guard'
 export { useTokens } from './hooks'
 export { getTokens } from './theme'
 export type { Tokens } from './theme'

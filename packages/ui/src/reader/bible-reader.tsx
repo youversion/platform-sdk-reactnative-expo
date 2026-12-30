@@ -100,7 +100,7 @@ import { HighlightConsentSheet } from '../sheets/highlight-consent-sheet'
 import { NativeSheet } from '../sheets/sheet'
 import { resolveRtl, useVersionDirections } from '../scripture/use-version-directions'
 import { SignInWithYouVersionSheet } from '../sheets/sign-in-with-youversion-sheet'
-import { useSignOutGuard } from './use-sign-out-guard'
+import { useSignOutGuard } from '../auth/use-sign-out-guard'
 
 const EMPTY_FOOTNOTE: FootnoteData = {
   verseNum: '',
