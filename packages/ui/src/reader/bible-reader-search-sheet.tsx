@@ -46,7 +46,7 @@ import { sansFace } from '../theme/fonts'
 import { useKeyboardFrame } from '../hooks/use-keyboard-frame'
 import type { BibleReaderFocusTarget } from './bible-reader-navigation'
 import { getImpl, registerDefault } from '../lib/component-impls'
-import { RecentIcon, SearchIcon, TrendingIcon } from '../components/icons/index'
+import { MagnifyingGlassIcon, RecentIcon, TrendingIcon } from '../components/icons/index'
 import { NativeSheet } from '../sheets/sheet'
 
 const CHIP_GLYPH_SIZE = 32
@@ -154,7 +154,7 @@ function BibleReaderSearchSheetContent({
               { backgroundColor: tokens.input, borderRadius: tokens.radius.full },
             ]}
           >
-            <SearchIcon color={tokens.mutedForeground} size={24} />
+            <MagnifyingGlassIcon color={tokens.mutedForeground} size={24} />
             <TextInput
               ref={fieldRef}
               testID="bible-reader-search-field"

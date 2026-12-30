@@ -7,7 +7,7 @@ import Svg, { Path, type SvgProps } from 'react-native-svg'
  *
  * Decorative: the button around it carries the localized label.
  */
-export function SearchIcon({
+export function MagnifyingGlassIcon({
   color,
   size = 24,
   ...props

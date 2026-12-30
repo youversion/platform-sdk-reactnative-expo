@@ -24,7 +24,7 @@ import { ChevronLeftIcon } from '../components/icons/chevron-left-icon'
 import { ChevronRightIcon } from '../components/icons/chevron-right-icon'
 import { MoreIcon } from '../components/icons/more-icon'
 import { PersonIcon } from '../components/icons/person-icon'
-import { SearchIcon } from '../components/icons/magnifying-glass-icon'
+import { MagnifyingGlassIcon } from '../components/icons/magnifying-glass-icon'
 import { TransportPlayIcon } from '../components/icons/transport-icons'
 import type { ReaderPlayPresentation } from './reader-audio-availability'
 import { ReaderAudioToolbarButton } from './reader-audio-toolbar-button'
@@ -340,7 +340,7 @@ function ToolbarSearchAction({
       onPress={onPress}
       style={({ pressed }) => [styles.search, pressed && styles.searchPressed]}
     >
-      <SearchIcon color={tokens.foreground} size={TOOLBAR_ICON_SIZE} />
+      <MagnifyingGlassIcon color={tokens.foreground} size={TOOLBAR_ICON_SIZE} />
     </Pressable>
   )
 }
@@ -380,7 +380,7 @@ function ToolbarMoreMenu({
             testID="reader-toolbar-more-search"
             iconTestID="reader-toolbar-more-search-icon"
             onPress={onSearchPress}
-            icon={<SearchIcon color={tokens.foreground} size={MENU_ICON_SIZE} />}
+            icon={<MagnifyingGlassIcon color={tokens.foreground} size={MENU_ICON_SIZE} />}
             label={t('search')}
           />
         ) : null}
