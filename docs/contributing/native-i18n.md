@@ -10,6 +10,7 @@ How to add user-visible copy in `packages/ui/src/**` without hardcoding English.
 
 - Consumer-provided prop values (e.g. `YouVersionAuthButton` `text` override).
 - Test files asserting rendered output.
+- Test helpers and fixtures in `test-utils/**`.
 
 `YouVersionProvider locale` drives native strings. It is not Bible `versionId` / language picker state — see [ADR 0007](../adr/0007-app-locale-vs-bible-language-id.md) and [ADR 0008](../adr/0008-sdk-owned-i18next-no-consumer-overrides.md).
 
