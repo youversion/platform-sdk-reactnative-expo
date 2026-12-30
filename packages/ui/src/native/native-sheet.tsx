@@ -336,6 +336,14 @@ function SheetHost({
   const outerPointerEvents: 'none' | 'box-none' | 'auto' =
     Platform.OS === 'android' ? (isActive ? (modal ? 'auto' : 'box-none') : 'none') : 'box-none'
 
+  // One dismissal can reach both the Gorhom callbacks and displacement when the
+  // parent opens another sheet from onClose before it clears isOpen.
+  const notifyClosedOnce = useCallback(() => {
+    if (userDismissNotifiedRef.current) return
+    userDismissNotifiedRef.current = true
+    onClose()
+  }, [onClose])
+
   useLayoutEffect(() => {
     // A second footnote tap may keep isActive=true, so use openKey to snap open
     // again even when the boolean state did not change.
@@ -352,17 +360,16 @@ function SheetHost({
       sheetRef.current?.close()
       // Dismissible sheets sync the parent closed so a later open is a real
       // state change. Locked sheets keep isOpen and reclaim the host later.
-      if (isOpen && dismissible) onClose()
+      if (isOpen && dismissible) notifyClosedOnce()
     }
     wasActiveRef.current = isActive
     lastOpenKeyRef.current = openKey
-  }, [isActive, isOpen, openKey, onClose, dismissible])
+  }, [isActive, isOpen, openKey, notifyClosedOnce, dismissible])
 
   const notifyUserDismissed = useCallback(() => {
-    if (userDismissNotifiedRef.current || closingRef.current || !wasActiveRef.current) return
-    userDismissNotifiedRef.current = true
-    onClose()
-  }, [onClose])
+    if (closingRef.current || !wasActiveRef.current) return
+    notifyClosedOnce()
+  }, [notifyClosedOnce])
 
   // Close through Gorhom, like a backdrop tap, so the dismiss callbacks still fire.
   // Keep the dismiss intent until the sheet settles: on Android reopen, an early

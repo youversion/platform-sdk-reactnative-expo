@@ -1453,5 +1453,53 @@ describe('NativeSheet', () => {
       })
       jest.useRealTimers()
     })
+
+    it('calls onClose once when the parent opens a sibling sheet before clearing isOpen', () => {
+      jest.useFakeTimers()
+      const back = mockBackHandler()
+      const onCloseA = jest.fn()
+      const onCloseB = jest.fn()
+
+      function DelayedHandoffHarness() {
+        const [isOpenA, setIsOpenA] = useState(true)
+        const [isOpenB, setIsOpenB] = useState(false)
+        return (
+          <TwoSheetHarness
+            isOpenA={isOpenA}
+            isOpenB={isOpenB}
+            onCloseA={() => {
+              onCloseA()
+              setIsOpenB(true)
+              setTimeout(() => setIsOpenA(false), 250)
+            }}
+            onCloseB={() => {
+              onCloseB()
+              setIsOpenB(false)
+            }}
+          />
+        )
+      }
+
+      render(<DelayedHandoffHarness />)
+      expect(back.pressBack()).toBe(true)
+
+      // B has displaced A while A's parent still holds isOpen.
+      expect(screen.queryByTestId('sheet-a-content')).toBeNull()
+      expect(screen.getByTestId('sheet-b-content')).toBeTruthy()
+      expect(onCloseA).toHaveBeenCalledTimes(1)
+
+      act(() => {
+        jest.advanceTimersByTime(250)
+      })
+      jest.useRealTimers()
+
+      expect(onCloseA).toHaveBeenCalledTimes(1)
+      expect(onCloseB).not.toHaveBeenCalled()
+
+      // A later dismissal still notifies, and A stays closed.
+      expect(back.pressBack()).toBe(true)
+      expect(onCloseB).toHaveBeenCalledTimes(1)
+      expect(back.pressBack()).toBe(false)
+    })
   })
 })
