@@ -215,8 +215,8 @@ pnpm test:coverage  # jest --coverage
 **Allow-list** (hex literals permitted):
 
 - `packages/ui/src/theme/**`
-- `packages/ui/src/native/bible-app-logo.tsx`
-- `packages/ui/src/native/youversion-platform-logo.tsx`
+- `packages/ui/src/components/bible-app-logo.tsx`
+- `packages/ui/src/components/youversion-platform-logo.tsx`
 - `**/__tests__/**`, `**/*.test.ts`, `**/*.test.tsx`
 
 Run `pnpm lint:no-raw-color` to exercise the fixture harness under `scripts/lint-fixtures/` that proves the rule flags intentional violations.
@@ -225,7 +225,8 @@ Run `pnpm lint:no-raw-color` to exercise the fixture harness under `scripts/lint
 
 ```text
 packages/ui/src/
-  native/  Reader body, footnotes, cards, chrome, provider, pickers, settings, and sheets
+  reader/, text-view/, card/, audio/, votd/, scripture/, pickers/, sheets/, notes/, auth/
+           Feature UI. Provider lives at src/youversion-provider.tsx.
   lib/     Shared adapters, hooks, constants, and pure logic
 
 packages/core/src/
@@ -248,4 +249,4 @@ apps/example/  Expo Router app consuming both packages via workspace:*
 - **Metro**: keep `apps/example/metro.config.js` minimal with `getDefaultConfig(__dirname)` only. Expo SDK 52+ handles monorepo support. `apps/example/index.js` re-exports `expo-router/entry` — required for Metro monorepo resolution; do not inline the entry.
 - **Distribution**: packages publish a compiled `build/` output via `expo-module-scripts` (`expo-module build`). Locally, Metro resolves TypeScript from source (`main` → `src/`); `publishConfig` swaps to `build/` at publish time. `tsc` preserves `'use dom'` and Expo processes it from compiled files. See [ADR 0011](./docs/adr/0011-compiled-distribution.md).
 - **Releases**: this repo uses [Changesets](https://github.com/changesets/changesets) — run `pnpm changeset` on any PR that should ship to npm. See [PUBLISHING.md](./PUBLISHING.md) for the full flow and [RELEASE-RUNBOOK.md](./RELEASE-RUNBOOK.md) for RN-specific failure modes (peer-dep skew, `workspace:*` rewrite).
-- **Native UI localization**: user-visible strings in `packages/ui/src/native/**` must use `useSdkTranslation()` and keys in `en.json` — see [docs/contributing/native-i18n.md](./docs/contributing/native-i18n.md).
+- **Native UI localization**: user-visible strings in `packages/ui/src/**` must use `useSdkTranslation()` and keys in `en.json` — see [docs/contributing/native-i18n.md](./docs/contributing/native-i18n.md).

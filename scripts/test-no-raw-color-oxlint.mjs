@@ -122,10 +122,10 @@ test('no-raw-color oxlint does not apply outside packages/ui/src', () => {
 
 const PRODUCTION_EXCLUDED_HEX_FILES = [
   'packages/ui/src/theme/palette.ts',
-  'packages/ui/src/native/bible-app-logo.tsx',
-  'packages/ui/src/native/youversion-platform-logo.tsx',
+  'packages/ui/src/components/bible-app-logo.tsx',
+  'packages/ui/src/components/youversion-platform-logo.tsx',
   'packages/ui/src/lib/__tests__/color.test.ts',
-  'packages/ui/src/native/__tests__/bible-verse-action-swatch-fill.test.tsx',
+  'packages/ui/src/sheets/__tests__/bible-verse-action-swatch-fill.test.tsx',
 ]
 
 test('no-raw-color oxlint production excludeFiles suppress theme, logos, and tests', () => {
@@ -149,12 +149,12 @@ test('no-raw-color oxlint production excludeFiles suppress theme, logos, and tes
     'theme/ must stay excluded by production excludeFiles',
   )
   assert.equal(
-    rawColorDiagnostics(report, 'native/bible-app-logo.tsx').length,
+    rawColorDiagnostics(report, 'components/bible-app-logo.tsx').length,
     0,
     'bible-app-logo.tsx must stay excluded by production excludeFiles',
   )
   assert.equal(
-    rawColorDiagnostics(report, 'native/youversion-platform-logo.tsx').length,
+    rawColorDiagnostics(report, 'components/youversion-platform-logo.tsx').length,
     0,
     'youversion-platform-logo.tsx must stay excluded by production excludeFiles',
   )
@@ -164,7 +164,7 @@ test('no-raw-color oxlint production excludeFiles suppress theme, logos, and tes
     '*.test.ts under ui src must stay excluded by production excludeFiles',
   )
   assert.equal(
-    rawColorDiagnostics(report, 'native/__tests__/bible-verse-action-swatch-fill.test.tsx').length,
+    rawColorDiagnostics(report, 'sheets/__tests__/bible-verse-action-swatch-fill.test.tsx').length,
     0,
     '*.test.tsx under ui src must stay excluded by production excludeFiles',
   )

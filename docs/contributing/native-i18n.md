@@ -1,6 +1,6 @@
 # Native UI localization
 
-How to add user-visible copy in `packages/ui/src/native/**` without hardcoding English.
+How to add user-visible copy in `packages/ui/src/**` without hardcoding English.
 
 ## Scope
 
@@ -10,6 +10,7 @@ How to add user-visible copy in `packages/ui/src/native/**` without hardcoding E
 
 - Consumer-provided prop values (e.g. `YouVersionAuthButton` `text` override).
 - Test files asserting rendered output.
+- Test helpers and fixtures in `test-utils/**`.
 
 `YouVersionProvider locale` drives native strings. It is not Bible `versionId` / language picker state — see [ADR 0007](../adr/0007-app-locale-vs-bible-language-id.md) and [ADR 0008](../adr/0008-sdk-owned-i18next-no-consumer-overrides.md).
 
@@ -116,7 +117,7 @@ Do not hardcode titles like `"Books"` or `"Versions"`.
 | `headerTitle="Books"`          | `headerTitle={t('books')}` (add key first)    |
 | `headerTitle="Versions"`       | `headerTitle={t('versions')}` (add key first) |
 
-Greptile enforces this rule at **high** severity for `packages/ui/src/native/**` — see `.greptile/rules.md`.
+Greptile enforces this rule at **high** severity for `packages/ui/src/**` — see `.greptile/rules.md`.
 
 ## Test exceptions
 

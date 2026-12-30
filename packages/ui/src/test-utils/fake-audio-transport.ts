@@ -1,4 +1,4 @@
-import type { AudioTransport, AudioTransportListener } from '../native/bible-audio-types'
+import type { AudioTransport, AudioTransportListener } from '../audio/bible-audio-types'
 
 export class FakeAudioTransport implements AudioTransport {
   loadCalls = 0

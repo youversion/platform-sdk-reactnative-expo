@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
 import type { ViewProps } from 'react-native'
 
-import { useTokens } from '../../hooks'
+import { useTokens } from '../../hooks/index'
 import { createVariants } from '../../lib/variants'
 import { Text } from './text'
 import type { TextProps } from './text'

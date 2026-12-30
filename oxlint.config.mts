@@ -125,8 +125,8 @@ export default defineConfig({
       },
     },
     {
-      files: ['packages/ui/src/native/**/*.{ts,tsx}'],
-      excludeFiles: ['**/__tests__/**', '**/*.test.ts', '**/*.test.tsx'],
+      files: ['packages/ui/src/**/*.{ts,tsx}'],
+      excludeFiles: ['**/__tests__/**', '**/*.test.ts', '**/*.test.tsx', '**/test-utils/**'],
       rules: {
         'i18next/no-literal-string': [
           'error',
@@ -146,8 +146,8 @@ export default defineConfig({
       files: ['packages/ui/src/**/*.{ts,tsx}'],
       excludeFiles: [
         'packages/ui/src/theme/**',
-        'packages/ui/src/native/bible-app-logo.tsx',
-        'packages/ui/src/native/youversion-platform-logo.tsx',
+        'packages/ui/src/components/bible-app-logo.tsx',
+        'packages/ui/src/components/youversion-platform-logo.tsx',
         '**/__tests__/**',
         '**/*.test.ts',
         '**/*.test.tsx',

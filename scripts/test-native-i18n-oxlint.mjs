@@ -91,7 +91,7 @@ test('native i18n oxlint ignores __tests__ and *.test.tsx under native scope', (
   )
 })
 
-test('native i18n oxlint does not apply outside packages/ui/src/native', () => {
+test('native i18n oxlint does not apply to test-utils', () => {
   const report = runOxlint([
     '--config',
     'oxlint.config.mts',
@@ -104,7 +104,7 @@ test('native i18n oxlint does not apply outside packages/ui/src/native', () => {
   assert.equal(
     i18nDiagnostics(report, 'outside-native-scope.fixture.tsx').length,
     0,
-    'files outside packages/ui/src/native must not be flagged by native i18n oxlint',
+    'files under test-utils must not be flagged by native i18n oxlint',
   )
 })
 

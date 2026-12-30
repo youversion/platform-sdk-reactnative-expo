@@ -5,7 +5,7 @@ import { StyleSheet } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { StyleProp, ViewStyle } from 'react-native'
 
-import { useTokens } from '../../hooks'
+import { useTokens } from '../../hooks/index'
 import { SDK_POPOVER_HOST_NAME } from '../../lib/sdk-portal-hosts'
 import { createVariants } from '../../lib/variants'
 import { sansFace } from '../../theme/fonts'

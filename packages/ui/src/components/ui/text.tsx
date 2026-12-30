@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { Text as RNText } from 'react-native'
 import type { TextProps as RNTextProps } from 'react-native'
 
-import { useTokens } from '../../hooks'
+import { useTokens } from '../../hooks/index'
 import { createVariants } from '../../lib/variants'
 import type { VariantProps } from '../../lib/variants'
 import { sansFace } from '../../theme/fonts'

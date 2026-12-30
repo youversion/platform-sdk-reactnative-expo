@@ -1,6 +1,6 @@
 # YouVersion Platform React Native Expo SDK
 
-Native chrome, `BibleReader`, `BibleTextView`, `BibleCard`, and `VerseOfTheDay` for React Native. The reader, its footnote sheets, `BibleTextView`, and the cards draw native text. `BibleTextView` grows with its content. There is no `packages/ui/src/dom/` tree at this stack tip. Two packages: `@youversion/platform-react-native-expo-ui` and `@youversion/platform-react-native-expo-core`. `@expo/dom-webview` and the Web SDK stay peer dependencies until YPE-6583 removes them. Native code under `packages/ui/src/native/` must not import `@youversion/platform-react-ui` runtime values. Reader font limits and settings handlers live in `lib/bible-reader-settings.ts`. Import `createVariants` from `lib/variants` directly, not a `lib` barrel.
+Native chrome, `BibleReader`, `BibleTextView`, `BibleCard`, and `VerseOfTheDay` for React Native. The reader, its footnote sheets, `BibleTextView`, and the cards draw native text. `BibleTextView` grows with its content. There is no `packages/ui/src/dom/` tree at this stack tip. Two packages: `@youversion/platform-react-native-expo-ui` and `@youversion/platform-react-native-expo-core`. `@expo/dom-webview` and the Web SDK stay peer dependencies until YPE-6583 removes them. Native UI code must not import `@youversion/platform-react-ui` runtime values. Reader font limits and settings handlers live in `lib/bible-reader-settings.ts`. Import `createVariants` from `lib/variants` directly, not a `lib` barrel.
 
 Keep this file brief. Put task-specific guidance behind a pointer.
 

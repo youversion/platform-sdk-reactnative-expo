@@ -1,7 +1,7 @@
 import type { HookOverrides } from '@youversion/platform-react-native-expo-core'
 import type { ComponentType, ReactNode } from 'react'
 
-import { YouVersionProvider, type YouVersionTheme } from '../native/youversion-provider'
+import { YouVersionProvider, type YouVersionTheme } from '../youversion-provider'
 import { defaultHookOverrides } from './default-hook-overrides'
 
 type YouVersionTestWrapper = ComponentType<{ children: ReactNode }> & {

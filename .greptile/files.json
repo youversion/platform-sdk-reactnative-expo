@@ -37,11 +37,11 @@
       "description": "Agent guardrails for this repo — DOM mount boundary, layer-3 test seams, and public exports"
     },
     {
-      "path": "packages/ui/src/native/register-dom-impls.ts",
+      "path": "packages/ui/src/lib/register-dom-impls.ts",
       "description": "Production registration of native reader and footnote component-impl entries"
     },
     {
-      "path": "packages/ui/src/native/component-impls.ts",
+      "path": "packages/ui/src/lib/component-impls.ts",
       "description": "In-memory impl registry. Tests replace an entry by calling setImpl."
     },
     {

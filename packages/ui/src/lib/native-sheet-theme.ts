@@ -1,6 +1,6 @@
 import type { BoxShadowValue } from 'react-native'
 
-import { getTokens, palette } from '../theme'
+import { getTokens, palette } from '../theme/index'
 import { withAlpha } from './color'
 import type { Theme } from './resolve-theme'
 

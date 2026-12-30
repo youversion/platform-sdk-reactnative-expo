@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { getTokens, palette } from '../../theme'
+import { getTokens, palette } from '../../theme/index'
 import { withAlpha } from '../color'
 import {
   SHEET_FOREGROUND,

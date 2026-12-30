@@ -1,7 +1,7 @@
 import { StyleSheet } from 'react-native'
 import type { TextStyle, ViewStyle } from 'react-native'
 
-import type { Tokens } from '../theme'
+import type { Tokens } from '../theme/index'
 
 type StyleValue = ViewStyle & TextStyle
 

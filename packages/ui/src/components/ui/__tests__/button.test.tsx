@@ -3,7 +3,7 @@ import { StyleSheet } from 'react-native'
 
 import { withAlpha } from '../../../lib/color'
 import { youVersionProviderWrapper } from '../../../test-utils/youversion-provider-wrapper'
-import { getTokens } from '../../../theme'
+import { getTokens } from '../../../theme/index'
 import { fontMapKey } from '../../../theme/fonts'
 import { Button } from '../button'
 

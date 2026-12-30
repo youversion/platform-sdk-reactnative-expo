@@ -1,6 +1,6 @@
 # Native UI localization (P0)
 
-Applies to `packages/ui/src/native/**`. Full guide: [docs/contributing/native-i18n.md](../docs/contributing/native-i18n.md).
+Applies to `packages/ui/src/**`. Full guide: [docs/contributing/native-i18n.md](../docs/contributing/native-i18n.md).
 
 ## Required pattern
 
@@ -47,6 +47,7 @@ const { t } = useSdkTranslation()
 ## Do not flag
 
 - Test files (`__tests__/**`, `*.test.tsx`) asserting rendered English output
+- Test helpers and fixtures in `test-utils/**`
 - Strings passed through from consumer props (e.g. `YouVersionAuthButton` `text` override)
 - Non-user-facing literals (test IDs, log messages, style tokens, route names)
 
@@ -74,11 +75,11 @@ Flag any PR diff that hand-edits locale JSON string values. Exception: automated
 
 ## dom-versus-native
 
-There is no `packages/ui/src/dom/` tree. Any new `'use dom'` file is a finding unless YPE-6583 reintroduces Expo DOM. `packages/ui/src/native/register-dom-impls.ts` registers native reader and footnote entries only. Native code under `packages/ui/src/native/` must not import `@youversion/platform-react-ui` runtime values. Reader font limits and settings handlers live in `lib/bible-reader-settings.ts`. `BibleReader`, `BibleTextView`, footnote sheets, `BibleCard`, and `VerseOfTheDay` ship as native text.
+There is no `packages/ui/src/dom/` tree. Any new `'use dom'` file is a finding unless YPE-6583 reintroduces Expo DOM. `packages/ui/src/lib/register-dom-impls.ts` registers native reader and footnote entries only. Native UI code must not import `@youversion/platform-react-ui` runtime values. Reader font limits and settings handlers live in `lib/bible-reader-settings.ts`. `BibleReader`, `BibleTextView`, footnote sheets, `BibleCard`, and `VerseOfTheDay` ship as native text.
 
 ## nativesheet-test-seam
 
-Layer-3 tests swap DOM, NativeSheet, and sibling sheets through stubImpl, setImpl, and resetImpls from packages/ui/src/test-utils/install-test-impls.tsx. Those helpers call setImpl on the registry in packages/ui/src/native/component-impls.ts. getImpl is exported from that registry, and production code reads an entry with it. Tests assert the bridge with latestDomProps. They do not mount 'use dom' in RNTL and they do not jest.mock app modules. packages/ui/jest.setup.js may shim native runtimes only.
+Layer-3 tests swap DOM, NativeSheet, and sibling sheets through stubImpl, setImpl, and resetImpls from packages/ui/src/test-utils/install-test-impls.tsx. Those helpers call setImpl on the registry in packages/ui/src/lib/component-impls.ts. getImpl is exported from that registry, and production code reads an entry with it. Tests assert the bridge with latestDomProps. They do not mount 'use dom' in RNTL and they do not jest.mock app modules. packages/ui/jest.setup.js may shim native runtimes only.
 
 ## public-api-pin
 

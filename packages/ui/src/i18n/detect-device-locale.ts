@@ -1,7 +1,7 @@
 import type { Locale } from 'expo-localization'
 
 import { SDK_I18N_FALLBACK_LNG } from './constants'
-import { supportedSdkLngs } from './locales'
+import { supportedSdkLngs } from './locales/index'
 
 /**
  * BCP-47 tags that should resolve to a different bundled locale code.
